@@ -1,13 +1,20 @@
 # Aegis LMS — milestone-one proposal
 
-**Module:** KH6000CMD-Security  
-**Revision:** 0.1, 19 October 2026  
-**Status:** consolidated design for approval; not final submission or evidence of implementation  
-**Author / student code / institution / team:** [TO BE PROVIDED]  
-**Actual operator / privacy contact:** [TO BE CONFIRMED WITH THE INSTITUTION]  
+**Module:** KH6000CMD-Security
+
+**Revision:** 0.2, 19 October 2026
+
+**Status:** design baseline approved; submission/deployment gates open; no implementation evidence
+
+**Author / student code / institution:** [TO BE PROVIDED BEFORE SUBMISSION]
+
+**Team:** solo coursework
+
+**Actual operator / privacy contact:** [TO BE CONFIRMED WITH THE INSTITUTION]
+
 **Final deadline:** approximately December 2026; exact date and intervening milestones unannounced.
 
-References such as [S01] resolve in `sources.md`. Proposed engineering defaults below were selected under the user's Q50 delegation and still require consolidated review. Interview agreements and open items are recorded in `decisions.md`.
+References such as [S01] resolve in `sources.md`. Engineering defaults selected under Q50 were approved as the validation baseline in Q59; versions and integrations remain unverified. Q60 authorizes implementation planning only. Interview agreements and open items are recorded in `decisions.md`.
 
 ## 1. Purpose and deployment claim
 
@@ -27,7 +34,7 @@ Included:
 - Course materials, announcements, individual assignments, PDF submissions, grades, feedback, and scoped administrative reporting.
 - Draft/published grades, recorded post-publication amendment requests, and independent academic approval.
 - Account/security audit events, privileged-role approval, quarantined file scanning, backups, monitoring, and incident/recovery exercises.
-- English-only application, privacy information, and account-security guidance. The privacy-language gap is recorded in section 10.
+- English-first application and account-security guidance; privacy or other notices requiring Arabic include both Arabic and English. Full bilingual application UI remains excluded; notice content/presentation review remains a gate in section 10.
 
 Excluded from the assessed initial scope: online exams/proctoring, live video, chat/forums, payments, AI features, plagiarism detection, group submissions, automatic late penalties, non-PDF uploads, archive extraction, document conversion, public/mobile API support, external university-system integration, cross-listed courses, public registration, SMS MFA, passkeys, full bilingual UI, microservices, Kubernetes, high availability, and a staffed 24/7 operations service.
 
@@ -129,6 +136,8 @@ Privileged grants, scope expansions and restoration of a revoked privileged gran
 Proposed grant matrix: designated academic managers approve academic-role requests within delegated organization scope; designated security officers approve registry/support/security/auditor grants within their delegation; an existing platform-authority approver handles platform-admin grants. Cross-family or higher-scope grants require the corresponding designated authority. All requests require a distinct eligible requester and approver; authority cannot be self-created through the same workflow.
 
 Bootstrap uses a documented, one-time operator procedure to establish at least two separate named approvers, records a signed bootstrap manifest, and disables the bootstrap path afterward. The assessor/team may simulate different duties with synthetic actors, but that is not evidence of independent human oversight in a real organization. Host root and provider control can bypass application controls and remain explicit residual risks.
+
+This is solo coursework. Q61 confirms a trusted adult can participate in occasional independent privileged-access/recovery approvals; actual identity, confirmed duties/authority, eligibility/conflicts, availability and offline recovery arrangements remain to be documented. Synthetic fixtures may exercise the approval policy locally, but two accounts operated by the author do not count as two independent people. Real privileged grants/recovery that require independence remain unavailable until appropriate independent people and recovery authorities are established; there is no solo-operator override. Any resulting inability to restore service remains an explicit operational limitation rather than a weakened approval rule.
 
 ## 6. Academic workflows and data design
 
@@ -237,7 +246,7 @@ Restore on a clean machine, obtain keys through the documented independent custo
 
 Release a real account only after known-person verification, password/MFA re-enrollment and reconciliation against an independently confirmed current access roster; privileged restoration additionally requires independent authorized approval. Gaps in reconciliation keep access held. Offline designated recovery authorities are documented separately rather than bootstrapped from untrusted restored administrator roles. Synthetic accounts may be regenerated from reviewed fixtures. Reconcile outbox/jobs without duplicate side effects and run health/authorization tests, including a role/factor revocation after the chosen backup. Recheck that old backups cannot reintroduce expired audit data or deleted accounts. The timed recovery exercise must include safe restoration of designated real evaluator/test accounts, not merely a green login page. A successful backup upload alone is not a recovery test.
 
-The RPO accepts a possible day's loss of submissions in a catastrophic failure. RTO depends on operator availability, working recovery credentials/keys and provider provisioning; measure and record those assumptions. A compromised-host recovery also requires a trustworthy restore point, not blindly restoring the newest snapshot.
+The RPO accepts a possible day's loss of submissions in a catastrophic failure. RTO depends on operator availability, working recovery credentials/keys and provider provisioning; measure and record those assumptions. Manual encrypted-data unlock was accepted in Q57; do not promise unattended recovery. The solo author's availability and unresolved independent-approval arrangements can delay recovery, so four hours remains a conditional test target, not a guaranteed end-to-end outage limit. A compromised-host recovery also requires a trustworthy restore point, not blindly restoring the newest snapshot.
 
 ## 9. Risk management and verification
 
@@ -261,7 +270,7 @@ Before real evaluator deployment: identify operator/privacy contact; confirm ins
 
 Inventory not just the VPS: backup/audit storage, email subprocessors, DNS/registrar/provider support and any uptime checker/CI exposure. Germany is not a legal conclusion. No live personal records, tokens or production database copies may be sent to coding agents, third-party AI or CI test artifacts.
 
-**Recorded exception:** user chose English-only, including privacy information. PDPC published privacy-notice guidance calls for Arabic as the primary language. This is a known unresolved guidance/compliance issue requiring institutional/legal resolution; it is not silently waived by a prototype label. Do not promise fully compliant public/real-student deployment while this and other legal gates remain open. Current legal sources/verification limits are recorded in `sources.md` [S20].
+**Language decision updated in Q55:** the application remains English-first, but required Arabic notices will include both Arabic and English. This supersedes the earlier English-only privacy restriction. The existing research records PDPC Arabic-primary privacy-notice guidance; review the actual Arabic/English content and presentation against applicable requirements before real-user access. The translation decision is not evidence of legal compliance, overseas-transfer authorization or institutional permission. Do not promise fully compliant public/real-student deployment while these legal gates remain open. Current legal sources/verification limits are recorded in `sources.md` [S20].
 
 GDPR, FERPA and ISO/IEC 27001 certification are not asserted to apply or be achieved merely because they are familiar names. Reassess actual legal scope if users, institutions or processing change.
 
@@ -277,6 +286,6 @@ GDPR, FERPA and ISO/IEC 27001 certification are not asserted to apply or be achi
 
 Nightly agent execution may assist after a separately approved implementation plan. It does not create test evidence, authorize deployments or remove the author's duty to explain the code and security boundaries. No recurring job is scheduled by this proposal.
 
-## 12. Approval required
+## 12. Approved planning boundary
 
-Approve or amend the consolidated design, especially new engineering defaults, before implementation. Resolve the open items in `decisions.md` before turning this into the submitted milestone-one contract. Until then, do not relabel this review draft as a completed proposal or a delivered secure LMS.
+The user approved the consolidated design/defaults as a validation baseline (Q59) and preparation of an [implementation backlog and acceptance criteria](implementation-plan.md) (Q60). Application/spike code, provisioning, purchases, deployment and recurring agent execution still require separate authorization. Resolve the applicable open items in `decisions.md` before turning this into the submitted milestone-one contract or admitting real users. Until then, do not relabel the baseline as a completed proposal or a delivered secure LMS.

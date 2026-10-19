@@ -1,11 +1,12 @@
 # Aegis LMS — decisions and review frontier
 
-**Revision:** 0.1, 19 October 2026. User approved drafting a consolidated design (Q50), not implementation or paid provisioning.
+**Revision:** 0.2, 19 October 2026. User approved the design baseline/defaults and implementation planning (Q52–Q60), and confirmed independent-person availability (Q61), not implementation or paid provisioning.
 
 ## Status vocabulary
 
 - **Agreed:** explicit interview decision; still not implemented.
-- **Proposed default:** engineering selection under Q50, awaiting consolidated approval.
+- **Approved baseline default:** engineering selection accepted under Q59, subject to compatibility/evidence checks; not an installed or verified control.
+- **Proposed detail:** subordinate implementation choice still requiring validation; material scope/security/cost/operational changes require user approval.
 - **Open gate:** unresolved fact/decision that must not be concealed as a promise.
 - **Excluded:** outside initial assessed scope.
 
@@ -15,18 +16,18 @@
 Secure LMS coursework
 ├── Product: one fictional Egyptian university; synthetic academic data [agreed]
 │   ├── Course/term/enrollment/submission/grade lifecycle [agreed]
-│   └── Detailed schema and grading race semantics [proposed default]
+│   └── Detailed schema and grading race semantics [baseline approved; unverified]
 ├── Identity: provisioned accounts + password/TOTP + revocable sessions [agreed]
 │   ├── Scoped role families and dual approvals [agreed]
 │   └── Exact grant matrix/bootstrap/library integration [review required]
 ├── Architecture: Next + Nest + PostgreSQL; VPS/Compose; worker [agreed]
-│   ├── ORM/session/queue/tool versions and WAF connector [proposed/compatibility gate]
+│   ├── ORM/session/queue selections [baseline approved; versions/connector compatibility gate]
 │   └── Host quote, encryption unlock and external alert/storage credentials [open gates]
 ├── Assurance: ASVS-selected requirements + risk matrix + evidence [agreed]
 │   └── Actual ASVS IDs, findings, residual ratings and named owners [open/not yet tested]
-└── Governance: Egypt; adult invited real testers; English only [agreed]
+└── Governance: Egypt; adult invited real testers; English-first app [agreed]
     ├── Real operator/institution/transfer permissions [open gates]
-    └── Arabic-primary notice guidance departure [known unresolved issue]
+    └── Required Arabic notices also include English [agreed; content/legal review open]
 ```
 
 ## Interview traceability
@@ -65,7 +66,7 @@ Secure LMS coursework
 | Q38/Q47 | Frankfurt/Germany preferred, not fixed; research nearby German regions within budget; transfer review remains independent |
 | Q39 | Minimal real account/security information; no national IDs, phones, DOB/photos/health, ads/session replay |
 | Q40 | Close real evaluator profiles30d after final assessed discussion; backup30d; access14d/audit90d remain separately bounded |
-| Q41 | **English only**, overriding the earlier Arabic-notice recommendation; known legal/guidance issue remains open |
+| Q41 | Historical decision: English only; superseded by Q55 for required Arabic-and-English notices while the application remains English-first |
 | Q42/Q43 | Argon2id, hashed recovery tokens/codes, encrypted TOTP seeds, separated keys; restricted DB identities/constraints/transactions |
 | Q44 | Compose, CI-built pinned artifacts, separate deployment secrets, tested rollback; no Kubernetes |
 | Q45 | Target500 synthetic accounts/50 active users/5 uploads; ordinary API p95<=1s under a defined workload; not achieved yet |
@@ -75,9 +76,26 @@ Secure LMS coursework
 | Q50 | Select justified engineering defaults and produce consolidated review; no implementation/purchases/deployment authorization |
 | Q51 | Working name Aegis LMS; placeholders allowed for author/institution/team and operator details |
 
-## Proposed defaults needing consolidated approval
+## Approved baseline defaults — Q59
 
 Prisma + reviewed SQL constraints; Express adapter with express-session/connect-pg-simple/csrf-sync/argon2/otplib; pg-boss/outbox; LUKS2 application-data encryption and manual unlock; restic; Pino; WireGuard; CI/test/scanner tools; five-minute authentication freshness/audit-export interval; defined grading publication eligibility; one account per known person initially; off-host uptime check; risk rating anchors and test workload.
+
+The user accepted these as a baseline to validate, including the review's grading safeguards. This is not approval of an untested integration or permission to silently change security, cost, scope or operating burden. No application/spike code, purchase, provisioning, deployment or recurring job is authorized.
+
+## Follow-up decisions — Q52–Q61
+
+| Question | Confirmed decision |
+| --- | --- |
+| Q52 | Keep author/student/institution details as visibly marked placeholders until supplied; required before assessed submission |
+| Q53 | Solo coursework; subsequent Q61 confirms someone can participate independently, with appointment/authority still pending. Synthetic approval actors demonstrate software rules, not real independent oversight |
+| Q54 | December 2026 remains approximate; no new rubric/milestone dates supplied; schedule by dependency rather than invented dates |
+| Q55 | English-first application; privacy or other notices requiring Arabic may include Arabic, always with English too. Supersedes Q41's English-only privacy choice |
+| Q56 | Keep real-user/public access closed until actual operator/contact and required institutional/legal arrangements are established; local synthetic-data work may proceed once implementation is authorized |
+| Q57 | Manual encrypted-data unlock accepted; exact custody, separately recoverable keys and recovery procedure still need design/evidence; availability dependence remains explicit |
+| Q58 | No existing VPS/domain/mail/backup/repository-CI service setup assumed; resources can be acquired later. US$30/month infrastructure ceiling and domain separate remain; no procurement authorization |
+| Q59 | Consolidated design and engineering defaults accepted as the validation baseline; material changes return for approval |
+| Q60 | Produce implementation backlog and acceptance criteria only; hold application code, provisioning, purchases and recurring agent schedules |
+| Q61 | A trusted adult can participate in occasional independent privileged-access/recovery approvals. Identity, willingness/role confirmation, eligibility, authority, availability and offline recovery arrangements must be documented before enabling the corresponding real operations; no appointment or key transfer assumed |
 
 Exact patch versions must be verified supported/compatible and pinned before implementation release. None is represented as currently installed. Caddy/Coraza connector maintenance and custom-build reproducibility are specific risks, not solved facts.
 
@@ -85,22 +103,22 @@ Exact patch versions must be verified supported/compatible and pinned before imp
 
 | ID | Unresolved item | Required disposition |
 | --- | --- | --- |
-| O01 | Author, student code, institution, team, actual operator/privacy contact | User supplies/authorizes accurate details; confirm institutional accountability, not a fictitious controller |
+| O01 | Author, student code, institution, actual operator/privacy contact | Solo confirmed; remaining placeholders explicitly authorized until submission. User supplies accurate details; confirm institutional accountability, not a fictitious controller |
 | O02 | Exact milestones/final date and marking expectations | Obtain when announced; review the finite fictional position appendix and confirm the lecturer's interpretation and ASVS expectations |
 | O03 | VPS/storage/mail/registrar/uptime provider, exact region/stock/tax/currency/eligibility and total cost | Verified current quote under ceiling or explicit budget change; no purchase yet |
 | O04 | Overseas processing, operator permissions, applicable Egyptian regulatory duties | Institutional/qualified legal review using current authoritative materials; no automatic consent exemption |
-| O05 | English-only privacy notice versus regulator Arabic-primary guidance | Record authoritative resolution or approved scope/legal change; do not claim guidance alignment meanwhile |
+| O05 | Arabic-and-English notice content, presentation and applicable requirements | Language exception approved in Q55; English-only restriction removed. Draft/review both versions and verify appropriate presentation before real-user access; permission to translate is not legal clearance |
 | O06 | Exact ASVS version-qualified requirements/exclusions and evidence mapping | Complete applicability appendix before assessed proposal; no blanket L2 claim |
 | O07 | WAF connector, session/CSRF integration, supported runtime versions | Compatibility/security spike and pinned build; bring material architecture changes back for approval |
-| O08 | Data-at-rest key custody/unlock; separately recoverable secrets; backup/audit export isolation | Document actual mechanism, access policy and recovery test; no assumed provider encryption/WORM |
-| O09 | Named human duty owners and two-person approval feasibility | Assign actual people; distinguish simulated actor tests from independent real oversight |
+| O08 | Data-at-rest key custody/unlock; separately recoverable secrets; backup/audit export isolation | Manual unlock accepted in Q57; document actual custodian, mechanism, isolated recovery copy and recovery test; no assumed provider encryption/WORM |
+| O09 | Named human duty owners and independent approval/recovery arrangements | Feasibility confirmed in Q61: a trusted adult can participate. Actual identity, confirmed duties/authority, eligibility/conflicts, availability and offline recovery procedure remain open. Synthetic-only simulation is not human oversight. Keep corresponding real workflows unavailable until arrangements are established; no single-operator override |
 | O10 | Capacity/RPO/RTO and protection controls | Validate with evidence during implementation; not prerequisites to drafting, but required before delivery claims |
 
 O01–O09 require resolution or explicit permissible disposition before their corresponding final proposal/deployment commitment. Missing rubric dates may remain a stated scheduling assumption, not an invented deadline. O04/O05 cannot be cleared merely by calling a risk accepted.
 
-## Final review request
+## Approval boundary and next deliverable
 
-Confirm or amend the consolidated design and proposed engineering defaults. After agreement, separately authorize an implementation plan if desired. No application source, infrastructure configuration, paid services, real-data processing or recurring agent jobs are created by these documents.
+Q59 approves the consolidated baseline and Q60 authorizes the [implementation backlog and acceptance criteria](implementation-plan.md). The design is not yet submission-ready or deployment-cleared: the gates above still apply. Execution requires a separate go-ahead. No application source, infrastructure configuration, paid services, real-data processing or recurring agent jobs are created by these documents.
 
 ## Independent design review — round 1
 

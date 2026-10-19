@@ -34,7 +34,7 @@ Allowed statuses: `planned`, `implemented-unverified`, `passed`, `failed`, `not-
 | E20 | 500-account/50-active-user workload, five uploads, p95 ordinary API <=1s; errors/scan queues/resource usage reported | M4 | planned |
 | E21 | CI unit/integration/E2E/static/secret/dependency/container results; authenticated dynamic tests and reviewed findings | M4 | planned |
 | E22 | Incident tabletop including compromised instructor, lost VPS and lost MFA; operator alerts, key access and runbook decisions | M4 | planned |
-| E23 | Provider cost/region/transfer map, operator/contact, privacy/retention/right-request review and English-only exception disposition | M0/M3 | planned |
+| E23 | Provider cost/region/transfer map, operator/contact, privacy/retention/right-request review and Arabic-and-English notice content/presentation review | M0/M3 | planned |
 | E24 | Keyboard/labels/status/session-warning flows, synthetic-only test data, clear setup and operator/user guidance | M4 | planned |
 
 Use Jest and Supertest with disposable real PostgreSQL for service/API integration tests; include the actual queue/session adapters. Use Playwright for browser workflows and two-user/two-role access tests. Mock external email/scanner failure deterministically but also test a real ClamAV integration. ZAP must have an authorized authenticated context and safe test-data/reset procedure; perform destructive tests only on the project's disposable authorized environment.
@@ -45,7 +45,7 @@ Use Jest and Supertest with disposable real PostgreSQL for service/API integrati
 - Simulate 50 active sessions with a documented mix of reading materials/listing assignments (60%), reading own grades/announcements (25%), and authorized ordinary writes (15%). Record actual request rate, think time, session/MFA setup, dataset size and warmup.
 - Report p50/p95/p99, throughput, non-success rates, saturation and resource pressure per endpoint class. Do not make the p95 pass by excluding slow ordinary requests or failures.
 - Include five simultaneous 20-MiB bounded uploads; measure receipt latency, queue wait and scan duration separately. Set worker concurrency independently from upload concurrency.
-- Run a proposed 15-minute steady phase after warmup, plus a longer resource-leak/disk-growth check if time permits. These test mechanics are engineering defaults for review, not completed results.
+- Run a proposed 15-minute steady phase after warmup, plus a longer resource-leak/disk-growth check if time permits. These test mechanics are an approved baseline under Q59, subject to validation, not completed results.
 - Record client location/network to distinguish server/API time from Cairo-to-Germany round-trip effects. Frankfurt latency superiority is not assumed.
 
 ## Risk method and matrix
@@ -68,6 +68,8 @@ Score = likelihood × impact. Bands: 1–4 low (L), 5–9 moderate (M), 10–16 
 
 ## Initial risk register
 
+This is solo coursework. Technical work is provisionally assigned to the author, whose identifying details remain placeholders; specialized duty labels below do not mean additional staff have been appointed. Q61 confirms a trusted adult can participate in independent approvals, but actual appointment/eligibility/authority and offline recovery arrangements remain open, as does operator/privacy accountability. Synthetic test actors do not reduce the human-independence risk or satisfy a real deployment gate.
+
 All inherent scores are **proposed initial judgments**, not measured incident frequencies. Residual likelihood/impact/score, evidence and owner acceptance remain **TBD after verification**, not automatically the expected improvement from a planned control.
 
 | ID | Threat / asset and rationale | Inherent L×I | Treatment and evidence | Accountable duty | Residual / acceptance |
@@ -82,7 +84,7 @@ All inherent scores are **proposed initial judgments**, not measured incident fr
 | R08 | VPS loss/ransomware or inconsistent backup; lost submissions | 3×5=15 H | Consistent encrypted off-host backup at least daily; proposed 12-hour schedule, consistency-point age monitoring and restore/key exercise; E17/E19 | Recovery operator, TBD | Unverified; 24h RPO/single-VPS trade-off agreed, not evidence of passing |
 | R09 | Dependency/CI/secret compromise reaching deployment | 3×5=15 H | Pinned/reviewed builds, least CI grants, scans, provider MFA; E16/E21 | Release owner, TBD | Unverified / not accepted |
 | R10 | Privileged host/provider attacker alters records/logs or steals resident keys | 3×5=15 H | Separate custody, restricted identities, off-host checkpoints, incident response; E17/E18/E22 | Host/security owner, TBD | Root bypass remains; acceptance pending |
-| R11 | Personal-data processing/transfer without valid operator/legal arrangements | 3×4=12 H | Data map, operator/institution review, transfer and English-only issue resolution; E23 | Actual operator/privacy contact, TBD | Deployment gate unresolved |
+| R11 | Personal-data processing/transfer without valid operator/legal arrangements | 3×4=12 H | Data map, operator/institution review, transfer and Arabic-and-English notice review; E23 | Actual operator/privacy contact, TBD | Deployment gate unresolved; bilingual notices approved, not yet delivered/reviewed |
 | R12 | Resource exhaustion/outage on shared single VPS | 4×3=12 H | Quotas, backpressure, resource limits, load test and external heartbeat; E16/E20/E22 | Host operator, TBD | No HA accepted; capacity still unverified |
 | R13 | Recovery/social engineering bypasses mandatory MFA | 3×5=15 H | Known-person process, privileged dual approval, fresh MFA; E07/E22 | Support/security owner, TBD | Unverified / not accepted |
 | R14 | Restore resurrects revoked privileges/deleted people or sends old recovery mail | 3×4=12 H | Tombstones, session/token invalidation, job reconciliation; E19 | Recovery/privacy owner, TBD | Unverified / not accepted |
