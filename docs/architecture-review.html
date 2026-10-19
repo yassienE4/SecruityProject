@@ -1,0 +1,47 @@
+<section id="aegis-design-review" aria-label="Proposed Aegis LMS trust boundaries">
+  <style>
+    #aegis-design-review { color: var(--foreground); font-family: var(--font-sans); }
+    #aegis-design-review figure { margin: 0; }
+    #aegis-design-review .flow { display: grid; gap: 12px; }
+    #aegis-design-review .line { display: flex; gap: 12px; align-items: center; justify-content: center; flex-wrap: wrap; text-align: center; }
+    #aegis-design-review .label { margin: 0; color: var(--muted-foreground); }
+    #aegis-design-review .boundary { border-top: 1px dashed var(--border); border-bottom: 1px dashed var(--border); padding: 16px 0; display: grid; gap: 16px; }
+    #aegis-design-review .nodes { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px; }
+    #aegis-design-review .node { display: grid; gap: 6px; padding: 16px; background: var(--card); color: var(--card-foreground); border-radius: var(--radius); min-width: 0; overflow-wrap: anywhere; }
+    #aegis-design-review strong { font-weight: 500; }
+    #aegis-design-review .node span { display: block; }
+    #aegis-design-review .route { text-align: center; }
+    #aegis-design-review .arrow { color: var(--muted-foreground); }
+    #aegis-design-review hr { width: 100%; border: 0; border-top: 1px solid var(--border); margin: 0; }
+    @media(max-width:480px) { #aegis-design-review .nodes { grid-template-columns: minmax(0,1fr); } }
+  </style>
+  <figure>
+    <div class="flow">
+      <div class="line"><strong>Invited adult browser</strong><span class="label">Untrusted client</span></div>
+      <div class="line"><span class="arrow" aria-hidden="true">↓</span><span>HTTPS · one public origin</span></div>
+      <div class="boundary">
+        <div class="line"><strong>One Linux VPS</strong><span class="label">Docker Compose · no high availability</span></div>
+        <div class="node route"><strong>Caddy + Coraza + OWASP CRS</strong><span>TLS termination · WAF · request limits</span><span>Proposed connector/build — compatibility gate</span></div>
+        <div class="nodes">
+          <div class="node"><strong>↓ Pages → Next.js</strong><span>Presentation and server rendering</span><span>No direct database access</span></div>
+          <div class="node"><strong>↓ /api/* → NestJS</strong><span>Sessions + MFA + CSRF</span><span>Authoritative scoped permissions</span></div>
+        </div>
+        <div class="line"><span>Next.js server calls → NestJS</span><span class="label">No second permission system</span></div>
+        <hr>
+        <div class="line"><strong>Private service/data boundary</strong></div>
+        <div class="nodes">
+          <div class="node"><strong>PostgreSQL</strong><span>Academic records · sessions · jobs · audit</span><span>Restricted service identities</span></div>
+          <div class="node"><strong>Private PDF volumes</strong><span>Quarantine → clean/rejected</span><span>Permission-checked downloads</span></div>
+        </div>
+        <div class="node route"><strong>Worker + pg-boss → isolated ClamAV</strong><span>Bounded scans · retries · email jobs</span><span>Pending files unavailable · failures do not pass</span></div>
+        <div class="line"><span>Operator → WireGuard UDP → VPN-only SSH</span></div>
+      </div>
+      <div class="line"><span class="arrow" aria-hidden="true">↓</span><strong>Controlled outbound connections</strong></div>
+      <div class="nodes">
+        <div class="node"><strong>Off-host backup / audit storage</strong><span>Client-side encryption · separate credentials</span><span>Daily backup · RPO 24 h / RTO 4 h targets</span></div>
+        <div class="node"><strong>Email + off-host health check</strong><span>Minimal messages · operator alerts</span><span>Provider / data-transfer review required</span></div>
+      </div>
+      <div class="line"><span class="label">Root/provider bypass remains · recovery and capacity not yet verified</span></div>
+    </div>
+  </figure>
+</section>
