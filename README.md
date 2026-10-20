@@ -11,7 +11,7 @@ This repository contains the proposed design and initial local foundation for KH
 - [University position map](docs/position-map.md): finite fictional-university position inventory and explicit role/no-extra-access mappings.
 - [Security verification and risk register](docs/security-verification.md): threats, initial risk scores, evidence requirements, and acceptance gates.
 - [Implementation backlog](docs/implementation-plan.md): dependency-ordered work packages, acceptance criteria, evidence mapping and release gates; local execution authorized by Q62.
-- [Implementation specification](docs/specs/aegis-lms.md): consolidated user stories, implementation/testing decisions, exclusions and gates; Linear publication pending connection.
+- [Implementation specification](docs/specs/aegis-lms.md): consolidated user stories, implementation/testing decisions, exclusions and gates; published as GitHub issue #1. GitHub Issues is the authoritative tracker; downstream Linear synchronization is not independently verified.
 - [Local foundation](docs/local-foundation.md): setup, implemented boundaries, checks and remaining compatibility gaps.
 - [Decision and open-item register](docs/decisions.md): agreed commitments, approved baseline defaults, remaining blockers, and Q1–Q62 traceability.
 - [Research sources](docs/sources.md): primary documentation, verification limits, and dated hosting observations.

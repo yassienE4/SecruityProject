@@ -1,6 +1,6 @@
 # Triage Labels
 
-The skills speak in terms of five canonical triage roles. This file maps those roles to the label strings used in Linear.
+The skills speak in terms of five canonical triage roles. This file maps those roles to the label strings used in GitHub Issues. Linear is linked downstream; agents apply labels in GitHub rather than making duplicate tracker updates.
 
 | Label in mattpocock/skills | Label in our tracker | Meaning |
 | -------------------------- | -------------------- | ------- |

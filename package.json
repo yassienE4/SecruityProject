@@ -21,6 +21,8 @@
     "test:integration": "node scripts/test-integration.mjs",
     "test:e2e": "playwright test",
     "check:crypto": "pnpm --filter @aegis/api exec tsx scripts/check-crypto.ts",
+    "check:acceptance": "node scripts/check-acceptance-map.mjs",
+    "test:acceptance": "node --test scripts/check-acceptance-map.test.mjs",
     "check:waf": "node scripts/check-waf.mjs",
     "format:check": "prettier --check --ignore-unknown apps scripts tests infra '*.json' '*.yml' '*.ts' README.md docs/local-foundation.md",
     "format": "prettier --write --ignore-unknown apps scripts tests infra '*.json' '*.yml' '*.ts' README.md docs/local-foundation.md"

@@ -6,7 +6,7 @@
 
 Each evidence record contains: ID, requirement/ASVS version-qualified ID where applicable, threat, control owner, implementation commit/image/configuration version, environment, preconditions, test procedure, expected result, actual result, timestamp, reviewer, sanitized artifact reference, and open finding.
 
-Allowed statuses: `planned`, `implemented-unverified`, `passed`, `failed`, `not-applicable-with-reason`. Do not turn planned checklist rows into a claim of passing ASVS requirements. A finalized applicability list with real `v5.0.0-...` IDs is required before proposal submission; this document deliberately does not invent IDs.
+Allowed statuses: `planned`, `implemented-unverified`, `passed`, `failed`, `not-applicable-with-reason`. Do not turn planned checklist rows into a claim of passing ASVS requirements. The [permission map](security/permission-map.md), [story/proposal acceptance map](security/acceptance-map.md) and [ASVS 5.0.0 applicability inventory](security/asvs-applicability.md) supply intended control/evidence mappings for issue #2. Their structural validation does not pass E01–E24 or resolve the remaining applicability/design and human gates before proposal submission.
 
 ## Evidence catalog
 
