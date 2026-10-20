@@ -1,6 +1,6 @@
 # Aegis LMS — proposed relational data model
 
-**Status:** design only, 19 October 2026. These are proposed logical tables, not executable DDL or tested migrations. All runtime implementation is pending.
+**Status:** proposed full logical model, 19 October 2026. This document is not executable DDL. A partial foundation schema/migration was implemented and tested locally on 19–20 October; see [local foundation](local-foundation.md). Academic and approval models and their race/restore constraints remain unimplemented.
 
 ## Conventions
 

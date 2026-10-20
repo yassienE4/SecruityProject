@@ -1,8 +1,8 @@
 # Aegis LMS — implementation backlog and acceptance criteria
 
-**Revision:** 0.1, 19 October 2026.
-**Status:** planning deliverable authorized by Q60; every backlog item is `planned`, not implemented or verified.
-**Execution authority:** no application/spike code, provisioning, purchase, deployment or recurring agent schedule is authorized yet.
+**Revision:** 0.2, 19 October 2026.
+**Status:** planning deliverable authorized by Q60; Q62 authorizes local synthetic-data execution. B01/B03/B04 have partial foundation work; no complete backlog item or E01–E24 checkpoint is declared passed. See [local foundation](local-foundation.md).
+**Execution authority:** local checks, scaffolding, implementation and tests only. Provisioning, purchases, deployment, real-user access and recurring schedules remain separately gated.
 
 This backlog implements the approved [proposal](proposal.md), [data model](data-model.md) and [decisions](decisions.md); it does not expand assessed scope. The project is solo coursework. Dates/rubric remain unknown beyond an approximately December 2026 final deadline. Work is ordered by dependencies and exit evidence, not invented weekly promises or assumed unlimited human review capacity.
 
@@ -16,7 +16,7 @@ This backlog implements the approved [proposal](proposal.md), [data model](data-
 
 | Gate | Required disposition | What remains blocked |
 | --- | --- | --- |
-| G0 — execution | Separate explicit go-ahead for local implementation, including compatibility spikes | All executable work below; document planning alone is currently allowed |
+| G0 — execution | Satisfied by Q62 for local synthetic-data implementation and compatibility spikes | Does not authorize purchases, external provisioning, deployment, real-user access or schedules |
 | G1 — assessed proposal | O01/O02/O03/O06/O07 resolved or expressly permissible stated assumptions; scoped permission/ASVS matrices, credible stack and priced candidate documented | Calling milestone one submission-ready; real legal/operator gates remain explicit even if the lecturer accepts a constrained prototype |
 | G2 — infrastructure action | Approved resource acquisition, final cost/region/account eligibility and processing inventory; applicable operator/legal permissions for data used | Purchase, provider provisioning and uploading real operational data; private hosting is not an exemption |
 | G3 — real-user access | O04/O05 plus actual operator/contact, reviewed Arabic-and-English notice, rights/retention procedure and necessary permissions; O08/O09 arrangements for enabled operations | Inviting real assessors or opening access; real privileged operations requiring independence stay blocked if independent people are unavailable |
@@ -212,6 +212,6 @@ No more framework, ORM, queue or WAF-library preference questions are needed to 
 2. Before real independent operations: Q61 confirms a trusted adult can participate; document their actual identity, confirmed duties/authority, eligibility/conflicts, availability and offline recovery role/procedure. Availability alone does not appoint an approver, confer academic/legal authority or establish key custody.
 3. Before real-user hosting: actual operator/privacy contact and necessary institutional/legal permissions, including the reviewed bilingual notices and actual processing locations/recipients.
 4. Before expenditure/external provisioning: approved accounts/providers and final invoice; no existing resources or automatic purchasing permission assumed.
-5. Before code: explicit local implementation authorization. Before recurring agents: separate requested schedule and boundaries. Neither is granted by Q60.
+5. Local implementation authorization is granted by Q62. Before recurring agents: separate requested schedule and boundaries; Q62 does not grant a schedule.
 
-The next executable slice, once authorized, is B01 compatibility proof supported by B00 traceability, followed by B03–B04 foundation—not a wide unattended build of all features at once.
+The initial executable slice is B01 compatibility work supported by B00 traceability, followed by B03–B04 foundation—not a wide unattended build of all features at once. Partial local results do not close B00, the Linux encrypted-volume proof, scanner integration or the full foundation acceptance criteria.

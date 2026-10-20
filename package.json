@@ -1,0 +1,44 @@
+{
+  "name": "aegis-lms",
+  "version": "0.1.0",
+  "private": true,
+  "packageManager": "pnpm@10.34.7",
+  "engines": {
+    "node": "24.22.x",
+    "pnpm": "10.34.x"
+  },
+  "scripts": {
+    "local:setup": "node scripts/setup-local.mjs",
+    "local:up": "docker compose --env-file .env -f compose.local.yml up -d --wait",
+    "local:down": "docker compose --env-file .env -f compose.local.yml down",
+    "db:generate": "pnpm --filter @aegis/api db:generate",
+    "db:migrate": "pnpm --filter @aegis/api db:migrate",
+    "db:seed": "pnpm --filter @aegis/api db:seed",
+    "dev": "concurrently --kill-others -n api,worker,web 'pnpm --filter @aegis/api dev' 'pnpm --filter @aegis/api dev:worker' 'pnpm --filter @aegis/web dev'",
+    "build": "pnpm db:generate && pnpm -r build",
+    "typecheck": "pnpm db:generate && pnpm -r typecheck",
+    "test": "pnpm --filter @aegis/api test",
+    "test:integration": "node scripts/test-integration.mjs",
+    "test:e2e": "playwright test",
+    "check:crypto": "pnpm --filter @aegis/api exec tsx scripts/check-crypto.ts",
+    "check:waf": "node scripts/check-waf.mjs",
+    "format:check": "prettier --check --ignore-unknown apps scripts tests infra '*.json' '*.yml' '*.ts' README.md docs/local-foundation.md",
+    "format": "prettier --write --ignore-unknown apps scripts tests infra '*.json' '*.yml' '*.ts' README.md docs/local-foundation.md"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.64.1",
+    "concurrently": "10.0.6",
+    "prettier": "3.9.10",
+    "typescript": "5.9.3"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "@nestjs/core",
+      "@prisma/engines",
+      "argon2",
+      "prisma",
+      "sharp",
+      "unrs-resolver"
+    ]
+  }
+}

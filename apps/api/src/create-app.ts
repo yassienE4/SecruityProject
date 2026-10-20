@@ -1,0 +1,105 @@
+import 'reflect-metadata';
+import { NestFactory } from '@nestjs/core';
+import { NestExpressApplication } from '@nestjs/platform-express';
+import connectPgSimple from 'connect-pg-simple';
+import session from 'express-session';
+import { json, type ErrorRequestHandler } from 'express';
+import helmet from 'helmet';
+import { Pool } from 'pg';
+import { AppModule } from './app.module';
+import { readEnvironment } from './environment';
+import { SafeErrorFilter } from './error.filter';
+import { logger } from './logger';
+import { checkOrigin, csrfSynchronisedProtection } from './security';
+
+export async function createApplication() {
+  const environment = readEnvironment();
+  const pool = new Pool({ connectionString: environment.DATABASE_URL, max: 3 });
+  pool.on('error', () => logger.error({ event: 'session.database.failed' }));
+  const Store = connectPgSimple(session);
+  const store = new Store({
+    pool,
+    tableName: 'session',
+    createTableIfMissing: false,
+    pruneSessionInterval: false,
+    errorLog: () => logger.error({ event: 'session.store.failed' }),
+  });
+  let application: NestExpressApplication | undefined;
+  const close = async () => {
+    try {
+      await application?.close();
+    } finally {
+      store.close();
+      await pool.end();
+    }
+  };
+  try {
+    application = await NestFactory.create<NestExpressApplication>(AppModule, {
+      logger: false,
+      bodyParser: false,
+      abortOnError: false,
+    });
+    application.set('trust proxy', false);
+    application.disable('x-powered-by');
+    application.setGlobalPrefix('api');
+    application.useGlobalFilters(new SafeErrorFilter());
+    application.use(helmet({ strictTransportSecurity: false }));
+    application.use(
+      (
+        _request: import('express').Request,
+        response: import('express').Response,
+        next: import('express').NextFunction,
+      ) => {
+        response.set('Cache-Control', 'no-store');
+        next();
+      },
+    );
+    application.use(json({ limit: '16kb', strict: true }));
+    application.use(
+      session({
+        store,
+        name: 'aegis.local-session',
+        secret: environment.SESSION_SECRET,
+        resave: false,
+        saveUninitialized: false,
+        cookie: {
+          httpOnly: true,
+          secure: false,
+          sameSite: 'lax',
+          path: '/',
+          maxAge: 30 * 60 * 1000,
+        },
+      }),
+    );
+    application.use(checkOrigin(environment.APP_ORIGIN));
+    application.use(csrfSynchronisedProtection);
+    const safeMiddlewareError: ErrorRequestHandler = (
+      error: unknown,
+      _request,
+      response,
+      _next,
+    ) => {
+      const status =
+        typeof error === 'object' &&
+        error !== null &&
+        'status' in error &&
+        typeof error.status === 'number' &&
+        [400, 403, 413].includes(error.status)
+          ? error.status
+          : 500;
+      if (status === 500) logger.error({ event: 'middleware.failed' });
+      response
+        .status(status)
+        .json({ status: status === 500 ? 'unavailable' : 'request-rejected' });
+    };
+    application.use(safeMiddlewareError);
+    await application.init();
+    return {
+      application,
+      close,
+    };
+  } catch (error) {
+    await close();
+    throw error;
+  }
+}

@@ -1,0 +1,8 @@
+\getenv api_password API_DB_PASSWORD
+\getenv worker_password WORKER_DB_PASSWORD
+CREATE ROLE aegis_api LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD :'api_password';
+CREATE ROLE aegis_worker LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD :'worker_password';
+REVOKE ALL ON DATABASE aegis_local FROM PUBLIC;
+GRANT CONNECT ON DATABASE aegis_local TO aegis_api, aegis_worker;
+REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+GRANT USAGE ON SCHEMA public TO aegis_api, aegis_worker;

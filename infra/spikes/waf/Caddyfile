@@ -1,0 +1,21 @@
+{
+	admin off
+	auto_https off
+	order coraza_waf first
+}
+
+:8080 {
+	coraza_waf {
+		load_owasp_crs
+		directives `
+			Include /spike/coraza.conf-recommended
+			Include /spike/crs/crs-setup.conf.example
+			Include /spike/crs/rules/*.conf
+			SecRuleEngine On
+			SecRequestBodyLimit 23068672
+			SecRequestBodyLimitAction Reject
+			SecAuditEngine Off
+		`
+	}
+	respond "synthetic-upstream-ok" 200
+}

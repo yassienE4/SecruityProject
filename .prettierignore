@@ -1,0 +1,9 @@
+pnpm-lock.yaml
+apps/api/src/generated/
+docs/architecture-review.html
+.local/
+.next/
+dist/
+coverage/
+playwright-report/
+test-results/

@@ -1,0 +1,120 @@
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum AccountStatus {
+  INVITED
+  ACTIVE
+  SUSPENDED
+  RECOVERY_HOLD
+  CLOSED
+}
+
+enum ScopeType {
+  UNIVERSITY
+  ORG_UNIT
+  OFFERING
+  SELF
+}
+
+enum RequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  EXPIRED
+}
+
+model Person {
+  id          String       @id @default(uuid()) @db.Uuid
+  displayName String       @map("display_name") @db.VarChar(120)
+  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz
+  account     UserAccount?
+
+  @@map("person")
+}
+
+model UserAccount {
+  id             String        @id @default(uuid()) @db.Uuid
+  personId       String        @unique @map("person_id") @db.Uuid
+  emailCanonical String        @unique @map("email_canonical") @db.VarChar(254)
+  status         AccountStatus @default(INVITED)
+  passwordHash   String?       @map("password_hash")
+  authVersion    Int           @default(0) @map("auth_version")
+  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz
+  disabledAt     DateTime?     @map("disabled_at") @db.Timestamptz
+  person         Person        @relation(fields: [personId], references: [id], onDelete: Restrict)
+  actionTokens   ActionToken[]
+  assignments    RoleAssignment[]
+
+  @@map("user_account")
+}
+
+model ActionToken {
+  id         String      @id @default(uuid()) @db.Uuid
+  userId     String      @map("user_id") @db.Uuid
+  purpose    String      @db.VarChar(40)
+  tokenHash  String      @unique @map("token_hash") @db.Char(64)
+  createdAt  DateTime    @default(now()) @map("created_at") @db.Timestamptz
+  expiresAt  DateTime    @map("expires_at") @db.Timestamptz
+  consumedAt DateTime?   @map("consumed_at") @db.Timestamptz
+  user       UserAccount @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([userId, purpose])
+  @@map("action_token")
+}
+
+model Role {
+  id          String           @id @default(uuid()) @db.Uuid
+  code        String           @unique @db.VarChar(80)
+  assignments RoleAssignment[]
+
+  @@map("role")
+}
+
+model RoleAssignment {
+  id          String      @id @default(uuid()) @db.Uuid
+  userId      String      @map("user_id") @db.Uuid
+  roleId      String      @map("role_id") @db.Uuid
+  scopeType   ScopeType   @map("scope_type")
+  orgUnitId   String?     @map("org_unit_id") @db.Uuid
+  offeringId  String?     @map("offering_id") @db.Uuid
+  validFrom   DateTime    @map("valid_from") @db.Timestamptz
+  validUntil  DateTime?   @map("valid_until") @db.Timestamptz
+  revokedAt   DateTime?   @map("revoked_at") @db.Timestamptz
+  user        UserAccount @relation(fields: [userId], references: [id], onDelete: Restrict)
+  role        Role        @relation(fields: [roleId], references: [id], onDelete: Restrict)
+
+  @@index([userId, revokedAt])
+  @@map("role_assignment")
+}
+
+model AuditEvent {
+  id            String   @id @default(uuid()) @db.Uuid
+  action        String   @db.VarChar(100)
+  actorId       String?  @map("actor_id") @db.Uuid
+  targetId      String?  @map("target_id") @db.Uuid
+  correlationId String   @map("correlation_id") @db.Uuid
+  outcome       String   @db.VarChar(30)
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([createdAt])
+  @@map("audit_event")
+}
+
+model OutboxEvent {
+  id           String    @id @default(uuid()) @db.Uuid
+  topic        String    @db.VarChar(80)
+  dedupeKey    String    @unique @map("dedupe_key") @db.VarChar(160)
+  payload      Json
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  dispatchedAt DateTime? @map("dispatched_at") @db.Timestamptz
+
+  @@index([dispatchedAt, createdAt])
+  @@map("outbox_event")
+}

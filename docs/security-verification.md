@@ -1,6 +1,6 @@
 # Aegis LMS — verification, evidence, and initial risk register
 
-**Status:** planned evidence only, 19 October 2026. No control, test, score reduction, performance target, or recovery objective is verified yet.
+**Status:** full evidence checkpoints remain planned. Partial local foundation checks were performed on 19–20 October 2026 and are recorded in [local foundation](local-foundation.md); they do not close any complete E01–E24 checkpoint. No risk-score reduction, performance target or recovery objective is claimed verified.
 
 ## Evidence record format
 

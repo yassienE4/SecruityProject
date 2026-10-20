@@ -4,7 +4,7 @@
 
 **Revision:** 0.2, 19 October 2026
 
-**Status:** design baseline approved; submission/deployment gates open; no implementation evidence
+**Status:** design baseline approved; partial local foundation evidence recorded separately; submission/deployment gates open
 
 **Author / student code / institution:** [TO BE PROVIDED BEFORE SUBMISSION]
 
@@ -14,7 +14,7 @@
 
 **Final deadline:** approximately December 2026; exact date and intervening milestones unannounced.
 
-References such as [S01] resolve in `sources.md`. Engineering defaults selected under Q50 were approved as the validation baseline in Q59; versions and integrations remain unverified. Q60 authorizes implementation planning only. Interview agreements and open items are recorded in `decisions.md`.
+References such as [S01] resolve in `sources.md`. Engineering defaults selected under Q50 were approved as the validation baseline in Q59. Q60 authorized planning; Q62 subsequently authorized local synthetic-data implementation and testing. Partial version/integration results are recorded in `local-foundation.md`, not represented as full production verification. Interview agreements and open items are recorded in `decisions.md`.
 
 ## 1. Purpose and deployment claim
 
@@ -288,4 +288,4 @@ Nightly agent execution may assist after a separately approved implementation pl
 
 ## 12. Approved planning boundary
 
-The user approved the consolidated design/defaults as a validation baseline (Q59) and preparation of an [implementation backlog and acceptance criteria](implementation-plan.md) (Q60). Application/spike code, provisioning, purchases, deployment and recurring agent execution still require separate authorization. Resolve the applicable open items in `decisions.md` before turning this into the submitted milestone-one contract or admitting real users. Until then, do not relabel the baseline as a completed proposal or a delivered secure LMS.
+The user approved the consolidated design/defaults as a validation baseline (Q59), preparation of an [implementation backlog and acceptance criteria](implementation-plan.md) (Q60), and local synthetic-data implementation/testing (Q62). Provisioning, purchases, deployment, real-user access and recurring agent execution still require separate authorization. Resolve the applicable open items in `decisions.md` before turning this into the submitted milestone-one contract or admitting real users. Partial [local foundation evidence](local-foundation.md) does not establish a completed proposal or delivered secure LMS.

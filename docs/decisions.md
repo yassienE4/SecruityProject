@@ -1,10 +1,10 @@
 # Aegis LMS — decisions and review frontier
 
-**Revision:** 0.2, 19 October 2026. User approved the design baseline/defaults and implementation planning (Q52–Q60), and confirmed independent-person availability (Q61), not implementation or paid provisioning.
+**Revision:** 0.3, 19 October 2026. Q62 authorizes local synthetic-data implementation following Q52–Q60 planning and Q61 independent-person availability. Paid provisioning and deployment remain unauthorized.
 
 ## Status vocabulary
 
-- **Agreed:** explicit interview decision; still not implemented.
+- **Agreed:** explicit interview decision; not an implementation claim. Actual partial implementation evidence is recorded separately in [local foundation](local-foundation.md).
 - **Approved baseline default:** engineering selection accepted under Q59, subject to compatibility/evidence checks; not an installed or verified control.
 - **Proposed detail:** subordinate implementation choice still requiring validation; material scope/security/cost/operational changes require user approval.
 - **Open gate:** unresolved fact/decision that must not be concealed as a promise.
@@ -82,7 +82,7 @@ Prisma + reviewed SQL constraints; Express adapter with express-session/connect-
 
 The user accepted these as a baseline to validate, including the review's grading safeguards. This is not approval of an untested integration or permission to silently change security, cost, scope or operating burden. No application/spike code, purchase, provisioning, deployment or recurring job is authorized.
 
-## Follow-up decisions — Q52–Q61
+## Follow-up decisions — Q52–Q62
 
 | Question | Confirmed decision |
 | --- | --- |
@@ -96,8 +96,9 @@ The user accepted these as a baseline to validate, including the review's gradin
 | Q59 | Consolidated design and engineering defaults accepted as the validation baseline; material changes return for approval |
 | Q60 | Produce implementation backlog and acceptance criteria only; hold application code, provisioning, purchases and recurring agent schedules |
 | Q61 | A trusted adult can participate in occasional independent privileged-access/recovery approvals. Identity, willingness/role confirmation, eligibility, authority, availability and offline recovery arrangements must be documented before enabling the corresponding real operations; no appointment or key transfer assumed |
+| Q62 | Authorize local compatibility checks, scaffolding, implementation and tests using synthetic data only; no purchases, external provisioning/deployment, real-user access or recurring schedules |
 
-Exact patch versions must be verified supported/compatible and pinned before implementation release. None is represented as currently installed. Caddy/Coraza connector maintenance and custom-build reproducibility are specific risks, not solved facts.
+Exact versions for the initial local slice are pinned in the lockfile and image digests; local checks and limitations are recorded in [local foundation](local-foundation.md). This is not a complete support-lifecycle or production-compatibility verdict. Caddy/Coraza maintenance and full-edge integration remain specific risks.
 
 ## Open gates before proposal freeze / real deployment
 
@@ -118,7 +119,7 @@ O01–O09 require resolution or explicit permissible disposition before their co
 
 ## Approval boundary and next deliverable
 
-Q59 approves the consolidated baseline and Q60 authorizes the [implementation backlog and acceptance criteria](implementation-plan.md). The design is not yet submission-ready or deployment-cleared: the gates above still apply. Execution requires a separate go-ahead. No application source, infrastructure configuration, paid services, real-data processing or recurring agent jobs are created by these documents.
+Q59 approves the consolidated baseline, Q60 authorizes the [implementation backlog and acceptance criteria](implementation-plan.md), and Q62 subsequently authorizes local synthetic-data execution. A partial local foundation now exists. The design is not yet submission-ready or deployment-cleared: the gates above still apply. No paid services, real-data processing, external deployment or recurring agent jobs are authorized or created.
 
 ## Independent design review — round 1
 

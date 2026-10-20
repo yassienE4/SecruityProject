@@ -1,8 +1,8 @@
 # Aegis LMS — security coursework design
 
-**Status: design baseline and implementation planning approved, 19 October 2026; submission/deployment gates remain open. No application has been implemented or deployed.**
+**Status: local synthetic-data implementation authorized by Q62, 19 October 2026. A partial application foundation is implemented; submission, production security and deployment gates remain open. Nothing has been deployed.**
 
-This repository currently contains the proposed design for KH6000CMD-Security coursework. It consolidates the planning interview; it is not yet a submission-ready compliance statement.
+This repository contains the proposed design and initial local foundation for KH6000CMD-Security coursework. It is not yet a functional LMS or a submission-ready compliance statement.
 
 ## Review documents
 
@@ -10,10 +10,27 @@ This repository currently contains the proposed design for KH6000CMD-Security co
 - [Database design](docs/data-model.md): proposed tables, relationships, constraints, and transaction boundaries; not executable migrations.
 - [University position map](docs/position-map.md): finite fictional-university position inventory and explicit role/no-extra-access mappings.
 - [Security verification and risk register](docs/security-verification.md): threats, initial risk scores, evidence requirements, and acceptance gates.
-- [Implementation backlog](docs/implementation-plan.md): dependency-ordered work packages, acceptance criteria, evidence mapping and release gates; execution is not yet authorized.
-- [Decision and open-item register](docs/decisions.md): agreed commitments, approved baseline defaults, remaining blockers, and Q1–Q61 traceability.
+- [Implementation backlog](docs/implementation-plan.md): dependency-ordered work packages, acceptance criteria, evidence mapping and release gates; local execution authorized by Q62.
+- [Local foundation](docs/local-foundation.md): setup, implemented boundaries, checks and remaining compatibility gaps.
+- [Decision and open-item register](docs/decisions.md): agreed commitments, approved baseline defaults, remaining blockers, and Q1–Q62 traceability.
 - [Research sources](docs/sources.md): primary documentation, verification limits, and dated hosting observations.
 
 Start with the open-item register before freezing the assessed proposal. Author/operator details, provider quotes, data-at-rest custody, overseas processing, the reviewed Arabic-and-English privacy notice, independent human approval arrangements, and the exact applicable ASVS requirements need resolution. This is solo coursework: separate synthetic actors demonstrate approval workflows but do not establish real independent oversight.
 
-The user approved preparing an implementation backlog, not executing it. Application code, compatibility-spike code, infrastructure provisioning, purchases, publication, and recurring agent runs still require separate authorization. No nightly task has been scheduled.
+Q62 authorizes local compatibility checks, scaffolding, implementation and tests with synthetic data only. Purchases, provider provisioning, publication, real-user access and recurring agent runs remain separately gated. No nightly task has been scheduled.
+
+## Run locally
+
+Use Node `24.22.x`, pnpm `10.34.x` and running Docker Desktop. The current machine's global Node is older; commands can instead be wrapped with `npx --yes --package=node@24.22.0 --package=pnpm@10.34.7 -c '<command>'` without changing global tools.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm local:setup
+pnpm local:up
+pnpm db:generate
+pnpm db:migrate
+pnpm db:seed
+pnpm dev
+```
+
+Open `http://127.0.0.1:3000`. The page verifies an anonymous session/CSRF request, not login. Local mail capture is at `http://127.0.0.1:8025`; no real mail provider is configured. `pnpm local:down` stops local services without deleting the database volume. See the local-foundation guide before running tests or changing credentials.
