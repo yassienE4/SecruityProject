@@ -4,8 +4,9 @@ services:
   postgres:
     image: postgres:18-bookworm@sha256:afc7e2d441324c0388fa80c3d24f733b4194a4eb7f47dd8ee2b08eb1a24a647c
     environment:
-      POSTGRES_USER: ${POSTGRES_USER:?Run local:setup}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run local:setup}
+      POSTGRES_USER: aegis_bootstrap
+      POSTGRES_PASSWORD: ${BOOTSTRAP_DB_PASSWORD:?Run local:setup}
+      MIGRATOR_DB_PASSWORD: ${POSTGRES_PASSWORD:?Run local:setup}
       POSTGRES_DB: aegis_local
       API_DB_PASSWORD: ${API_DB_PASSWORD:?Run local:setup}
       WORKER_DB_PASSWORD: ${WORKER_DB_PASSWORD:?Run local:setup}
@@ -15,7 +16,7 @@ services:
       - postgres-data:/var/lib/postgresql
       - ./infra/local/init-database.sql:/docker-entrypoint-initdb.d/010-roles.sql:ro
     healthcheck:
-      test: ['CMD-SHELL', 'pg_isready -U "$${POSTGRES_USER}" -d aegis_local']
+      test: ['CMD-SHELL', 'pg_isready -U aegis_bootstrap -d aegis_local']
       interval: 3s
       timeout: 3s
       retries: 20
@@ -40,8 +41,9 @@ services:
     image: postgres:18-bookworm@sha256:afc7e2d441324c0388fa80c3d24f733b4194a4eb7f47dd8ee2b08eb1a24a647c
     profiles: ['test']
     environment:
-      POSTGRES_USER: ${POSTGRES_USER:?Run local:setup}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run local:setup}
+      POSTGRES_USER: aegis_bootstrap
+      POSTGRES_PASSWORD: ${BOOTSTRAP_DB_PASSWORD:?Run local:setup}
+      MIGRATOR_DB_PASSWORD: ${POSTGRES_PASSWORD:?Run local:setup}
       POSTGRES_DB: aegis_local
       API_DB_PASSWORD: ${API_DB_PASSWORD:?Run local:setup}
       WORKER_DB_PASSWORD: ${WORKER_DB_PASSWORD:?Run local:setup}
@@ -52,7 +54,7 @@ services:
     volumes:
       - ./infra/local/init-database.sql:/docker-entrypoint-initdb.d/010-roles.sql:ro
     healthcheck:
-      test: ['CMD-SHELL', 'pg_isready -U "$${POSTGRES_USER}" -d aegis_local']
+      test: ['CMD-SHELL', 'pg_isready -U aegis_bootstrap -d aegis_local']
       interval: 2s
       timeout: 3s
       retries: 20

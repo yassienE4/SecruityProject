@@ -1,5 +1,10 @@
 import { randomBytes } from 'node:crypto';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  appendFileSync,
+  existsSync,
+  readFileSync,
+  writeFileSync,
+} from 'node:fs';
 import { resolve } from 'node:path';
 
 const target = resolve('.env');
@@ -14,9 +19,9 @@ if (existsSync(target)) {
     NODE_ENV: 'development',
     API_PORT: '3001',
     APP_ORIGIN: 'http://127.0.0.1:3000',
-    POSTGRES_USER: 'aegis_migrator',
     POSTGRES_DB: 'aegis_local',
     POSTGRES_PASSWORD: adminPassword,
+    BOOTSTRAP_DB_PASSWORD: randomBytes(32).toString('hex'),
     API_DB_PASSWORD: apiPassword,
     WORKER_DB_PASSWORD: workerPassword,
     MIGRATION_DATABASE_URL: `postgresql://aegis_migrator:${adminPassword}@127.0.0.1:55432/aegis_local`,
@@ -47,4 +52,16 @@ if (!existsSync(testTarget)) {
     flag: 'wx',
   });
   console.log('Created isolated test configuration for loopback port 55433.');
+}
+
+for (const path of [target, testTarget]) {
+  if (!/^BOOTSTRAP_DB_PASSWORD=/m.test(readFileSync(path, 'utf8'))) {
+    appendFileSync(
+      path,
+      `\nBOOTSTRAP_DB_PASSWORD=${randomBytes(32).toString('hex')}\n`,
+    );
+    console.log(
+      'Added a separate local bootstrap credential; existing role credentials retained.',
+    );
+  }
 }

@@ -3,15 +3,10 @@ import { Pool, type PoolClient } from 'pg';
 import { z } from 'zod';
 import { readEnvironment } from './environment';
 import { logger } from './logger';
+import { databaseTimeouts } from './database-timeouts';
 
 export const queueName = 'foundation.probe';
 const payloadSchema = z.object({ personId: z.uuid() }).strict();
-const databaseTimeouts = {
-  connectionTimeoutMillis: 3000,
-  query_timeout: 5000,
-  statement_timeout: 5000,
-  idle_in_transaction_session_timeout: 5000,
-};
 
 export async function createQueueWorker() {
   const environment = readEnvironment();

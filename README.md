@@ -35,3 +35,5 @@ pnpm dev
 ```
 
 Open `http://127.0.0.1:3000`. The page verifies an anonymous session/CSRF request, not login. Local mail capture is at `http://127.0.0.1:8025`; no real mail provider is configured. `pnpm local:down` stops local services without deleting the database volume. See the local-foundation guide before running tests or changing credentials.
+
+Run `pnpm test:integration` and then `pnpm test:e2e` for isolated PostgreSQL and browser checks. Each command creates, migrates, seeds and removes its own disposable database; neither uses the normal development database. Browser checks need Chromium installed through `pnpm exec playwright install chromium`. Existing database volumes created before the separate bootstrap role are not automatically upgraded; follow the [local-foundation guidance](docs/local-foundation.md) rather than treating them as least-privilege evidence.

@@ -1,6 +1,7 @@
 import { PgBoss } from 'pg-boss';
 import { Pool } from 'pg';
 import { readEnvironment } from '../src/environment';
+import { databaseTimeouts } from '../src/database-timeouts';
 
 async function main() {
   const environment = readEnvironment();
@@ -9,12 +10,14 @@ async function main() {
     schema: 'pgboss',
     supervise: false,
     schedule: false,
+    ...databaseTimeouts,
   });
   boss.on('error', () =>
     console.error('Queue migration failed; connection details withheld.'),
   );
   const pool = new Pool({
     connectionString: environment.MIGRATION_DATABASE_URL,
+    ...databaseTimeouts,
   });
   try {
     await boss.start();

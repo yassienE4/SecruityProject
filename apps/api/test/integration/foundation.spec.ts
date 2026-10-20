@@ -16,6 +16,7 @@ describe('real PostgreSQL local foundation', () => {
     const environment = readEnvironment();
     if (
       process.env.AEGIS_DISPOSABLE_TEST_DATABASE !== '1' ||
+      environment.NODE_ENV !== 'test' ||
       new URL(environment.DATABASE_URL).port !== '55433'
     )
       throw new Error('Disposable integration environment required');
@@ -108,6 +109,48 @@ describe('real PostgreSQL local foundation', () => {
     }
   });
 
+  it('rolls back the mutation and audit if mandatory outbox insertion fails', async () => {
+    const name = `Synthetic outbox rollback ${randomUUID()}`;
+    const auditCount = await apiDatabase.auditEvent.count();
+    await admin.query('REVOKE INSERT ON outbox_event FROM aegis_api');
+    try {
+      await expect(
+        runtime.application.get(AuditService).createSyntheticPerson(name),
+      ).rejects.toThrow();
+      expect(
+        await apiDatabase.person.count({ where: { displayName: name } }),
+      ).toBe(0);
+      expect(await apiDatabase.auditEvent.count()).toBe(auditCount);
+    } finally {
+      await admin.query('GRANT INSERT ON outbox_event TO aegis_api');
+    }
+  });
+
+  it('bounds API database waits when a mutation is blocked', async () => {
+    const locker = await admin.connect();
+    const name = `Synthetic lock timeout ${randomUUID()}`;
+    const safetyRelease = setTimeout(
+      () => void locker.query('ROLLBACK'),
+      10000,
+    );
+    try {
+      await locker.query('BEGIN');
+      await locker.query('LOCK TABLE person IN ACCESS EXCLUSIVE MODE');
+      const started = Date.now();
+      await expect(
+        runtime.application.get(AuditService).createSyntheticPerson(name),
+      ).rejects.toThrow();
+      expect(Date.now() - started).toBeLessThan(8000);
+    } finally {
+      clearTimeout(safetyRelease);
+      await locker.query('ROLLBACK');
+      locker.release();
+    }
+    expect(
+      await apiDatabase.person.count({ where: { displayName: name } }),
+    ).toBe(0);
+  });
+
   it('denies runtime DDL, audit tampering and worker access to account data', async () => {
     await expect(
       apiDatabase.$executeRawUnsafe('CREATE TABLE must_not_exist (id int)'),
@@ -117,6 +160,22 @@ describe('real PostgreSQL local foundation', () => {
         "UPDATE audit_event SET outcome = 'tampered'",
       ),
     ).rejects.toThrow();
+    await expect(
+      apiDatabase.$executeRawUnsafe('DELETE FROM audit_event'),
+    ).rejects.toThrow();
+    const identities = await admin.query(
+      "SELECT rolname, rolsuper, rolcreatedb, rolcreaterole, rolreplication, rolbypassrls FROM pg_roles WHERE rolname IN ('aegis_migrator', 'aegis_api', 'aegis_worker')",
+    );
+    expect(identities.rows).toHaveLength(3);
+    for (const identity of identities.rows) {
+      expect(identity).toMatchObject({
+        rolsuper: false,
+        rolcreatedb: false,
+        rolcreaterole: false,
+        rolreplication: false,
+        rolbypassrls: false,
+      });
+    }
     const worker = new Pool({
       connectionString: readEnvironment().WORKER_DATABASE_URL,
     });

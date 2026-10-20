@@ -1,4 +1,6 @@
 import { spawnSync } from 'node:child_process';
+import { mkdirSync, rmSync } from 'node:fs';
+import { localDockerEnvironment, runCommand } from './local-process.mjs';
 
 process.loadEnvFile('.env.test');
 for (const key of [
@@ -20,17 +22,15 @@ for (const key of [
     );
   }
 }
-if (process.env.AEGIS_DISPOSABLE_TEST_DATABASE !== '1')
-  throw new Error('Disposable database marker missing.');
-
-function run(command, args) {
-  const result = spawnSync(command, args, {
-    stdio: 'inherit',
-    env: process.env,
-  });
-  if (result.error || result.status !== 0)
-    throw new Error(`Local check failed: ${command}`);
+if (
+  process.env.AEGIS_DISPOSABLE_TEST_DATABASE !== '1' ||
+  process.env.NODE_ENV !== 'test'
+) {
+  throw new Error('Disposable database marker and test mode required.');
 }
+const environment = localDockerEnvironment();
+Object.assign(process.env, environment);
+delete process.env.DOCKER_CONTEXT;
 
 const compose = [
   'compose',
@@ -41,29 +41,64 @@ const compose = [
   '--profile',
   'test',
 ];
+const controller = new AbortController();
+for (const signal of ['SIGINT', 'SIGTERM'])
+  process.once(signal, () => controller.abort());
+mkdirSync('.local', { recursive: true });
+const lock = '.local/foundation-test.lock';
+mkdirSync(lock);
+let ownsDatabase = false;
 try {
-  run('docker', [...compose, 'up', '-d', '--wait', 'postgres-test']);
-  run('pnpm', ['--filter', '@aegis/api', 'db:migrate']);
-  run('pnpm', ['--filter', '@aegis/api', 'test:integration']);
-  run('pnpm', [
-    '--filter',
-    '@aegis/api',
-    'exec',
-    'tsx',
-    'scripts/check-queue.ts',
-  ]);
+  const existing = spawnSync(
+    'docker',
+    [...compose, 'ps', '--all', '--quiet', 'postgres-test'],
+    { env: environment, encoding: 'utf8', timeout: 10000 },
+  );
+  if (existing.status !== 0 || existing.stdout.trim())
+    throw new Error(
+      'Disposable database must not already exist; another run or stale fixture needs review.',
+    );
+  ownsDatabase = true;
+  const run = (command, args, timeout) =>
+    runCommand(command, args, {
+      env: environment,
+      signal: controller.signal,
+      timeout,
+    });
+  await run(
+    'docker',
+    [...compose, 'up', '-d', '--wait', '--wait-timeout', '60', 'postgres-test'],
+    90000,
+  );
+  await run('pnpm', ['--filter', '@aegis/api', 'db:migrate'], 90000);
+  await run('pnpm', ['--filter', '@aegis/api', 'db:migrate'], 90000);
+  await run('pnpm', ['db:seed'], 30000);
+  if (process.argv.includes('--browser')) {
+    await run('pnpm', ['exec', 'playwright', 'test'], 180000);
+  } else {
+    await run('pnpm', ['--filter', '@aegis/api', 'test:integration'], 180000);
+    await run(
+      'pnpm',
+      ['--filter', '@aegis/api', 'exec', 'tsx', 'scripts/check-queue.ts'],
+      120000,
+    );
+  }
 } catch (error) {
   console.error(error.message);
   process.exitCode = 1;
 } finally {
-  spawnSync('docker', [...compose, 'unpause', 'postgres-test'], {
-    stdio: 'ignore',
-    env: process.env,
-  });
-  const cleanup = spawnSync(
-    'docker',
-    [...compose, 'rm', '--stop', '--force', 'postgres-test'],
-    { stdio: 'inherit', env: process.env },
-  );
-  if (cleanup.status !== 0) process.exitCode = 1;
+  if (ownsDatabase) {
+    await runCommand('docker', [...compose, 'unpause', 'postgres-test'], {
+      env: environment,
+      timeout: 10000,
+    }).catch(() => undefined);
+    await runCommand(
+      'docker',
+      [...compose, 'rm', '--stop', '--force', 'postgres-test'],
+      { env: environment, timeout: 30000 },
+    ).catch(() => {
+      process.exitCode = 1;
+    });
+  }
+  rmSync(lock, { recursive: true });
 }

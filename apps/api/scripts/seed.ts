@@ -1,12 +1,14 @@
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '../src/generated/prisma/client';
 import { readEnvironment } from '../src/environment';
+import { databaseTimeouts } from '../src/database-timeouts';
 
 async function main() {
   const environment = readEnvironment();
   const database = new PrismaClient({
     adapter: new PrismaPg({
       connectionString: environment.MIGRATION_DATABASE_URL,
+      ...databaseTimeouts,
     }),
   });
   try {

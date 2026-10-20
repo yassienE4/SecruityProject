@@ -8,13 +8,18 @@ import helmet from 'helmet';
 import { Pool } from 'pg';
 import { AppModule } from './app.module';
 import { readEnvironment } from './environment';
+import { databaseTimeouts } from './database-timeouts';
 import { SafeErrorFilter } from './error.filter';
 import { logger } from './logger';
 import { checkOrigin, csrfSynchronisedProtection } from './security';
 
 export async function createApplication() {
   const environment = readEnvironment();
-  const pool = new Pool({ connectionString: environment.DATABASE_URL, max: 3 });
+  const pool = new Pool({
+    connectionString: environment.DATABASE_URL,
+    max: 3,
+    ...databaseTimeouts,
+  });
   pool.on('error', () => logger.error({ event: 'session.database.failed' }));
   const Store = connectPgSimple(session);
   const store = new Store({

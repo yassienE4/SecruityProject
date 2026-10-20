@@ -6,7 +6,7 @@ import { join, resolve } from 'node:path';
 
 const validEnvironment = {
   APP_MODE: 'local',
-  NODE_ENV: 'test',
+  NODE_ENV: 'development',
   API_PORT: '3001',
   APP_ORIGIN: 'http://127.0.0.1:3000',
   DATABASE_URL: 'postgresql://synthetic:synthetic@127.0.0.1:55432/aegis_local',
@@ -22,6 +22,39 @@ describe('local-only configuration', () => {
   it('accepts the synthetic loopback configuration', () => {
     expect(environmentSchema.safeParse(validEnvironment).success).toBe(true);
   });
+
+  it.each(['DATABASE_URL', 'WORKER_DATABASE_URL', 'MIGRATION_DATABASE_URL'])(
+    'reports malformed %s as invalid instead of throwing from validation',
+    (key) => {
+      expect(
+        environmentSchema.safeParse({
+          ...validEnvironment,
+          NODE_ENV: 'test',
+          [key]: 'not-a-url',
+        }).success,
+      ).toBe(false);
+    },
+  );
+
+  it.each(['DATABASE_URL', 'WORKER_DATABASE_URL', 'MIGRATION_DATABASE_URL'])(
+    'rejects a mixed disposable/development target in %s even outside the root runner',
+    (key) => {
+      const disposable = validEnvironment.DATABASE_URL.replace(
+        ':55432/',
+        ':55433/',
+      );
+      expect(
+        environmentSchema.safeParse({
+          ...validEnvironment,
+          NODE_ENV: 'test',
+          DATABASE_URL: disposable,
+          WORKER_DATABASE_URL: disposable,
+          MIGRATION_DATABASE_URL: disposable,
+          [key]: validEnvironment.DATABASE_URL,
+        }).success,
+      ).toBe(false);
+    },
+  );
 
   it.each([
     { NODE_ENV: 'production' },
