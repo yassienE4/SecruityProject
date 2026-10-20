@@ -6,8 +6,9 @@
 **Actual operator / privacy contact:** [TO BE CONFIRMED WITH THE INSTITUTION]  
 **Delivery:** solo coursework; final deadline approximately December 2026, exact date and intermediate milestones unannounced  
 **Testing seams:** confirmed by the user on 20 October 2026  
-**Intended tracker:** configured Linear team/project; intended triage label `ready-for-agent`  
-**Publication status:** local specification prepared; Linear publication pending connection of the integration
+**Intended tracker:** GitHub Issues in yassienE4/SecruityProject, per the user's explicit publication instruction; intended triage label `ready-for-agent`
+
+**Publication status:** published and verified on 20 October 2026 as GitHub issue #1: https://github.com/yassienE4/SecruityProject/issues/1; `ready-for-agent` applied; downstream Linear synchronization not independently verified
 
 This specification synthesizes the approved design and Q1–Q62 decisions. It is not a new proposal, a claim that all features exist, or permission to provision infrastructure. Q62 authorizes local compatibility checks, implementation and tests using synthetic data only. Publishing this specification to the issue tracker does not authorize purchases, external provisioning/deployment, real-user access or persistent agent schedules. The intended triage label applies to implementation within those boundaries; human-gated work remains gated.
 
@@ -292,6 +293,6 @@ The local cookie intentionally lacks Secure under loopback HTTP and production s
 
 ### Tracker handoff
 
-Publish this specification as one Linear implementation issue in the configured team/project with the canonical `ready-for-agent` label. Preserve existing tracker relationships/status if synchronizing an existing issue, and avoid duplicates. The specification is a parent implementation contract; it does not create or publish separate B00–B28 issues automatically.
+Publish this specification as one GitHub implementation issue in yassienE4/SecruityProject with the canonical `ready-for-agent` label, following the user's explicit override of the repository's Linear publication convention. Preserve existing tracker relationships/status if synchronizing an existing issue, and avoid duplicates. The specification is a parent implementation contract; it does not create or publish separate B00–B28 issues automatically.
 
-The user's testing-seam confirmation is complete. Linear discovery still reports the integration uninstalled as of preparation, so no issue, team/project assignment or label application has been performed. Connect the previously suggested integration, resolve the configured destination through it and verify the created issue before recording a publication result. Publication does not clear any execution, procurement, deployment, real-data or recurring-schedule gate.
+The user's testing-seam confirmation is complete. The user reports that Linear is linked to GitHub Issues and has authorized publishing directly to GitHub. Verify the created GitHub issue and label before recording a publication result; downstream Linear synchronization is not independently verified. Publication does not clear any execution, procurement, deployment, real-data or recurring-schedule gate.
