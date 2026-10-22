@@ -52,8 +52,50 @@ model UserAccount {
   actionTokens       ActionToken[]
   assignments        RoleAssignment[]
   invitationOperator InvitationOperator?
+  mfaChallenges      MfaChallenge[]
+  totpFactor         TotpFactor?
 
   @@map("user_account")
+}
+
+model MfaChallenge {
+  id                 String       @id @db.Uuid
+  userId             String       @map("user_id") @db.Uuid
+  authVersion        Int          @map("auth_version")
+  purpose            String       @db.VarChar(20)
+  expiresAt          DateTime     @map("expires_at") @db.Timestamptz
+  consumedAt         DateTime?    @map("consumed_at") @db.Timestamptz
+  authenticatedUntil DateTime?    @map("authenticated_until") @db.Timestamptz
+  revokedAt          DateTime?    @map("revoked_at") @db.Timestamptz
+  user               UserAccount  @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  enrollmentFactors  TotpFactor[]
+
+  @@index([userId], map: "mfa_challenge_user")
+  @@map("mfa_challenge")
+}
+
+model TotpFactor {
+  userId                String         @id @map("user_id") @db.Uuid
+  encryptedSeed         String         @map("encrypted_seed")
+  keyVersion            Int            @map("key_version")
+  enrollmentChallengeId String         @map("enrollment_challenge_id") @db.Uuid
+  verifiedAt            DateTime?      @map("verified_at") @db.Timestamptz
+  lastStep              BigInt         @default(-1) @map("last_step")
+  user                  UserAccount    @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  enrollmentChallenge   MfaChallenge   @relation(fields: [enrollmentChallengeId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  recoveryCodes         RecoveryCode[]
+
+  @@map("totp_factor")
+}
+
+model RecoveryCode {
+  userId     String     @map("user_id") @db.Uuid
+  codeHash   String     @map("code_hash") @db.Char(64)
+  consumedAt DateTime?  @map("consumed_at") @db.Timestamptz
+  factor     TotpFactor @relation(fields: [userId], references: [userId], onDelete: Restrict, onUpdate: NoAction)
+
+  @@id([userId, codeHash])
+  @@map("recovery_code")
 }
 
 model ActionToken {

@@ -13,16 +13,12 @@ import {
   InvitationService,
   type OperatorAuthority,
 } from './invitation.service';
+import type { PendingMfa } from './mfa.service';
 
 declare module 'express-session' {
   interface SessionData {
     invitationOperator?: OperatorAuthority;
-    mfaPending?: {
-      userId: string;
-      authVersion: number;
-      purpose: 'MFA_ENROLLMENT';
-      until: number;
-    };
+    mfaPending?: PendingMfa;
   }
 }
 

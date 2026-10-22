@@ -45,7 +45,7 @@ async function main() {
   wrongIdentity.update(encrypted);
   assert.throws(() => wrongIdentity.final());
   console.log(
-    'PASS: Argon2id native binding, TOTP valid/expired tokens and identity-bound AES-GCM compatibility. Replay prevention remains unimplemented.',
+    'PASS: Argon2id native binding, TOTP valid/expired tokens and identity-bound AES-GCM compatibility. This library-only probe does not verify workflow replay prevention; run the MFA integration/browser suites.',
   );
 }
 

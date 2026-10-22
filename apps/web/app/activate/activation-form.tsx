@@ -99,6 +99,7 @@ export function ActivationForm() {
         </form>
       )}
       <AccountFeedback feedback={feedback} />
+      {complete && <a href="/mfa">Continue to MFA enrollment</a>}
     </>
   );
 }

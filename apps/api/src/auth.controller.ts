@@ -1,0 +1,111 @@
+import { Body, Controller, Get, Inject, Post, Req } from '@nestjs/common';
+import type { Request } from 'express';
+import { z } from 'zod';
+import { MfaService, type AuthenticatedMfa } from './mfa.service';
+
+declare module 'express-session' {
+  interface SessionData {
+    authenticatedMfa?: AuthenticatedMfa;
+  }
+}
+
+async function rotate(request: Request) {
+  await new Promise<void>((resolve, reject) =>
+    request.session.regenerate((error) => (error ? reject(error) : resolve())),
+  );
+}
+async function save(request: Request) {
+  await new Promise<void>((resolve, reject) =>
+    request.session.save((error) => (error ? reject(error) : resolve())),
+  );
+}
+
+@Controller('auth')
+export class AuthController {
+  constructor(@Inject(MfaService) private readonly mfa: MfaService) {}
+
+  @Post('password')
+  async password(@Req() request: Request, @Body() body: unknown) {
+    const parsed = z
+      .object({
+        email: z.string().trim().toLowerCase().email().max(254),
+        password: z.string().min(1).max(512),
+      })
+      .strict()
+      .safeParse(body);
+    const pending = await this.mfa.password(
+      parsed.success ? parsed.data.email : '',
+      parsed.success ? parsed.data.password : '',
+      request.ip ?? 'local',
+    );
+    await this.mfa.logout(
+      request.session.authenticatedMfa,
+      request.session.mfaPending,
+    );
+    await rotate(request);
+    request.session.mfaPending = pending;
+    await save(request);
+    return { status: 'mfa-required', authenticated: false };
+  }
+
+  @Post('enrollment')
+  enrollment(@Req() request: Request) {
+    return this.mfa.enrollment(
+      request.session.mfaPending,
+      request.ip ?? 'local',
+    );
+  }
+
+  @Post('factor')
+  async factor(@Req() request: Request, @Body() body: unknown) {
+    const parsed = z
+      .object({
+        code: z.string().min(1).max(64),
+        method: z.enum(['totp', 'recovery']),
+      })
+      .strict()
+      .safeParse(body);
+    const result = await this.mfa.factor(
+      request.session.mfaPending,
+      parsed.success ? parsed.data.code : '',
+      parsed.success ? parsed.data.method : 'totp',
+      request.ip ?? 'local',
+    );
+    await rotate(request);
+    request.session.authenticatedMfa = result.authenticated;
+    await save(request);
+    return {
+      status: 'authenticated',
+      ...(result.recoveryCodes ? { recoveryCodes: result.recoveryCodes } : {}),
+    };
+  }
+
+  @Get('session')
+  async session(@Req() request: Request) {
+    return {
+      status: await this.mfa.session(
+        request.session.authenticatedMfa,
+        request.session.mfaPending,
+      ),
+    };
+  }
+
+  @Post('logout')
+  async logout(@Req() request: Request) {
+    await this.mfa.logout(
+      request.session.authenticatedMfa,
+      request.session.mfaPending,
+    );
+    await rotate(request);
+    await save(request);
+    return { status: 'signed-out' };
+  }
+}
+
+@Controller('learning')
+export class LearningController {
+  @Get()
+  learning() {
+    return { status: 'available' };
+  }
+}

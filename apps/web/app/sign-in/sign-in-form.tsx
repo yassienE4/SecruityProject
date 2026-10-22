@@ -1,0 +1,82 @@
+'use client';
+
+import { useRef, useState, type FormEvent } from 'react';
+import { AccountFeedback, type Feedback } from '../account-feedback';
+import { accountRequest, hasStatus } from '../account-request';
+
+export function SignInForm() {
+  const submitting = useRef(false);
+  const [busy, setBusy] = useState(false);
+  const [feedback, setFeedback] = useState<Feedback>(null);
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (submitting.current) return;
+    submitting.current = true;
+    const form = event.currentTarget;
+    const fields = new FormData(form);
+    setBusy(true);
+    setFeedback(null);
+    try {
+      const response = await accountRequest('/api/auth/password', {
+        email: String(fields.get('email') ?? ''),
+        password: String(fields.get('password') ?? ''),
+      });
+      if (
+        !hasStatus(response, 'mfa-required') ||
+        !('authenticated' in response) ||
+        response.authenticated !== false
+      )
+        throw new Error('Rejected');
+      form.reset();
+      window.location.assign('/mfa');
+    } catch {
+      form.reset();
+      setFeedback({
+        kind: 'error',
+        message:
+          'Request rejected. Check your credentials or contact your operator for help.',
+      });
+      submitting.current = false;
+      setBusy(false);
+    }
+  }
+
+  return (
+    <>
+      <h2>Password verification</h2>
+      <p id="sign-in-help">
+        Use your activated account. Password verification alone does not sign
+        you in: your authenticator or a one-time recovery code is required next.
+      </p>
+      <form onSubmit={(event) => void submit(event)} aria-busy={busy}>
+        <fieldset disabled={busy}>
+          <legend className="visually-hidden">Sign-in credentials</legend>
+          <label htmlFor="email">Email address</label>
+          <input
+            id="email"
+            name="email"
+            type="email"
+            autoComplete="username"
+            required
+          />
+          <label htmlFor="password">Password</label>
+          <input
+            id="password"
+            name="password"
+            type="password"
+            autoComplete="current-password"
+            aria-describedby={
+              feedback ? 'sign-in-help account-feedback' : 'sign-in-help'
+            }
+            required
+          />
+          <button type="submit">
+            {busy ? 'Verifying…' : 'Continue to MFA'}
+          </button>
+        </fieldset>
+      </form>
+      <AccountFeedback feedback={feedback} />
+    </>
+  );
+}

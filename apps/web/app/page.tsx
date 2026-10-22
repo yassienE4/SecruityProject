@@ -1,4 +1,5 @@
 import { FoundationCheck } from './status';
+import Link from 'next/link';
 
 export default function HomePage() {
   return (
@@ -11,6 +12,7 @@ export default function HomePage() {
           Aegis <strong>LMS</strong>
         </span>
         <span className="badge">LOCAL DEVELOPMENT</span>
+        <Link href="/sign-in">Sign in</Link>
       </header>
       <section className="intro" aria-labelledby="title">
         <p className="eyebrow">KH6000CMD · SECURITY COURSEWORK</p>
@@ -49,7 +51,7 @@ export default function HomePage() {
           <span className="number">02 / AUTHORITY</span>
           <h2>NestJS</h2>
           <p>
-            Backend and separate worker foundation. Login, MFA and academic
+            Backend authority for managed activation and mandatory MFA. Academic
             workflows are not implemented yet.
           </p>
         </article>

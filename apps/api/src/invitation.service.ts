@@ -155,6 +155,7 @@ export class InvitationService {
     if (!tokenAllowed || !passwordAllowed(password)) return reject();
     const passwordHash = await hashPassword(password);
     if (!passwordHash) return reject();
+    const challengeId = randomUUID();
     const activated = await this.database
       .$transaction(async (transaction) => {
         const consumed = await transaction.$queryRaw<{ user_id: string }[]>`
@@ -185,10 +186,14 @@ export class InvitationService {
           },
         });
         if (!changed || !consumed[0]) return undefined;
-        return transaction.userAccount.findUniqueOrThrow({
+        const account = await transaction.userAccount.findUniqueOrThrow({
           where: { id: consumed[0].user_id },
           select: { id: true, authVersion: true },
         });
+        const challenges = await transaction.$queryRaw<{ expires_at: Date }[]>`
+          INSERT INTO mfa_challenge (id, user_id, auth_version, purpose, expires_at)
+          VALUES (${challengeId}::uuid, ${account.id}::uuid, ${account.authVersion}, 'MFA_ENROLLMENT', clock_timestamp() + interval '10 minutes') RETURNING expires_at`;
+        return { ...account, until: challenges[0]!.expires_at.getTime() };
       })
       .catch((error) => {
         if (error instanceof BadRequestException) return reject();
@@ -199,7 +204,8 @@ export class InvitationService {
       userId: activated.id,
       authVersion: activated.authVersion,
       purpose: 'MFA_ENROLLMENT' as const,
-      until: Date.now() + 10 * 60 * 1000,
+      challengeId,
+      until: activated.until,
     };
   }
 }

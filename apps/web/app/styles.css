@@ -4,6 +4,10 @@
   color: #172b30;
   background: #f6f7f3;
 }
+.mfa-secret {
+  overflow-wrap: anywhere;
+  user-select: all;
+}
 * {
   box-sizing: border-box;
 }

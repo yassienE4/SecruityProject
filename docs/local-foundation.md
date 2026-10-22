@@ -2,6 +2,8 @@
 
 **22 October invitation slice:** see [invitation evidence](security/invitation-evidence.md) and [candidate password policy](security/invitation-password-policy.md). The historical foundation results below retain their original revision/scope; they are not silently extended to new identity behavior.
 
+**22 October MFA slice:** [MFA evidence](security/mfa-evidence.md) records mandatory enrollment, sign-in, one-time recovery codes and the minimum session boundary. The older compatibility-only descriptions below are historical; full session lifecycle, assisted recovery and academic authorization are still separate backlog work.
+
 **Implementation / verification dates:** 19–20 October 2026. **Authority:** Q62, local synthetic data only.
 
 This is an initial compatibility/foundation slice, not a functional LMS, a complete B01/B03/B04 delivery or a passed E01–E24/ASVS assessment. No provider was provisioned, no deployment was made and no recurring agent schedule was created.
