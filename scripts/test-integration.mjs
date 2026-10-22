@@ -51,7 +51,7 @@ let ownsDatabase = false;
 try {
   const existing = spawnSync(
     'docker',
-    [...compose, 'ps', '--all', '--quiet', 'postgres-test'],
+    [...compose, 'ps', '--all', '--quiet', 'postgres-test', 'mailpit-test'],
     { env: environment, encoding: 'utf8', timeout: 10000 },
   );
   if (existing.status !== 0 || existing.stdout.trim())
@@ -67,7 +67,16 @@ try {
     });
   await run(
     'docker',
-    [...compose, 'up', '-d', '--wait', '--wait-timeout', '60', 'postgres-test'],
+    [
+      ...compose,
+      'up',
+      '-d',
+      '--wait',
+      '--wait-timeout',
+      '60',
+      'postgres-test',
+      'mailpit-test',
+    ],
     90000,
   );
   await run('pnpm', ['--filter', '@aegis/api', 'db:migrate'], 90000);
@@ -94,7 +103,7 @@ try {
     }).catch(() => undefined);
     await runCommand(
       'docker',
-      [...compose, 'rm', '--stop', '--force', 'postgres-test'],
+      [...compose, 'rm', '--stop', '--force', 'postgres-test', 'mailpit-test'],
       { env: environment, timeout: 30000 },
     ).catch(() => {
       process.exitCode = 1;

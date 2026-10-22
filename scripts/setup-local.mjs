@@ -55,6 +55,9 @@ if (!existsSync(testTarget)) {
 }
 
 for (const path of [target, testTarget]) {
+  if (!/^MAIL_KEY=/m.test(readFileSync(path, 'utf8'))) {
+    appendFileSync(path, `\nMAIL_KEY=${randomBytes(32).toString('hex')}\n`);
+  }
   if (!/^BOOTSTRAP_DB_PASSWORD=/m.test(readFileSync(path, 'utf8'))) {
     appendFileSync(
       path,

@@ -16,6 +16,7 @@ const validEnvironment = {
     'postgresql://synthetic:synthetic@127.0.0.1:55432/aegis_local',
   SESSION_SECRET: 'a'.repeat(96),
   TOTP_KEY: 'b'.repeat(64),
+  MAIL_KEY: 'c'.repeat(64),
 };
 
 describe('local-only configuration', () => {

@@ -1,17 +1,27 @@
 import { createQueueWorker } from './queue';
 import { logger } from './logger';
+import { createInvitationMailDispatcher } from './invitation-mail';
 
 async function main() {
   const worker = await createQueueWorker();
+  const mail = createInvitationMailDispatcher();
+  const mailInterval = setInterval(
+    () =>
+      void mail
+        .dispatch()
+        .catch(() => logger.error({ event: 'invitation.mail.failed' })),
+    1000,
+  );
   logger.info({ event: 'worker.started', mode: 'synthetic-local-only' });
   let stopping = false;
   const stop = async () => {
     if (stopping) return;
     stopping = true;
+    clearInterval(mailInterval);
     const deadline = setTimeout(() => process.exit(1), 15000);
     deadline.unref();
     try {
-      await worker.close();
+      await Promise.all([worker.close(), mail.close()]);
       clearTimeout(deadline);
     } catch {
       logger.error({ event: 'worker.stop.failed' });

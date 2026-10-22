@@ -1,0 +1,124 @@
+'use client';
+
+import { useRef, useState, type FormEvent } from 'react';
+import { AccountFeedback, type Feedback } from '../account-feedback';
+import { accountRequest, hasStatus } from '../account-request';
+
+export function InvitationForm() {
+  const [operatorReady, setOperatorReady] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [feedback, setFeedback] = useState<Feedback>(null);
+  const submitting = useRef(false);
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (submitting.current) return;
+    submitting.current = true;
+    const form = event.currentTarget;
+    const fields = new FormData(form);
+    setBusy(true);
+    setFeedback(null);
+    try {
+      if (!operatorReady) {
+        const response = await accountRequest('/api/invitations/operator', {
+          credential: String(fields.get('credential') ?? ''),
+        });
+        if (!hasStatus(response, 'operator-ready')) throw new Error('Rejected');
+        form.reset();
+        setOperatorReady(true);
+        setFeedback({
+          kind: 'success',
+          message: 'Local operator ready. You can now invite a synthetic user.',
+        });
+      } else {
+        const response = await accountRequest('/api/invitations', {
+          email: String(fields.get('email') ?? ''),
+          displayName: String(fields.get('displayName') ?? ''),
+        });
+        if (!hasStatus(response, 'invitation-processed'))
+          throw new Error('Rejected');
+        form.reset();
+        setFeedback({
+          kind: 'success',
+          message:
+            'Invitation processed. If eligible, an activation link will arrive in local mail.',
+        });
+      }
+    } catch {
+      setFeedback({
+        kind: 'error',
+        message:
+          'Request rejected. Check your details and local operator authority, then try again.',
+      });
+    } finally {
+      if (!operatorReady) form.reset();
+      submitting.current = false;
+      setBusy(false);
+    }
+  }
+
+  return (
+    <>
+      <h2>
+        {operatorReady ? 'Invite a synthetic user' : 'Authorize local operator'}
+      </h2>
+      <p id="invitation-help">
+        {operatorReady
+          ? 'Use synthetic @example.invalid details only. Invitations are delivered to local mail; existing accounts receive the same response.'
+          : 'Enter the seed-generated local operator capability. This grants invitation authority only, not learning access.'}
+      </p>
+      <form onSubmit={(event) => void submit(event)} aria-busy={busy}>
+        <fieldset
+          disabled={busy}
+          aria-describedby={
+            feedback?.kind === 'error'
+              ? 'invitation-help account-feedback'
+              : 'invitation-help'
+          }
+        >
+          <legend className="visually-hidden">
+            {operatorReady ? 'Invitation details' : 'Operator capability'}
+          </legend>
+          {operatorReady ? (
+            <>
+              <label htmlFor="email">Synthetic email address</label>
+              <input
+                id="email"
+                name="email"
+                type="email"
+                autoComplete="off"
+                required
+              />
+              <label htmlFor="displayName">Display name</label>
+              <input
+                id="displayName"
+                name="displayName"
+                autoComplete="off"
+                required
+              />
+            </>
+          ) : (
+            <>
+              <label htmlFor="credential">Local operator capability</label>
+              <input
+                id="credential"
+                name="credential"
+                type="password"
+                autoComplete="off"
+                required
+              />
+            </>
+          )}
+          <button type="submit">
+            {busy
+              ? 'Submitting…'
+              : operatorReady
+                ? 'Send invitation'
+                : 'Authorize operator'}
+          </button>
+        </fieldset>
+      </form>
+      <AccountFeedback feedback={feedback} />
+    </>
+  );
+}

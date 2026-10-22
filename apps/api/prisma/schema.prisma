@@ -40,30 +40,32 @@ model Person {
 }
 
 model UserAccount {
-  id             String        @id @default(uuid()) @db.Uuid
-  personId       String        @unique @map("person_id") @db.Uuid
-  emailCanonical String        @unique @map("email_canonical") @db.VarChar(254)
-  status         AccountStatus @default(INVITED)
-  passwordHash   String?       @map("password_hash")
-  authVersion    Int           @default(0) @map("auth_version")
-  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz
-  disabledAt     DateTime?     @map("disabled_at") @db.Timestamptz
-  person         Person        @relation(fields: [personId], references: [id], onDelete: Restrict)
-  actionTokens   ActionToken[]
-  assignments    RoleAssignment[]
+  id                 String              @id @default(uuid()) @db.Uuid
+  personId           String              @unique @map("person_id") @db.Uuid
+  emailCanonical     String              @unique @map("email_canonical") @db.VarChar(254)
+  status             AccountStatus       @default(INVITED)
+  passwordHash       String?             @map("password_hash")
+  authVersion        Int                 @default(0) @map("auth_version")
+  createdAt          DateTime            @default(now()) @map("created_at") @db.Timestamptz
+  disabledAt         DateTime?           @map("disabled_at") @db.Timestamptz
+  person             Person              @relation(fields: [personId], references: [id], onDelete: Restrict)
+  actionTokens       ActionToken[]
+  assignments        RoleAssignment[]
+  invitationOperator InvitationOperator?
 
   @@map("user_account")
 }
 
 model ActionToken {
-  id         String      @id @default(uuid()) @db.Uuid
-  userId     String      @map("user_id") @db.Uuid
-  purpose    String      @db.VarChar(40)
-  tokenHash  String      @unique @map("token_hash") @db.Char(64)
-  createdAt  DateTime    @default(now()) @map("created_at") @db.Timestamptz
-  expiresAt  DateTime    @map("expires_at") @db.Timestamptz
-  consumedAt DateTime?   @map("consumed_at") @db.Timestamptz
-  user       UserAccount @relation(fields: [userId], references: [id], onDelete: Restrict)
+  id             String          @id @default(uuid()) @db.Uuid
+  userId         String          @map("user_id") @db.Uuid
+  purpose        String          @db.VarChar(40)
+  tokenHash      String          @unique @map("token_hash") @db.Char(64)
+  createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamptz
+  expiresAt      DateTime        @map("expires_at") @db.Timestamptz
+  consumedAt     DateTime?       @map("consumed_at") @db.Timestamptz
+  user           UserAccount     @relation(fields: [userId], references: [id], onDelete: Restrict)
+  invitationMail InvitationMail?
 
   @@index([userId, purpose])
   @@map("action_token")
@@ -78,17 +80,17 @@ model Role {
 }
 
 model RoleAssignment {
-  id          String      @id @default(uuid()) @db.Uuid
-  userId      String      @map("user_id") @db.Uuid
-  roleId      String      @map("role_id") @db.Uuid
-  scopeType   ScopeType   @map("scope_type")
-  orgUnitId   String?     @map("org_unit_id") @db.Uuid
-  offeringId  String?     @map("offering_id") @db.Uuid
-  validFrom   DateTime    @map("valid_from") @db.Timestamptz
-  validUntil  DateTime?   @map("valid_until") @db.Timestamptz
-  revokedAt   DateTime?   @map("revoked_at") @db.Timestamptz
-  user        UserAccount @relation(fields: [userId], references: [id], onDelete: Restrict)
-  role        Role        @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  id         String      @id @default(uuid()) @db.Uuid
+  userId     String      @map("user_id") @db.Uuid
+  roleId     String      @map("role_id") @db.Uuid
+  scopeType  ScopeType   @map("scope_type")
+  orgUnitId  String?     @map("org_unit_id") @db.Uuid
+  offeringId String?     @map("offering_id") @db.Uuid
+  validFrom  DateTime    @map("valid_from") @db.Timestamptz
+  validUntil DateTime?   @map("valid_until") @db.Timestamptz
+  revokedAt  DateTime?   @map("revoked_at") @db.Timestamptz
+  user       UserAccount @relation(fields: [userId], references: [id], onDelete: Restrict)
+  role       Role        @relation(fields: [roleId], references: [id], onDelete: Restrict)
 
   @@index([userId, revokedAt])
   @@map("role_assignment")
@@ -117,4 +119,35 @@ model OutboxEvent {
 
   @@index([dispatchedAt, createdAt])
   @@map("outbox_event")
+}
+
+model InvitationOperator {
+  userId         String      @id @map("user_id") @db.Uuid
+  credentialHash String      @unique @map("credential_hash") @db.Char(64)
+  enabled        Boolean     @default(true)
+  user           UserAccount @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@map("invitation_operator")
+}
+
+model IdentityAttempt {
+  bucket    String   @id @db.Char(64)
+  attempts  Int
+  expiresAt DateTime @map("expires_at") @db.Timestamptz
+
+  @@index([expiresAt], map: "identity_attempt_expiry")
+  @@map("identity_attempt")
+}
+
+model InvitationMail {
+  tokenId        String      @id @map("token_id") @db.Uuid
+  encryptedToken String?     @map("encrypted_token")
+  keyVersion     Int         @default(1) @map("key_version")
+  attempts       Int         @default(0)
+  nextAttemptAt  DateTime    @default(now()) @map("next_attempt_at") @db.Timestamptz
+  finishedAt     DateTime?   @map("finished_at") @db.Timestamptz
+  outcome        String?     @db.VarChar(20)
+  token          ActionToken @relation(fields: [tokenId], references: [id], onDelete: Restrict)
+
+  @@map("invitation_mail")
 }

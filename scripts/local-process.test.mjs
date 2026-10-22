@@ -27,6 +27,7 @@ test('web processes receive no backend secrets or inherited Node injection', () 
       MIGRATION_DATABASE_URL: 'secret',
       SESSION_SECRET: 'secret',
       TOTP_KEY: 'secret',
+      MAIL_KEY: 'secret',
       POSTGRES_PASSWORD: 'secret',
       NODE_OPTIONS: '--inspect=0.0.0.0',
     }),
@@ -142,7 +143,8 @@ test('failed disposable database startup removes its fixture and releases the lo
         (args) =>
           args.includes('rm') &&
           args.includes('--stop') &&
-          args.at(-1) === 'postgres-test',
+          args.includes('postgres-test') &&
+          args.includes('mailpit-test'),
       ),
     );
     assert.equal(

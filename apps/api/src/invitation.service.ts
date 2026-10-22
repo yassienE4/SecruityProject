@@ -1,0 +1,205 @@
+import {
+  BadRequestException,
+  ForbiddenException,
+  Inject,
+  Injectable,
+} from '@nestjs/common';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { DatabaseService } from './database.service';
+import { encryptInvitation, tokenDigest } from './invitation-crypto';
+import { hashPassword, passwordAllowed } from './passwords';
+
+export type OperatorAuthority = {
+  userId: string;
+  credentialHash: string;
+  until: number;
+};
+
+@Injectable()
+export class InvitationService {
+  constructor(
+    @Inject(DatabaseService) private readonly database: DatabaseService,
+  ) {}
+
+  async denied(action: string, actorId?: string) {
+    await this.database.auditEvent.create({
+      data: { action, actorId, correlationId: randomUUID(), outcome: 'denied' },
+    });
+  }
+
+  async attempt(action: string, subject: string, limit: number) {
+    const bucket = tokenDigest(`${action}:${subject}`);
+    const rows = await this.database.$queryRaw<{ attempts: number }[]>`
+      INSERT INTO identity_attempt (bucket, attempts, expires_at)
+      VALUES (${bucket}, 1, now() + interval '15 minutes')
+      ON CONFLICT (bucket) DO UPDATE SET
+        attempts = CASE WHEN identity_attempt.expires_at <= now() THEN 1 ELSE LEAST(identity_attempt.attempts + 1, 1000000) END,
+        expires_at = CASE WHEN identity_attempt.expires_at <= now() THEN now() + interval '15 minutes' ELSE identity_attempt.expires_at END
+      RETURNING attempts`;
+    return rows[0] !== undefined && rows[0].attempts <= limit;
+  }
+
+  async operator(
+    credential: string,
+    address: string,
+  ): Promise<OperatorAuthority> {
+    if (!(await this.attempt('operator', address, 10))) {
+      await this.denied('invitation.operator');
+      throw new ForbiddenException();
+    }
+    const credentialHash = tokenDigest(credential);
+    return this.database
+      .$transaction(async (transaction) => {
+        const rows = await transaction.$queryRaw<{ user_id: string }[]>`
+        SELECT operator.user_id FROM invitation_operator operator
+        JOIN user_account account ON account.id = operator.user_id
+        WHERE operator.credential_hash = ${credentialHash} AND operator.enabled
+          AND account.status = 'ACTIVE' AND account.disabled_at IS NULL
+        FOR SHARE OF account`;
+        await transaction.auditEvent.create({
+          data: {
+            action: 'invitation.operator',
+            actorId: rows[0]?.user_id,
+            correlationId: randomUUID(),
+            outcome: rows.length ? 'allowed' : 'denied',
+          },
+        });
+        return rows[0]
+          ? {
+              userId: rows[0].user_id,
+              credentialHash,
+              until: Date.now() + 10 * 60 * 1000,
+            }
+          : undefined;
+      })
+      .then((authority) => {
+        if (!authority) throw new ForbiddenException();
+        return authority;
+      });
+  }
+
+  async invite(
+    authority: OperatorAuthority | undefined,
+    email: string,
+    displayName: string,
+  ) {
+    if (!authority || authority.until <= Date.now()) {
+      await this.denied('invitation.create');
+      throw new ForbiddenException();
+    }
+    if (!(await this.attempt('invite', authority.userId, 20))) {
+      await this.denied('invitation.create', authority.userId);
+      throw new ForbiddenException();
+    }
+    const allowed = await this.database.$transaction(async (transaction) => {
+      const operator = await transaction.$queryRaw<{ user_id: string }[]>`
+        SELECT operator.user_id FROM invitation_operator operator JOIN user_account account ON account.id = operator.user_id
+        WHERE operator.user_id = ${authority.userId}::uuid AND operator.credential_hash = ${authority.credentialHash}
+          AND operator.enabled AND account.status = 'ACTIVE' AND account.disabled_at IS NULL FOR SHARE OF account`;
+      if (!operator.length) {
+        await transaction.auditEvent.create({
+          data: {
+            action: 'invitation.create',
+            actorId: authority.userId,
+            correlationId: randomUUID(),
+            outcome: 'denied',
+          },
+        });
+        return false;
+      }
+      await transaction.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${email}, 0))`;
+      const existing = await transaction.userAccount.findUnique({
+        where: { emailCanonical: email },
+      });
+      let targetId = existing?.id;
+      if (!existing) {
+        const person = await transaction.person.create({
+          data: { displayName, account: { create: { emailCanonical: email } } },
+          include: { account: true },
+        });
+        targetId = person.account!.id;
+        const token = randomBytes(32).toString('base64url');
+        const action = await transaction.actionToken.create({
+          data: {
+            userId: targetId,
+            purpose: 'INVITATION',
+            tokenHash: tokenDigest(token),
+            expiresAt: new Date(Date.now() + 30 * 60 * 1000),
+          },
+        });
+        const encrypted = encryptInvitation(action.id, token);
+        await transaction.$executeRaw`INSERT INTO invitation_mail (token_id, encrypted_token) VALUES (${action.id}::uuid, ${encrypted})`;
+      }
+      await transaction.auditEvent.create({
+        data: {
+          action: 'invitation.create',
+          actorId: authority.userId,
+          targetId,
+          correlationId: randomUUID(),
+          outcome: 'processed',
+        },
+      });
+      return true;
+    });
+    if (!allowed) throw new ForbiddenException();
+  }
+
+  async activate(token: string, password: string, address: string) {
+    const reject = async () => {
+      await this.denied('account.activate');
+      throw new BadRequestException();
+    };
+    if (!(await this.attempt('activation', address, 30))) return reject();
+    const digest = tokenDigest(token);
+    const tokenAllowed = await this.attempt('activation-token', digest, 10);
+    if (!tokenAllowed || !passwordAllowed(password)) return reject();
+    const passwordHash = await hashPassword(password);
+    if (!passwordHash) return reject();
+    const activated = await this.database
+      .$transaction(async (transaction) => {
+        const consumed = await transaction.$queryRaw<{ user_id: string }[]>`
+        UPDATE action_token SET consumed_at = clock_timestamp()
+        WHERE token_hash = ${digest} AND purpose = 'INVITATION' AND consumed_at IS NULL AND expires_at > clock_timestamp()
+        RETURNING user_id`;
+        let changed = 0;
+        if (consumed[0]) {
+          changed = (
+            await transaction.userAccount.updateMany({
+              where: {
+                id: consumed[0].user_id,
+                status: 'INVITED',
+                passwordHash: null,
+                disabledAt: null,
+              },
+              data: { passwordHash, authVersion: { increment: 1 } },
+            })
+          ).count;
+          if (!changed) throw new BadRequestException();
+        }
+        await transaction.auditEvent.create({
+          data: {
+            action: 'account.activate',
+            targetId: consumed[0]?.user_id,
+            correlationId: randomUUID(),
+            outcome: changed ? 'mfa-required' : 'denied',
+          },
+        });
+        if (!changed || !consumed[0]) return undefined;
+        return transaction.userAccount.findUniqueOrThrow({
+          where: { id: consumed[0].user_id },
+          select: { id: true, authVersion: true },
+        });
+      })
+      .catch((error) => {
+        if (error instanceof BadRequestException) return reject();
+        throw error;
+      });
+    if (!activated) throw new BadRequestException();
+    return {
+      userId: activated.id,
+      authVersion: activated.authVersion,
+      purpose: 'MFA_ENROLLMENT' as const,
+      until: Date.now() + 10 * 60 * 1000,
+    };
+  }
+}

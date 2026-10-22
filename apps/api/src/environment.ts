@@ -27,6 +27,7 @@ export const environmentSchema = z
     MIGRATION_DATABASE_URL: localDatabaseUrl,
     SESSION_SECRET: z.string().regex(/^[a-f0-9]{96}$/),
     TOTP_KEY: z.string().regex(/^[a-f0-9]{64}$/),
+    MAIL_KEY: z.string().regex(/^[a-f0-9]{64}$/),
   })
   .superRefine((environment, context) => {
     if (environment.NODE_ENV !== 'test') return;

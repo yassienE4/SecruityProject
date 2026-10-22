@@ -10,6 +10,7 @@
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate deploy && tsx scripts/prepare-queue.ts",
     "db:seed": "tsx scripts/seed.ts",
+    "benchmark:passwords": "tsx scripts/benchmark-passwords.ts",
     "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js --runInBand --testPathPatterns=unit",
     "test:integration": "node --experimental-vm-modules node_modules/jest/bin/jest.js --runInBand --testPathPatterns=integration"
   },
