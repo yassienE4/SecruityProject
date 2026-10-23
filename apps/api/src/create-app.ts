@@ -12,6 +12,8 @@ import { databaseTimeouts } from './database-timeouts';
 import { SafeErrorFilter } from './error.filter';
 import { logger } from './logger';
 import { checkOrigin, csrfSynchronisedProtection } from './security';
+import { sessionCookie } from './session-policy';
+import { InvitationService } from './invitation.service';
 
 export async function createApplication() {
   const environment = readEnvironment();
@@ -55,7 +57,7 @@ export async function createApplication() {
         response: import('express').Response,
         next: import('express').NextFunction,
       ) => {
-        response.set('Cache-Control', 'no-store');
+        response.set('Cache-Control', 'private, no-store');
         next();
       },
     );
@@ -63,28 +65,22 @@ export async function createApplication() {
     application.use(
       session({
         store,
-        name: 'aegis.local-session',
+        ...sessionCookie(false),
         secret: environment.SESSION_SECRET,
         resave: false,
         saveUninitialized: false,
-        cookie: {
-          httpOnly: true,
-          secure: false,
-          sameSite: 'lax',
-          path: '/',
-          maxAge: 30 * 60 * 1000,
-        },
+        rolling: true,
       }),
     );
     application.use(checkOrigin(environment.APP_ORIGIN));
     application.use(csrfSynchronisedProtection);
-    const safeMiddlewareError: ErrorRequestHandler = (
+    const safeMiddlewareError: ErrorRequestHandler = async (
       error: unknown,
       _request,
       response,
       _next,
     ) => {
-      const status =
+      let status =
         typeof error === 'object' &&
         error !== null &&
         'status' in error &&
@@ -92,6 +88,13 @@ export async function createApplication() {
         [400, 403, 413].includes(error.status)
           ? error.status
           : 500;
+      if (status === 403) {
+        try {
+          await application!.get(InvitationService).denied('browser.request');
+        } catch {
+          status = 500;
+        }
+      }
       if (status === 500) logger.error({ event: 'middleware.failed' });
       response
         .status(status)

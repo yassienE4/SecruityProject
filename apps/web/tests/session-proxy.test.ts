@@ -1,0 +1,258 @@
+import assert from 'node:assert/strict';
+import { afterEach, mock, test } from 'node:test';
+import { GET, POST, PUT } from '../app/api/[...path]/route';
+import { AccountRequestError, accountRequest } from '../app/account-request';
+
+afterEach(() => mock.restoreAll());
+
+function mockFetch(
+  implementation: (
+    input: Parameters<typeof fetch>[0],
+    options: RequestInit,
+  ) => Promise<Response>,
+) {
+  return mock.method(
+    globalThis,
+    'fetch',
+    (input: Parameters<typeof fetch>[0], options: RequestInit = {}) =>
+      implementation(input, options),
+  );
+}
+
+test('forwards only intended local session and mutation headers to fixed loopback', async () => {
+  const fetchMock = mockFetch(async (input, options) => {
+    assert.equal(input, 'http://127.0.0.1:3001/api/auth/factor');
+    assert.equal(options.method, 'POST');
+    assert.equal(options.cache, 'no-store');
+    assert.equal(options.credentials, 'omit');
+    assert.equal(options.redirect, 'manual');
+    assert.deepEqual(Object.fromEntries(new Headers(options.headers)), {
+      'content-type': 'application/json',
+      cookie: 'aegis.local-session=synthetic',
+      origin: 'http://127.0.0.1:3000',
+      'x-csrf-token': 'synthetic-csrf',
+    });
+    assert.equal(await new Response(options.body).text(), '{"code":"123456"}');
+    return Response.json({ status: 'authenticated' }, { status: 201 });
+  });
+  const response = await POST(
+    new Request('http://127.0.0.1:3000/api/auth/factor', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie:
+          'unrelated=private; aegis.local-session=synthetic; __Host-aegis-session=wrong',
+        Origin: 'http://127.0.0.1:3000',
+        'x-csrf-token': 'synthetic-csrf',
+        Authorization: 'Bearer never-forward',
+        Host: 'attacker.invalid',
+        'x-forwarded-host': 'attacker.invalid',
+        'x-forwarded-proto': 'https',
+        'x-forwarded-for': '192.0.2.1',
+        'x-arbitrary': 'never-forward',
+      },
+      body: '{"code":"123456"}',
+    }),
+  );
+  assert.equal(response.status, 201);
+  assert.equal(fetchMock.mock.callCount(), 1);
+  assert.equal(response.headers.get('cache-control'), 'private, no-store');
+});
+
+test('HTTPS forwards only the host-prefixed cookie', async () => {
+  mockFetch(async (_input, options) => {
+    assert.equal(
+      new Headers(options.headers).get('cookie'),
+      '__Host-aegis-session=synthetic',
+    );
+    return Response.json({ status: 'authenticated' });
+  });
+  await GET(
+    new Request('https://example.invalid/api/auth/session', {
+      headers: {
+        Cookie: 'aegis.local-session=wrong; __Host-aegis-session=synthetic',
+      },
+    }),
+  );
+});
+
+test('rejects oversized mutation bodies before buffering or forwarding them', async () => {
+  const fetchMock = mock.method(globalThis, 'fetch', async () =>
+    Response.json({ status: 'unexpected' }),
+  );
+  const response = await POST(
+    new Request('http://127.0.0.1:3000/api/auth/password', {
+      method: 'POST',
+      body: 'x'.repeat(16 * 1024 + 1),
+    }),
+  );
+  assert.equal(response.status, 413);
+  assert.equal(fetchMock.mock.callCount(), 0);
+});
+
+test('anonymous requests do not forward other cookies or invent origin or CSRF', async () => {
+  mockFetch(async (_input, options) => {
+    assert.deepEqual(Object.fromEntries(new Headers(options.headers)), {});
+    return Response.json({ csrfToken: 'synthetic' });
+  });
+  await GET(
+    new Request('http://localhost:3000/api/auth/csrf', {
+      headers: { Cookie: 'unrelated=private' },
+    }),
+  );
+});
+
+test('rejects unknown paths, unsupported methods, duplicate session cookies and nonlocal HTTP', async () => {
+  const fetchMock = mock.method(globalThis, 'fetch', async () => {
+    throw new Error('Must not contact upstream');
+  });
+  for (const [handler, request, expected] of [
+    [GET, new Request('http://localhost:3000/api/arbitrary'), 404],
+    [
+      PUT,
+      new Request('http://localhost:3000/api/auth/password', { method: 'PUT' }),
+      405,
+    ],
+    [GET, new Request('http://localhost:3000/api/auth/logout'), 405],
+    [
+      GET,
+      new Request('http://localhost:3000/api/auth/session', {
+        headers: {
+          Cookie: 'aegis.local-session=first; aegis.local-session=second',
+        },
+      }),
+      400,
+    ],
+    [GET, new Request('http://example.invalid/api/auth/session'), 400],
+  ] as const) {
+    const response = await handler(request);
+    assert.equal(response.status, expected);
+    assert.equal(response.headers.get('cache-control'), 'private, no-store');
+  }
+  assert.equal(fetchMock.mock.callCount(), 0);
+});
+
+test('preserves individual session Set-Cookie headers including logout expiry, not arbitrary response context', async () => {
+  const cookies = [
+    'aegis.local-session=rotated; Path=/; HttpOnly; SameSite=Lax',
+    'aegis.local-session=; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Path=/; HttpOnly; SameSite=Lax',
+  ];
+  const upstreamHeaders = new Headers({
+    'Content-Type': 'application/json',
+    'Cache-Control': 'public, max-age=3600',
+    'Access-Control-Allow-Origin': '*',
+    'x-internal-context': 'private',
+  });
+  for (const cookie of [
+    ...cookies,
+    'other=private; Path=/; HttpOnly; SameSite=Lax',
+    'aegis.local-session=bad; Domain=localhost; Path=/; HttpOnly; SameSite=Lax',
+    'aegis.local-session=bad; Path=/auth; HttpOnly; SameSite=Lax',
+    'aegis.local-session=bad; Path=/; SameSite=Lax',
+    'aegis.local-session=bad; Path=/; HttpOnly; SameSite=Lax; SameSite=None',
+  ])
+    upstreamHeaders.append('Set-Cookie', cookie);
+  mock.method(
+    globalThis,
+    'fetch',
+    async () => new Response('{}', { headers: upstreamHeaders }),
+  );
+  const response = await GET(
+    new Request('http://localhost:3000/api/auth/session'),
+  );
+  assert.deepEqual(response.headers.getSetCookie(), cookies);
+  assert.equal(response.headers.get('cache-control'), 'private, no-store');
+  assert.equal(response.headers.get('vary'), 'Cookie, Origin');
+  assert.equal(response.headers.get('access-control-allow-origin'), null);
+  assert.equal(response.headers.get('x-internal-context'), null);
+});
+
+test('HTTPS response cookies require Secure and host-only scope', async () => {
+  const valid =
+    '__Host-aegis-session=synthetic; Secure; HttpOnly; Path=/; SameSite=Lax';
+  const headers = new Headers();
+  for (const cookie of [
+    valid,
+    '__Host-aegis-session=bad; HttpOnly; Path=/; SameSite=Lax',
+    '__Host-aegis-session=bad; Secure; HttpOnly; Path=/; Domain=example.invalid; SameSite=Lax',
+    'aegis.local-session=wrong; HttpOnly; Path=/; SameSite=Lax',
+  ])
+    headers.append('Set-Cookie', cookie);
+  mock.method(globalThis, 'fetch', async () => new Response('{}', { headers }));
+  const response = await GET(
+    new Request('https://example.invalid/api/auth/session'),
+  );
+  assert.deepEqual(response.headers.getSetCookie(), [valid]);
+});
+
+test('preserves backend denial status and body without caching', async () => {
+  mock.method(globalThis, 'fetch', async () =>
+    Response.json({ status: 'reauthentication-required' }, { status: 403 }),
+  );
+  const response = await POST(
+    new Request('http://localhost:3000/api/auth/freshness', { method: 'POST' }),
+  );
+  assert.equal(response.status, 403);
+  assert.deepEqual(await response.json(), {
+    status: 'reauthentication-required',
+  });
+  assert.equal(response.headers.get('cache-control'), 'private, no-store');
+});
+
+test('fails closed on redirects and network errors', async () => {
+  for (const result of ['redirect', 'network']) {
+    mock.method(globalThis, 'fetch', async () => {
+      if (result === 'network') throw new Error('Synthetic outage');
+      return new Response(null, {
+        status: 307,
+        headers: { Location: 'https://example.invalid' },
+      });
+    });
+    const response = await GET(
+      new Request('http://localhost:3000/api/auth/session'),
+    );
+    assert.equal(response.status, 502);
+    assert.equal(response.headers.get('location'), null);
+    assert.equal(response.headers.get('cache-control'), 'private, no-store');
+    mock.restoreAll();
+  }
+});
+
+test('account requests bootstrap auth CSRF for each mutation without token persistence', async () => {
+  let bootstraps = 0;
+  const fetchMock = mockFetch(async (input, options) => {
+    assert.equal(options.cache, 'no-store');
+    assert.equal(options.credentials, 'same-origin');
+    if (input === '/api/auth/csrf') {
+      bootstraps += 1;
+      return Response.json({ csrfToken: `synthetic-${bootstraps}` });
+    }
+    assert.equal(input, '/api/auth/logout');
+    assert.equal(
+      new Headers(options.headers).get('x-csrf-token'),
+      `synthetic-${bootstraps}`,
+    );
+    return Response.json({ status: 'signed-out' }, { status: 201 });
+  });
+  await accountRequest('/api/auth/logout', {});
+  await accountRequest('/api/auth/logout', {});
+  assert.equal(bootstraps, 2);
+  assert.equal(fetchMock.mock.callCount(), 4);
+});
+
+test('account requests expose server freshness rejection without treating it as success', async () => {
+  mockFetch(async (input) =>
+    input === '/api/auth/csrf'
+      ? Response.json({ csrfToken: 'synthetic' })
+      : Response.json({ status: 'reauthentication-required' }, { status: 403 }),
+  );
+  await assert.rejects(
+    accountRequest('/api/auth/freshness', {}),
+    (error: unknown) => {
+      assert.ok(error instanceof AccountRequestError);
+      assert.equal(error.status, 403);
+      assert.deepEqual(error.result, { status: 'reauthentication-required' });
+      return true;
+    },
+  );
+});

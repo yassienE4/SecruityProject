@@ -1,11 +1,22 @@
 'use client';
 
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+} from 'react';
 import { AccountFeedback, type Feedback } from '../account-feedback';
 import { accountRequest, hasStatus } from '../account-request';
+import { SessionTiming } from './session-timing';
 
 type SessionStatus =
-  'anonymous' | 'mfa-enrollment' | 'mfa-challenge' | 'authenticated';
+  | 'anonymous'
+  | 'mfa-enrollment'
+  | 'mfa-challenge'
+  | 'authenticated'
+  | 'expired';
 type Enrollment = { secret: string; uri: string };
 const rejected =
   'Request rejected. Check your code or sign in again. Contact your operator if you need help.';
@@ -31,6 +42,20 @@ export function MfaForm() {
   const [method, setMethod] = useState<'totp' | 'recovery'>('totp');
   const [recoveryCodes, setRecoveryCodes] = useState<string[]>([]);
   const [feedback, setFeedback] = useState<Feedback>(null);
+
+  const endSession = useCallback((current: 'expired' | 'anonymous') => {
+    setEnrollment(null);
+    setRecoveryCodes([]);
+    setMethod('totp');
+    setStatus(current);
+    setFeedback({
+      kind: 'error',
+      message:
+        current === 'expired'
+          ? 'Your session has expired. Sign in again with your password and MFA.'
+          : 'Your session is no longer authenticated. Sign in again with your password and MFA.',
+    });
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -149,9 +174,9 @@ export function MfaForm() {
       {status === 'anonymous' && (
         <p>Sign in with your password before verifying MFA.</p>
       )}
-      {(status === 'anonymous' || (status === null && feedback)) && (
-        <a href="/sign-in">Go to sign in</a>
-      )}
+      {(status === 'anonymous' ||
+        status === 'expired' ||
+        (status === null && feedback)) && <a href="/sign-in">Go to sign in</a>}
       {pending && (
         <p id="mfa-help">
           Learning access is unavailable until MFA is verified. Authenticator
@@ -270,6 +295,9 @@ export function MfaForm() {
       )}
       {status === 'authenticated' && recoveryCodes.length === 0 && (
         <p>MFA is complete. Your session is authenticated.</p>
+      )}
+      {status === 'authenticated' && (
+        <SessionTiming onSessionEnd={endSession} />
       )}
       {(pending || status === 'authenticated') && (
         <button type="button" disabled={busy} onClick={() => void logout()}>

@@ -3,14 +3,6 @@ import type { NextConfig } from 'next';
 const configuration: NextConfig = {
   poweredByHeader: false,
   allowedDevOrigins: ['127.0.0.1', 'localhost'],
-  async rewrites() {
-    return [
-      {
-        source: '/api/:path*',
-        destination: 'http://127.0.0.1:3001/api/:path*',
-      },
-    ];
-  },
   async headers() {
     return [
       {
@@ -23,7 +15,7 @@ const configuration: NextConfig = {
             key: 'Permissions-Policy',
             value: 'camera=(), microphone=(), geolocation=()',
           },
-          { key: 'Cache-Control', value: 'no-store' },
+          { key: 'Cache-Control', value: 'private, no-store' },
         ],
       },
     ];

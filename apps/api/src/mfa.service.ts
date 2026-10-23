@@ -11,6 +11,7 @@ import {
   generateSecret,
 } from './mfa-crypto';
 import type { Prisma } from './generated/prisma/client';
+import { absoluteTimeout, sessionTiming } from './session-policy';
 
 export type PendingMfa = {
   userId: string;
@@ -290,7 +291,7 @@ export class MfaService {
       }
       const grants = await transaction.$queryRaw<
         { authenticated_until: Date }[]
-      >`UPDATE mfa_challenge SET consumed_at = clock_timestamp(), authenticated_until = clock_timestamp() + interval '30 minutes' WHERE id = ${pending.challengeId}::uuid RETURNING authenticated_until`;
+      >`UPDATE mfa_challenge SET consumed_at = clock_timestamp(), last_activity_at = clock_timestamp(), authenticated_until = clock_timestamp() + ${absoluteTimeout} * interval '1 millisecond' WHERE id = ${pending.challengeId}::uuid RETURNING authenticated_until`;
       await this.audit(
         transaction,
         method === 'recovery' ? 'auth.recovery-code' : 'auth.totp',
@@ -311,15 +312,91 @@ export class MfaService {
     return result;
   }
 
-  async session(authenticated?: AuthenticatedMfa, pending?: PendingMfa) {
-    if (authenticated && authenticated.until > Date.now()) {
-      const rows = await this.database.$queryRaw<
-        { id: string }[]
-      >`SELECT account.id FROM user_account account JOIN mfa_challenge challenge ON challenge.user_id = account.id JOIN totp_factor factor ON factor.user_id = account.id
-        WHERE account.id = ${authenticated.userId}::uuid AND account.status = 'ACTIVE' AND account.disabled_at IS NULL AND account.auth_version = ${authenticated.authVersion}
-        AND challenge.id = ${authenticated.challengeId}::uuid AND challenge.auth_version = account.auth_version AND challenge.consumed_at IS NOT NULL AND challenge.revoked_at IS NULL AND challenge.authenticated_until > clock_timestamp() AND factor.verified_at IS NOT NULL`;
-      if (rows.length) return 'authenticated' as const;
+  async sessionPolicy(
+    authenticated?: AuthenticatedMfa,
+    {
+      activity = false,
+      sensitive = false,
+    }: { activity?: boolean; sensitive?: boolean } = {},
+  ) {
+    if (!authenticated) {
+      if (sensitive) await this.invitations.denied('auth.freshness');
+      return { status: 'anonymous' } as const;
     }
+    return this.database.$transaction(async (transaction) => {
+      const rows = await transaction.$queryRaw<
+        {
+          consumed_at: Date;
+          last_activity_at: Date;
+          authenticated_until: Date;
+          revoked_at: Date | null;
+        }[]
+      >`SELECT challenge.consumed_at, challenge.last_activity_at, challenge.authenticated_until, challenge.revoked_at
+        FROM mfa_challenge challenge JOIN user_account account ON account.id = challenge.user_id JOIN totp_factor factor ON factor.user_id = account.id
+        WHERE account.id = ${authenticated.userId}::uuid AND account.status = 'ACTIVE' AND account.disabled_at IS NULL AND account.auth_version = ${authenticated.authVersion}
+        AND challenge.id = ${authenticated.challengeId}::uuid AND challenge.auth_version = account.auth_version AND challenge.consumed_at IS NOT NULL AND factor.verified_at IS NOT NULL FOR UPDATE OF challenge`;
+      const grant = rows[0];
+      if (!grant || grant.revoked_at) {
+        if (sensitive)
+          await this.audit(
+            transaction,
+            'auth.freshness',
+            'denied',
+            authenticated.userId,
+          );
+        return { status: 'expired' } as const;
+      }
+      const now = (
+        await transaction.$queryRaw<
+          { now: Date }[]
+        >`SELECT clock_timestamp() AS now`
+      )[0]!.now.getTime();
+      let timing = sessionTiming(
+        grant.consumed_at.getTime(),
+        grant.last_activity_at.getTime(),
+        now,
+      );
+      if (timing.expired || grant.authenticated_until.getTime() <= now) {
+        await transaction.$executeRaw`UPDATE mfa_challenge SET revoked_at = clock_timestamp() WHERE id = ${authenticated.challengeId}::uuid`;
+        await this.audit(
+          transaction,
+          'auth.session',
+          'expired',
+          authenticated.userId,
+        );
+        return { status: 'expired' } as const;
+      }
+      if (sensitive)
+        await this.audit(
+          transaction,
+          'auth.freshness',
+          timing.fresh ? 'fresh' : 'reauthentication-required',
+          authenticated.userId,
+        );
+      if (activity && (!sensitive || timing.fresh)) {
+        await transaction.$executeRaw`UPDATE mfa_challenge SET last_activity_at = ${new Date(now)} WHERE id = ${authenticated.challengeId}::uuid`;
+        timing = sessionTiming(grant.consumed_at.getTime(), now, now);
+      }
+      return {
+        status: 'authenticated',
+        idleExpiresAt: timing.idleExpiresAt,
+        absoluteExpiresAt: timing.absoluteExpiresAt,
+        freshUntil: timing.freshUntil,
+        fresh: timing.fresh,
+      } as const;
+    });
+  }
+
+  async session(
+    authenticated?: AuthenticatedMfa,
+    pending?: PendingMfa,
+    activity = false,
+  ) {
+    if (
+      (await this.sessionPolicy(authenticated, { activity })).status ===
+      'authenticated'
+    )
+      return 'authenticated' as const;
     if (
       pending &&
       (await this.database.$transaction(async (transaction) =>

@@ -63,7 +63,7 @@ async function seedInvitation() {
       [randomUUID(), userId, createHash('sha256').update(token).digest('hex')],
     );
     await client.query('COMMIT');
-    return { email, token };
+    return { userId, email, token };
   } catch (error) {
     await client.query('ROLLBACK');
     throw error;
@@ -86,16 +86,27 @@ async function learning(context: BrowserContext, allowed: boolean) {
 }
 
 async function signIn(page: Page, email: string) {
+  await page.context().request.get('/api/auth/csrf');
+  const before = (await page.context().cookies()).find(
+    (cookie) => cookie.name === 'aegis.local-session',
+  );
   await page.goto('/sign-in');
   await page.getByLabel('Email address').fill(email);
   await page.getByLabel('Password', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'Continue to MFA' }).click();
   await expect(page).toHaveURL(`${origin}/mfa`);
   await expect(page.getByLabel('Authenticator code')).toBeVisible();
+  const after = (await page.context().cookies()).find(
+    (cookie) => cookie.name === 'aegis.local-session',
+  );
+  expect(
+    Boolean(before && after && before.value !== after.value),
+    'Password success rotates the browser session identifier',
+  ).toBe(true);
 }
 
 async function signOut(page: Page) {
-  await page.getByRole('button', { name: 'Sign out', exact: true }).click();
+  await page.getByRole('button', { name: /^Sign out/ }).click();
   await expect(page.getByRole('status')).toHaveText('You are signed out.');
 }
 
@@ -302,4 +313,183 @@ test('anonymous MFA and incorrect passwords never offer enrollment or learning a
   await expect(page.getByLabel('Password', { exact: true })).toHaveValue('');
   await session(context, 'anonymous');
   await learning(context, false);
+});
+
+test('isolated authenticated browsers enforce session timing, CSRF, cache isolation and logout through Next', async ({
+  page,
+  context,
+  browser,
+}) => {
+  test.setTimeout(90000);
+  const other = await browser.newContext({ baseURL: origin });
+  const pool = new Pool({
+    connectionString: process.env.MIGRATION_DATABASE_URL,
+  });
+  async function enroll(target: Page) {
+    const invited = await seedInvitation();
+    const actor = target.context();
+    const bootstrap = await actor.request.get('/api/auth/csrf');
+    const csrf = (await bootstrap.json()).csrfToken;
+    const anonymous = (await actor.cookies()).find(
+      (cookie) => cookie.name === 'aegis.local-session',
+    );
+    await target.goto(`/activate#token=${invited.token}`);
+    await target.getByLabel('New password').fill(password);
+    await target.getByRole('button', { name: 'Set password' }).click();
+    await target
+      .getByRole('link', { name: 'Continue to MFA enrollment' })
+      .click();
+    const pending = (await actor.cookies()).find(
+      (cookie) => cookie.name === 'aegis.local-session',
+    );
+    expect(
+      Boolean(anonymous && pending && anonymous.value !== pending.value),
+      'Activation rotates the anonymous cookie',
+    ).toBe(true);
+    await target.getByRole('button', { name: 'Set up authenticator' }).click();
+    const secret = (await target
+      .getByLabel('Manual setup secret')
+      .textContent())!.trim();
+    await target
+      .getByLabel('Authenticator code')
+      .fill(authenticatorCode(secret, -1));
+    await target.getByRole('button', { name: 'Verify MFA' }).click();
+    await expect(
+      target.getByRole('heading', { name: 'Save your recovery codes' }),
+    ).toBeVisible();
+    await expect(target.locator('#session-timing-title')).toBeVisible();
+    const authenticated = (await actor.cookies()).find(
+      (cookie) => cookie.name === 'aegis.local-session',
+    );
+    expect(
+      Boolean(
+        pending && authenticated && pending.value !== authenticated.value,
+      ),
+      'MFA rotates the pending cookie',
+    ).toBe(true);
+    for (const previous of [anonymous, pending]) {
+      if (!previous) throw new Error('Expected prior session');
+      const replay = await actor.request.get('/api/learning', {
+        headers: { cookie: `${previous.name}=${previous.value}` },
+      });
+      expect(replay.status()).toBe(403);
+    }
+    expect(
+      (
+        await actor.request.post('/api/auth/freshness', {
+          headers: { origin, 'x-csrf-token': csrf },
+          data: {},
+        })
+      ).status(),
+    ).toBe(403);
+    return invited;
+  }
+  try {
+    const first = await enroll(page);
+    const otherPage = await other.newPage();
+    await enroll(otherPage);
+    const firstToken = (
+      await (await context.request.get('/api/auth/csrf')).json()
+    ).csrfToken;
+    const secondToken = (
+      await (await other.request.get('/api/auth/csrf')).json()
+    ).csrfToken;
+    expect(
+      firstToken !== secondToken,
+      'Independent session-bound synchronizer tokens',
+    ).toBe(true);
+    for (const path of [
+      '/api/auth/freshness',
+      '/api/auth/password',
+      '/api/activation',
+    ]) {
+      const crossed = await other.request.post(path, {
+        headers: { origin, 'x-csrf-token': firstToken },
+        data: {},
+      });
+      expect(crossed.status()).toBe(403);
+      const wrongOrigin = await context.request.post(path, {
+        headers: {
+          origin: 'https://attacker.invalid',
+          'x-csrf-token': firstToken,
+        },
+        data: {},
+      });
+      expect(wrongOrigin.status()).toBe(403);
+    }
+    const firstPolicyResponse = await context.request.get(
+      '/api/auth/session-policy',
+    );
+    expect(firstPolicyResponse.headers()['cache-control']).toContain('private');
+    expect(firstPolicyResponse.headers()['cache-control']).toContain(
+      'no-store',
+    );
+    const initial = await firstPolicyResponse.json();
+    const second = await (
+      await other.request.get('/api/auth/session-policy')
+    ).json();
+    expect(initial.absoluteExpiresAt).not.toBe(second.absoluteExpiresAt);
+    await pool.query(
+      "UPDATE mfa_challenge SET consumed_at = clock_timestamp() - interval '6 minutes' WHERE user_id = $1 AND consumed_at IS NOT NULL",
+      [first.userId],
+    );
+    await page
+      .getByRole('button', { name: 'Check sensitive-action freshness' })
+      .click();
+    await expect(
+      page.getByText(/Sensitive-action freshness has expired/),
+    ).toBeVisible();
+    await expect(otherPage.getByText(/Freshness was current/)).toBeVisible();
+    expect(
+      (await (await other.request.get('/api/auth/session-policy')).json())
+        .fresh,
+    ).toBe(true);
+    await learning(context, true);
+    await learning(other, true);
+    await pool.query(
+      "UPDATE mfa_challenge SET consumed_at = clock_timestamp() - interval '31 minutes', last_activity_at = clock_timestamp() - interval '30 minutes' WHERE user_id = $1 AND consumed_at IS NOT NULL",
+      [first.userId],
+    );
+    await expect(
+      page.getByText(
+        'Your session has expired. Sign in again with your password and MFA.',
+      ),
+    ).toBeVisible({ timeout: 25000 });
+    await expect(
+      page.getByRole('list', { name: 'Recovery codes' }),
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole('link', { name: 'Go to sign in' }),
+    ).toBeVisible();
+    await learning(context, false);
+    await learning(other, true);
+    const oldCookies = await other.cookies();
+    await signOut(otherPage);
+    expect(
+      (await other.cookies()).some(
+        (cookie) => cookie.name === 'aegis.local-session',
+      ),
+    ).toBe(false);
+    await learning(other, false);
+    await other.addCookies(oldCookies);
+    await learning(other, false);
+    await otherPage.reload();
+    await expect(
+      otherPage.getByRole('link', { name: 'Go to sign in' }),
+    ).toBeVisible();
+    const persisted = await page.evaluate(() =>
+      JSON.stringify([
+        Object.entries(localStorage),
+        Object.entries(sessionStorage),
+        document.cookie,
+      ]),
+    );
+    expect(
+      persisted.includes(firstToken) || persisted.includes(secondToken),
+      'No browser-persisted CSRF tokens',
+    ).toBe(false);
+  } finally {
+    await pool.end();
+    await other.close();
+  }
 });

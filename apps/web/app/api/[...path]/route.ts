@@ -1,0 +1,169 @@
+export const dynamic = 'force-dynamic';
+export const runtime = 'nodejs';
+
+const routes = new Map([
+  ['/api/health/live', 'GET'],
+  ['/api/health/ready', 'GET'],
+  ['/api/local-probe/csrf', 'GET'],
+  ['/api/local-probe/echo', 'POST'],
+  ['/api/auth/csrf', 'GET'],
+  ['/api/auth/session', 'GET'],
+  ['/api/auth/session-policy', 'GET'],
+  ['/api/auth/password', 'POST'],
+  ['/api/auth/enrollment', 'POST'],
+  ['/api/auth/factor', 'POST'],
+  ['/api/auth/logout', 'POST'],
+  ['/api/auth/freshness', 'POST'],
+  ['/api/activation', 'POST'],
+  ['/api/invitations', 'POST'],
+  ['/api/invitations/operator', 'POST'],
+  ['/api/learning', 'GET'],
+]);
+
+function privateHeaders() {
+  return new Headers({
+    'Cache-Control': 'private, no-store',
+    Vary: 'Cookie, Origin',
+  });
+}
+
+function sessionCookieName(url: URL) {
+  if (url.protocol === 'https:') return '__Host-aegis-session';
+  if (
+    url.protocol === 'http:' &&
+    ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)
+  )
+    return 'aegis.local-session';
+  return null;
+}
+
+function allowedSetCookie(cookie: string, name: string) {
+  const [pair, ...attributes] = cookie.split(';').map((part) => part.trim());
+  if (!pair?.startsWith(`${name}=`)) return false;
+  const normalized = new Map<string, string | undefined>();
+  for (const attribute of attributes) {
+    const separator = attribute.indexOf('=');
+    const key = (separator < 0 ? attribute : attribute.slice(0, separator))
+      .trim()
+      .toLowerCase();
+    if (normalized.has(key)) return false;
+    normalized.set(
+      key,
+      separator < 0
+        ? undefined
+        : attribute
+            .slice(separator + 1)
+            .trim()
+            .toLowerCase(),
+    );
+  }
+  return (
+    !normalized.has('domain') &&
+    normalized.get('path') === '/' &&
+    normalized.has('httponly') &&
+    normalized.get('httponly') === undefined &&
+    normalized.get('samesite') === 'lax' &&
+    (name !== '__Host-aegis-session' ||
+      (normalized.has('secure') && normalized.get('secure') === undefined))
+  );
+}
+
+async function mutationBody(request: Request) {
+  const reader = request.body?.getReader();
+  if (!reader) return new Uint8Array();
+  const chunks: Uint8Array[] = [];
+  let length = 0;
+  try {
+    while (true) {
+      const chunk = await reader.read();
+      if (chunk.done) break;
+      length += chunk.value.byteLength;
+      if (length > 16 * 1024) {
+        await reader.cancel();
+        return null;
+      }
+      chunks.push(chunk.value);
+    }
+    const body = new Uint8Array(length);
+    let offset = 0;
+    for (const chunk of chunks) {
+      body.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    return body;
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+async function proxy(request: Request) {
+  const url = new URL(request.url);
+  const headers = privateHeaders();
+  const method = routes.get(url.pathname);
+  if (!method)
+    return Response.json({ status: 'not-found' }, { status: 404, headers });
+  if (request.method !== method) {
+    headers.set('Allow', method);
+    return Response.json(
+      { status: 'method-not-allowed' },
+      { status: 405, headers },
+    );
+  }
+  const cookieName = sessionCookieName(url);
+  if (!cookieName)
+    return Response.json({ status: 'rejected' }, { status: 400, headers });
+
+  const forwarded = new Headers();
+  for (const name of ['content-type', 'origin', 'x-csrf-token']) {
+    const value = request.headers.get(name);
+    if (value !== null) forwarded.set(name, value);
+  }
+  const cookies = (request.headers.get('cookie') ?? '')
+    .split(';')
+    .map((part) => part.trim())
+    .filter((part) => part.startsWith(`${cookieName}=`));
+  if (cookies.length > 1)
+    return Response.json({ status: 'rejected' }, { status: 400, headers });
+  if (cookies[0]) forwarded.set('Cookie', cookies[0]);
+
+  try {
+    const body = method === 'POST' ? await mutationBody(request) : undefined;
+    if (body === null)
+      return Response.json(
+        { status: 'request-rejected' },
+        { status: 413, headers },
+      );
+    const upstream = await fetch(`http://127.0.0.1:3001${url.pathname}`, {
+      method,
+      headers: forwarded,
+      body,
+      cache: 'no-store',
+      credentials: 'omit',
+      redirect: 'manual',
+      signal: AbortSignal.any([request.signal, AbortSignal.timeout(15000)]),
+    });
+    if (upstream.status >= 300 && upstream.status < 400) {
+      await upstream.body?.cancel();
+      throw new Error('Unexpected upstream redirect');
+    }
+    const contentType = upstream.headers.get('content-type');
+    if (contentType) headers.set('Content-Type', contentType);
+    for (const cookie of upstream.headers.getSetCookie()) {
+      if (allowedSetCookie(cookie, cookieName))
+        headers.append('Set-Cookie', cookie);
+    }
+    return new Response(upstream.body, { status: upstream.status, headers });
+  } catch {
+    return Response.json({ status: 'unavailable' }, { status: 502, headers });
+  }
+}
+
+export {
+  proxy as GET,
+  proxy as POST,
+  proxy as PUT,
+  proxy as PATCH,
+  proxy as DELETE,
+  proxy as HEAD,
+  proxy as OPTIONS,
+};

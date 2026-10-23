@@ -1,7 +1,9 @@
-import { Body, Controller, Get, Inject, Post, Req } from '@nestjs/common';
-import type { Request } from 'express';
+import { Body, Controller, Get, Inject, Post, Req, Res } from '@nestjs/common';
+import type { Request, Response } from 'express';
 import { z } from 'zod';
 import { MfaService, type AuthenticatedMfa } from './mfa.service';
+import { generateToken } from './security';
+import { sessionCookie } from './session-policy';
 
 declare module 'express-session' {
   interface SessionData {
@@ -23,6 +25,28 @@ async function save(request: Request) {
 @Controller('auth')
 export class AuthController {
   constructor(@Inject(MfaService) private readonly mfa: MfaService) {}
+
+  @Get('csrf')
+  csrf(@Req() request: Request) {
+    return { csrfToken: generateToken(request) };
+  }
+
+  @Get('session-policy')
+  policy(@Req() request: Request) {
+    return this.mfa.sessionPolicy(request.session.authenticatedMfa);
+  }
+
+  @Post('freshness')
+  async freshness(@Req() request: Request, @Res() response: Response) {
+    const policy = await this.mfa.sessionPolicy(
+      request.session.authenticatedMfa,
+      { sensitive: true },
+    );
+    const fresh = policy.status === 'authenticated' && policy.fresh;
+    return response
+      .status(fresh ? 201 : 403)
+      .json({ status: fresh ? 'fresh' : 'reauthentication-required' });
+  }
 
   @Post('password')
   async password(@Req() request: Request, @Body() body: unknown) {
@@ -91,13 +115,20 @@ export class AuthController {
   }
 
   @Post('logout')
-  async logout(@Req() request: Request) {
+  async logout(
+    @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
+  ) {
     await this.mfa.logout(
       request.session.authenticatedMfa,
       request.session.mfaPending,
     );
-    await rotate(request);
-    await save(request);
+    await new Promise<void>((resolve, reject) =>
+      request.session.destroy((error) => (error ? reject(error) : resolve())),
+    );
+    const { name, cookie } = sessionCookie(false);
+    const { maxAge: _maxAge, ...clearOptions } = cookie;
+    response.clearCookie(name, clearOptions);
     return { status: 'signed-out' };
   }
 }

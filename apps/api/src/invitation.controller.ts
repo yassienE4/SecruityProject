@@ -13,7 +13,7 @@ import {
   InvitationService,
   type OperatorAuthority,
 } from './invitation.service';
-import type { PendingMfa } from './mfa.service';
+import { MfaService, type PendingMfa } from './mfa.service';
 
 declare module 'express-session' {
   interface SessionData {
@@ -50,6 +50,7 @@ const activation = z
 export class InvitationController {
   constructor(
     @Inject(InvitationService) private readonly invitations: InvitationService,
+    @Inject(MfaService) private readonly mfa: MfaService,
   ) {}
 
   @Post('invitations/operator')
@@ -61,6 +62,10 @@ export class InvitationController {
     const authority = await this.invitations.operator(
       parsed.success ? parsed.data.credential : '',
       request.ip ?? 'local',
+    );
+    await this.mfa.logout(
+      request.session.authenticatedMfa,
+      request.session.mfaPending,
     );
     await new Promise<void>((resolve, reject) =>
       request.session.regenerate((error) =>
@@ -94,6 +99,10 @@ export class InvitationController {
       parsed.success ? parsed.data.token : '',
       parsed.success ? parsed.data.password : '',
       request.ip ?? 'local',
+    );
+    await this.mfa.logout(
+      request.session.authenticatedMfa,
+      request.session.mfaPending,
     );
     await new Promise<void>((resolve, reject) =>
       request.session.regenerate((error) =>

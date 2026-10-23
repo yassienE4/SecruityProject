@@ -4,6 +4,8 @@
 
 **22 October MFA slice:** [MFA evidence](security/mfa-evidence.md) records mandatory enrollment, sign-in, one-time recovery codes and the minimum session boundary. The older compatibility-only descriptions below are historical; full session lifecycle, assisted recovery and academic authorization are still separate backlog work.
 
+**22 October session slice:** [session evidence](security/session-evidence.md) supersedes the historical thirty-minute-only session description with separate idle/absolute/freshness enforcement, durable transition revocation, browser states and constrained no-store Next forwarding. Assisted recovery, future business-sensitive actions and production edge/deployment remain separate work.
+
 **Implementation / verification dates:** 19–20 October 2026. **Authority:** Q62, local synthetic data only.
 
 This is an initial compatibility/foundation slice, not a functional LMS, a complete B01/B03/B04 delivery or a passed E01–E24/ASVS assessment. No provider was provisioned, no deployment was made and no recurring agent schedule was created.

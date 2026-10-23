@@ -7,7 +7,7 @@ export async function accountRequest(
     credentials: 'same-origin' as const,
     signal: AbortSignal.timeout(15000),
   };
-  const csrfResponse = await fetch('/api/local-probe/csrf', options);
+  const csrfResponse = await fetch('/api/auth/csrf', options);
   if (!csrfResponse.ok) throw new Error('Request rejected');
   const csrf: unknown = await csrfResponse.json();
   if (
@@ -27,7 +27,8 @@ export async function accountRequest(
     body: JSON.stringify(body),
   });
   const result: unknown = await response.json();
-  if (response.status !== 201) throw new Error('Request rejected');
+  if (response.status !== 201)
+    throw new AccountRequestError(response.status, result);
   return result;
 }
 
@@ -41,4 +42,13 @@ export function hasStatus(
     'status' in response &&
     response.status === status
   );
+}
+
+export class AccountRequestError extends Error {
+  constructor(
+    readonly status: number,
+    readonly result: unknown,
+  ) {
+    super('Request rejected');
+  }
 }

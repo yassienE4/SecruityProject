@@ -31,8 +31,11 @@ export class MfaGuard implements CanActivate {
     if (publicControllers.has(context.getClass())) return true;
     const request = context.switchToHttp().getRequest<Request>();
     if (
-      (await this.mfa.session(request.session.authenticatedMfa)) ===
-      'authenticated'
+      (await this.mfa.session(
+        request.session.authenticatedMfa,
+        undefined,
+        true,
+      )) === 'authenticated'
     )
       return true;
     await this.invitations.denied('auth.resource');

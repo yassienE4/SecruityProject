@@ -20,6 +20,7 @@
     "test": "pnpm --filter @aegis/api test",
     "test:integration": "node scripts/test-integration.mjs",
     "test:e2e": "node scripts/test-integration.mjs --browser",
+    "test:web": "pnpm --filter @aegis/api exec tsx --test ../web/tests/session-proxy.test.ts",
     "test:local-scripts": "node --test scripts/local-process.test.mjs",
     "check:crypto": "pnpm --filter @aegis/api exec tsx scripts/check-crypto.ts",
     "check:acceptance": "node scripts/check-acceptance-map.mjs",

@@ -11,7 +11,7 @@ export function checkOrigin(expectedOrigin: string): RequestHandler {
       !['GET', 'HEAD', 'OPTIONS'].includes(request.method) &&
       request.get('origin') !== expectedOrigin
     ) {
-      response.status(403).json({ status: 'forbidden' });
+      next(Object.assign(new Error('Origin rejected'), { status: 403 }));
       return;
     }
     next();

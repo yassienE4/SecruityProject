@@ -52,7 +52,7 @@ describe('mandatory MFA through Nest and real PostgreSQL', () => {
     if (!cookie) throw new Error('Expected a rotated session cookie');
     return cookie;
   }
-  async function activated() {
+  async function activated(recipient = actor()) {
     const userId = randomUUID();
     const personId = randomUUID();
     const email = `mfa-${randomUUID()}@example.invalid`;
@@ -69,7 +69,6 @@ describe('mandatory MFA through Nest and real PostgreSQL', () => {
       "INSERT INTO action_token (id, user_id, purpose, token_hash, expires_at) VALUES ($1, $2, 'INVITATION', $3, now() + interval '10 minutes')",
       [randomUUID(), userId, tokenDigest(token)],
     );
-    const recipient = actor();
     expect(
       (await recipient.post('/api/activation', { token, password })).status,
     ).toBe(201);
@@ -120,6 +119,190 @@ describe('mandatory MFA through Nest and real PostgreSQL', () => {
     ).rows[0];
   }
 
+  it('separates idle activity, absolute lifetime and sensitive freshness in real persisted sessions', async () => {
+    const fixture = await enrolled();
+    const policy = await fixture.recipient.browser
+      .get('/api/auth/session-policy')
+      .expect(200);
+    expect(policy.body.status).toBe('authenticated');
+    expect(policy.body.fresh).toBe(true);
+    expect(policy.body.absoluteExpiresAt - policy.body.freshUntil).toBe(
+      42_900_000,
+    );
+    expect(
+      (await fixture.recipient.post('/api/auth/freshness', {})).status,
+    ).toBe(201);
+    await admin.query(
+      "UPDATE mfa_challenge SET consumed_at = clock_timestamp() - interval '6 minutes', last_activity_at = clock_timestamp() - interval '2 minutes' WHERE user_id = $1 AND consumed_at IS NOT NULL",
+      [fixture.userId],
+    );
+    const stale = await fixture.recipient.browser
+      .get('/api/auth/session-policy')
+      .expect(200);
+    expect(stale.body.fresh).toBe(false);
+    const repeated = await fixture.recipient.browser
+      .get('/api/auth/session-policy')
+      .expect(200);
+    expect(repeated.body.idleExpiresAt).toBe(stale.body.idleExpiresAt);
+    expect(
+      (await fixture.recipient.post('/api/auth/freshness', {})).body,
+    ).toEqual({ status: 'reauthentication-required' });
+    await fixture.recipient.browser.get('/api/learning').expect(200);
+    const active = await fixture.recipient.browser
+      .get('/api/auth/session-policy')
+      .expect(200);
+    expect(active.body.idleExpiresAt).toBeGreaterThan(stale.body.idleExpiresAt);
+    expect(active.body.absoluteExpiresAt).toBe(stale.body.absoluteExpiresAt);
+    expect(active.body.freshUntil).toBe(stale.body.freshUntil);
+  });
+
+  it.each(['idle', 'absolute'])(
+    'expires %s sessions without revival through polling, activity or replay',
+    async (kind) => {
+      const fixture = await enrolled();
+      if (kind === 'idle')
+        await admin.query(
+          "UPDATE mfa_challenge SET consumed_at = clock_timestamp() - interval '31 minutes', last_activity_at = clock_timestamp() - interval '30 minutes' WHERE user_id = $1 AND consumed_at IS NOT NULL",
+          [fixture.userId],
+        );
+      else
+        await admin.query(
+          "UPDATE mfa_challenge SET consumed_at = clock_timestamp() - interval '12 hours', last_activity_at = clock_timestamp() WHERE user_id = $1 AND consumed_at IS NOT NULL",
+          [fixture.userId],
+        );
+      expect(
+        (await fixture.recipient.browser.get('/api/auth/session-policy')).body,
+      ).toEqual({ status: 'expired' });
+      await fixture.recipient.browser.get('/api/learning').expect(403);
+      await state(fixture.recipient, 'anonymous');
+      expect(
+        (await fixture.recipient.browser.get('/api/auth/session-policy')).body
+          .status,
+      ).toBe('expired');
+      expect(
+        (
+          await admin.query(
+            'SELECT revoked_at FROM mfa_challenge WHERE user_id = $1 AND consumed_at IS NOT NULL',
+            [fixture.userId],
+          )
+        ).rows[0].revoked_at,
+      ).not.toBeNull();
+      await request(runtime.application.getHttpServer())
+        .get('/api/learning')
+        .set('cookie', fixture.cookie)
+        .expect(403);
+    },
+  );
+
+  it('binds CSRF to sessions and protects all public authentication mutations without GET exceptions', async () => {
+    const first = actor();
+    const second = actor();
+    const token = (await first.browser.get('/api/auth/csrf')).body.csrfToken;
+    await second.browser.get('/api/auth/csrf');
+    for (const path of [
+      '/api/auth/password',
+      '/api/auth/enrollment',
+      '/api/auth/factor',
+      '/api/auth/logout',
+      '/api/auth/freshness',
+      '/api/activation',
+    ]) {
+      await second.browser
+        .post(path)
+        .set('origin', 'http://127.0.0.1:3000')
+        .set('x-csrf-token', token)
+        .send({})
+        .expect(403);
+      await first.browser
+        .post(path)
+        .set('x-csrf-token', token)
+        .send({})
+        .expect(403);
+      await first.browser
+        .post(path)
+        .set('origin', 'null')
+        .set('x-csrf-token', token)
+        .send({})
+        .expect(403);
+      await first.browser.get(path).expect(404);
+    }
+  });
+
+  it.each(['password', 'activation', 'operator'])(
+    'revokes the prior grant durably across a %s identity transition',
+    async (transition) => {
+      const fixture = await enrolled();
+      const previous = (
+        await admin.query(
+          "SELECT sid, sess, expire FROM session WHERE sess::jsonb #>> '{authenticatedMfa,userId}' = $1",
+          [fixture.userId],
+        )
+      ).rows[0];
+      if (transition === 'activation') await activated(fixture.recipient);
+      else if (transition === 'operator') {
+        const credential = (await import('node:fs'))
+          .readFileSync(
+            (await import('node:path')).resolve(
+              __dirname,
+              '../../../../.local/operator-credential',
+            ),
+            'utf8',
+          )
+          .trim();
+        expect(
+          (
+            await fixture.recipient.post('/api/invitations/operator', {
+              credential,
+            })
+          ).status,
+        ).toBe(201);
+      } else
+        expect(
+          (
+            await fixture.recipient.post('/api/auth/password', {
+              email: fixture.email,
+              password,
+            })
+          ).status,
+        ).toBe(201);
+      await admin.query(
+        'INSERT INTO session (sid, sess, expire) VALUES ($1, $2, $3) ON CONFLICT (sid) DO UPDATE SET sess = EXCLUDED.sess, expire = EXCLUDED.expire',
+        [previous.sid, previous.sess, previous.expire],
+      );
+      await request(runtime.application.getHttpServer())
+        .get('/api/learning')
+        .set('cookie', fixture.cookie)
+        .expect(403);
+    },
+  );
+
+  it('fails closed and rolls back expiration and freshness decisions when mandatory audit fails', async () => {
+    const fixture = await enrolled();
+    await admin.query('REVOKE INSERT ON audit_event FROM aegis_api');
+    try {
+      expect(
+        (await fixture.recipient.post('/api/auth/freshness', {})).status,
+      ).toBe(500);
+      await admin.query(
+        "UPDATE mfa_challenge SET consumed_at = clock_timestamp() - interval '31 minutes', last_activity_at = clock_timestamp() - interval '30 minutes' WHERE user_id = $1 AND consumed_at IS NOT NULL",
+        [fixture.userId],
+      );
+      await fixture.recipient.browser.get('/api/learning').expect(500);
+      expect(
+        (
+          await admin.query(
+            'SELECT revoked_at FROM mfa_challenge WHERE user_id = $1 AND consumed_at IS NOT NULL',
+            [fixture.userId],
+          )
+        ).rows[0].revoked_at,
+      ).toBeNull();
+      await fixture.recipient.browser.post('/api/auth/logout').expect(500);
+    } finally {
+      await admin.query('GRANT INSERT ON audit_event TO aegis_api');
+    }
+    await fixture.recipient.browser.get('/api/learning').expect(403);
+  });
+
   it('keeps anonymous/password-only actors out and enrolls once with encrypted seeds and hashed recovery material', async () => {
     const anonymous = actor();
     await anonymous.browser.get('/api/learning').expect(403);
@@ -153,7 +336,7 @@ describe('mandatory MFA through Nest and real PostgreSQL', () => {
     ).toBe(403);
     const response = await factor(fixture.recipient, code(secret, -1));
     expect(response.status).toBe(201);
-    expect(response.headers['cache-control']).toBe('no-store');
+    expect(response.headers['cache-control']).toBe('private, no-store');
     const codes: string[] = response.body.recoveryCodes;
     expect(codes).toHaveLength(10);
     expect(new Set(codes).size).toBe(10);
