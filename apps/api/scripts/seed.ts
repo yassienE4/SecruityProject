@@ -35,7 +35,7 @@ async function main() {
         update: {},
         include: { account: true },
       });
-      await transaction.$executeRaw`INSERT INTO invitation_operator (user_id, credential_hash) VALUES (${operator.account!.id}::uuid, ${credentialHash}) ON CONFLICT (user_id) DO UPDATE SET credential_hash = EXCLUDED.credential_hash, enabled = true`;
+      await transaction.$executeRaw`INSERT INTO invitation_operator (user_id, credential_hash) VALUES (${operator.account[0]!.id}::uuid, ${credentialHash}) ON CONFLICT (user_id) DO UPDATE SET credential_hash = EXCLUDED.credential_hash, enabled = true`;
     });
     const directory = resolve(__dirname, '../../../.local');
     mkdirSync(directory, { recursive: true, mode: 0o700 });

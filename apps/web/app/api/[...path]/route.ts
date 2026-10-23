@@ -18,6 +18,7 @@ const routes = new Map([
   ['/api/invitations', 'POST'],
   ['/api/invitations/operator', 'POST'],
   ['/api/learning', 'GET'],
+  ['/api/permission-probe/resources', 'GET'],
 ]);
 
 function privateHeaders() {
@@ -99,7 +100,18 @@ async function mutationBody(request: Request) {
 async function proxy(request: Request) {
   const url = new URL(request.url);
   const headers = privateHeaders();
-  const method = routes.get(url.pathname);
+  const method =
+    routes.get(url.pathname) ??
+    (/^\/api\/permission-probe\/resources\/[0-9a-f-]{36}(\/download)?$/.test(
+      url.pathname,
+    )
+      ? 'GET'
+      : undefined) ??
+    (/^\/api\/permission-probe\/resources\/[0-9a-f-]{36}\/draft$/.test(
+      url.pathname,
+    )
+      ? 'POST'
+      : undefined);
   if (!method)
     return Response.json({ status: 'not-found' }, { status: 404, headers });
   if (request.method !== method) {
@@ -133,21 +145,27 @@ async function proxy(request: Request) {
         { status: 'request-rejected' },
         { status: 413, headers },
       );
-    const upstream = await fetch(`http://127.0.0.1:3001${url.pathname}`, {
-      method,
-      headers: forwarded,
-      body,
-      cache: 'no-store',
-      credentials: 'omit',
-      redirect: 'manual',
-      signal: AbortSignal.any([request.signal, AbortSignal.timeout(15000)]),
-    });
+    const upstream = await fetch(
+      `http://127.0.0.1:3001${url.pathname}${url.search}`,
+      {
+        method,
+        headers: forwarded,
+        body,
+        cache: 'no-store',
+        credentials: 'omit',
+        redirect: 'manual',
+        signal: AbortSignal.any([request.signal, AbortSignal.timeout(15000)]),
+      },
+    );
     if (upstream.status >= 300 && upstream.status < 400) {
       await upstream.body?.cancel();
       throw new Error('Unexpected upstream redirect');
     }
     const contentType = upstream.headers.get('content-type');
     if (contentType) headers.set('Content-Type', contentType);
+    const disposition = upstream.headers.get('content-disposition');
+    if (disposition === 'attachment; filename="synthetic-resource.txt"')
+      headers.set('Content-Disposition', disposition);
     for (const cookie of upstream.headers.getSetCookie()) {
       if (allowedSetCookie(cookie, cookieName))
         headers.append('Set-Cookie', cookie);

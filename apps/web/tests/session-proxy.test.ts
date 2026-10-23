@@ -5,6 +5,22 @@ import { AccountRequestError, accountRequest } from '../app/account-request';
 
 afterEach(() => mock.restoreAll());
 
+test('preserves scoped filters and cursors rather than broadening upstream queries', async () => {
+  const query =
+    '?kind=grade&offeringId=10000000-0000-4000-8000-000000000001&limit=1&after=10000000-0000-4000-8000-000000000002';
+  mockFetch(async (input) => {
+    assert.equal(
+      input,
+      `http://127.0.0.1:3001/api/permission-probe/resources${query}`,
+    );
+    return Response.json({ items: [], total: 0 });
+  });
+  const response = await GET(
+    new Request(`http://localhost:3000/api/permission-probe/resources${query}`),
+  );
+  assert.equal(response.status, 200);
+});
+
 function mockFetch(
   implementation: (
     input: Parameters<typeof fetch>[0],

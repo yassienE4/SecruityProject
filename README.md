@@ -13,6 +13,7 @@ This repository contains the proposed design and initial local foundation for KH
 - [Implementation backlog](docs/implementation-plan.md): dependency-ordered work packages, acceptance criteria, evidence mapping and release gates; local execution authorized by Q62.
 - [Implementation specification](docs/specs/aegis-lms.md): consolidated user stories, implementation/testing decisions, exclusions and gates; published as GitHub issue #1. GitHub Issues is the authoritative tracker; downstream Linear synchronization is not independently verified.
 - [Local foundation](docs/local-foundation.md): setup, implemented boundaries, checks and remaining compatibility gaps.
+- [Scoped permission evidence](docs/security/permission-evidence.md): issue #8's persisted synthetic policy, immediate revocation, linked-person conflicts and workflow checks.
 - [Decision and open-item register](docs/decisions.md): agreed commitments, approved baseline defaults, remaining blockers, and Q1–Q62 traceability.
 - [Research sources](docs/sources.md): primary documentation, verification limits, and dated hosting observations.
 
@@ -45,3 +46,5 @@ Open `http://127.0.0.1:3000`. The page verifies an anonymous session/CSRF reques
 Run `pnpm test:integration` and then `pnpm test:e2e` for isolated PostgreSQL and browser checks. Each command creates, migrates, seeds and removes its own disposable database; neither uses the normal development database. Browser checks need Chromium installed through `pnpm exec playwright install chromium`. Existing database volumes created before the separate bootstrap role are not automatically upgraded; follow the [local-foundation guidance](docs/local-foundation.md) rather than treating them as least-privilege evidence.
 
 Run `pnpm test:web` for focused proxy/header/body-limit regressions; these synthetic adapter tests complement, not replace, the real browser/database journeys. Session migration `202610220003_sessions` revokes existing authenticated grants instead of silently extending old sessions; sign in again after migration.
+
+`/permissions` is an MFA-protected synthetic authorization demonstration, not a gradebook. With the ordinary seed it has no grants or resources and shows no authorized rows. The disposable tests create exact grants, scopes and relationships through the migration identity; there is no user-facing grant/bootstrap bypass. Independent grant governance remains issue #9. Never seed real student data into these probe tables.

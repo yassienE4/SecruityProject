@@ -110,6 +110,159 @@ async function signOut(page: Page) {
   await expect(page.getByRole('status')).toHaveText('You are signed out.');
 }
 
+test('scoped SSR and download requests isolate actors and lose access immediately after revocation', async ({
+  page,
+  context,
+  browser,
+}) => {
+  test.setTimeout(90000);
+  const other = await browser.newContext({ baseURL: origin });
+  const pool = new Pool({
+    connectionString: process.env.MIGRATION_DATABASE_URL,
+  });
+  async function enrolled(actor: BrowserContext) {
+    const invited = await seedInvitation();
+    async function post(path: string, data: object) {
+      const csrf = await actor.request.get('/api/auth/csrf');
+      return actor.request.post(path, {
+        headers: { origin, 'x-csrf-token': (await csrf.json()).csrfToken },
+        data,
+      });
+    }
+    expect(
+      (
+        await post('/api/activation', { token: invited.token, password })
+      ).status(),
+    ).toBe(201);
+    const enrollment = await post('/api/auth/enrollment', {});
+    expect(enrollment.status()).toBe(201);
+    const secret = (await enrollment.json()).secret;
+    expect(
+      (
+        await post('/api/auth/factor', {
+          code: authenticatorCode(secret, -1),
+          method: 'totp',
+        })
+      ).status(),
+    ).toBe(201);
+    return invited;
+  }
+  try {
+    const first = await enrolled(context);
+    const second = await enrolled(other);
+    const otherPage = await other.newPage();
+    const organization = randomUUID(),
+      offering = randomUUID();
+    await pool.query(
+      'INSERT INTO permission_organization(id,label) VALUES ($1,$2)',
+      [organization, 'Synthetic browser organization'],
+    );
+    await pool.query(
+      'INSERT INTO permission_offering(id,org_unit_id) VALUES ($1,$2)',
+      [offering, organization],
+    );
+    await pool.query(
+      "INSERT INTO role(id,code) VALUES ($1,'student') ON CONFLICT(code) DO NOTHING",
+      [randomUUID()],
+    );
+    const records: {
+      id: string;
+      grant: string;
+      relationship: string;
+      label: string;
+    }[] = [];
+    for (const [index, invited] of [first, second].entries()) {
+      const person = (
+        await pool.query('SELECT person_id FROM user_account WHERE id=$1', [
+          invited.userId,
+        ])
+      ).rows[0].person_id;
+      const id = randomUUID(),
+        assignment = randomUUID(),
+        permission = randomUUID(),
+        relationship = randomUUID();
+      const label = `Synthetic private browser resource ${index}-${randomUUID()}`;
+      await pool.query(
+        "INSERT INTO role_assignment(id,user_id,role_id,scope_type,offering_id,valid_from) VALUES ($1,$2,(SELECT id FROM role WHERE code='student'),'OFFERING',$3,now())",
+        [assignment, invited.userId, offering],
+      );
+      await pool.query(
+        "INSERT INTO permission_grant(id,assignment_id,action,resource_kind) VALUES ($1,$2,'grade.read','grade')",
+        [permission, assignment],
+      );
+      await pool.query(
+        "INSERT INTO permission_relationship(id,person_id,offering_id,kind) VALUES ($1,$2,$3,'ENROLLMENT')",
+        [relationship, person, offering],
+      );
+      await pool.query(
+        "INSERT INTO permission_resource(id,offering_id,owner_person_id,kind,label,published,clean) VALUES ($1,$2,$3,'grade',$4,true,true)",
+        [id, offering, person, label],
+      );
+      records.push({ id, grant: permission, relationship, label });
+    }
+    const [own, foreign] = records;
+    await page.goto('/permissions');
+    await otherPage.goto('/permissions');
+    await expect(page.getByText(own!.label, { exact: false })).toBeVisible();
+    await expect(page.getByText(foreign!.label, { exact: false })).toHaveCount(
+      0,
+    );
+    await expect(
+      otherPage.getByText(foreign!.label, { exact: false }),
+    ).toBeVisible();
+    await expect(otherPage.getByText(own!.label, { exact: false })).toHaveCount(
+      0,
+    );
+    expect(
+      (
+        await context.request.get(
+          `/api/permission-probe/resources/${foreign!.id}/download`,
+        )
+      ).status(),
+    ).toBe(403);
+    const filtered = await context.request.get(
+      `/api/permission-probe/resources?kind=grade&offeringId=${randomUUID()}&limit=1`,
+    );
+    expect(await filtered.json()).toEqual({ items: [], total: 0 });
+    const download = await context.request.get(
+      `/api/permission-probe/resources/${own!.id}/download`,
+    );
+    expect(download.status()).toBe(200);
+    expect(await download.text()).toBe(own!.label);
+    expect(download.headers()['cache-control']).toContain('no-store');
+    await pool.query(
+      'UPDATE permission_grant SET revoked_at=now() WHERE id=$1',
+      [own!.grant],
+    );
+    await page.reload();
+    await expect(page.getByText('No authorized resources.')).toBeVisible();
+    expect(
+      (
+        await context.request.get(
+          `/api/permission-probe/resources/${own!.id}/download`,
+          { headers: { 'If-None-Match': 'old', Range: 'bytes=0-1' } },
+        )
+      ).status(),
+    ).toBe(403);
+    await pool.query(
+      'UPDATE permission_relationship SET revoked_at=now() WHERE id=$1',
+      [foreign!.relationship],
+    );
+    await otherPage.reload();
+    await expect(otherPage.getByText('No authorized resources.')).toBeVisible();
+    expect(
+      (
+        await other.request.get(
+          `/api/permission-probe/resources/${foreign!.id}`,
+        )
+      ).status(),
+    ).toBe(403);
+  } finally {
+    await other.close();
+    await pool.end();
+  }
+});
+
 test('synthetic activation enrolls MFA, restricts pending sessions, and signs in with TOTP and single-use recovery', async ({
   page,
   context,

@@ -117,7 +117,7 @@ export class InvitationService {
           data: { displayName, account: { create: { emailCanonical: email } } },
           include: { account: true },
         });
-        targetId = person.account!.id;
+        targetId = person.account[0]!.id;
         const token = randomBytes(32).toString('base64url');
         const action = await transaction.actionToken.create({
           data: {

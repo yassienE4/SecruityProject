@@ -9,6 +9,8 @@ import { APP_GUARD } from '@nestjs/core';
 import { AuthController, LearningController } from './auth.controller';
 import { MfaService } from './mfa.service';
 import { MfaGuard } from './mfa.guard';
+import { PermissionProbeController } from './permission-probe.controller';
+import { PermissionsService } from './permissions.service';
 
 @Module({
   controllers: [
@@ -17,12 +19,14 @@ import { MfaGuard } from './mfa.guard';
     InvitationController,
     AuthController,
     LearningController,
+    PermissionProbeController,
   ],
   providers: [
     DatabaseService,
     AuditService,
     InvitationService,
     MfaService,
+    PermissionsService,
     { provide: APP_GUARD, useClass: MfaGuard },
   ],
 })

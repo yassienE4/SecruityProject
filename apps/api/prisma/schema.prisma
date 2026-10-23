@@ -31,17 +31,19 @@ enum RequestStatus {
 }
 
 model Person {
-  id          String       @id @default(uuid()) @db.Uuid
-  displayName String       @map("display_name") @db.VarChar(120)
-  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz
-  account     UserAccount?
+  id                      String                   @id @default(uuid()) @db.Uuid
+  displayName             String                   @map("display_name") @db.VarChar(120)
+  createdAt               DateTime                 @default(now()) @map("created_at") @db.Timestamptz
+  account                 UserAccount[]
+  permissionRelationships PermissionRelationship[]
+  permissionResources     PermissionResource[]
 
   @@map("person")
 }
 
 model UserAccount {
   id                 String              @id @default(uuid()) @db.Uuid
-  personId           String              @unique @map("person_id") @db.Uuid
+  personId           String              @map("person_id") @db.Uuid
   emailCanonical     String              @unique @map("email_canonical") @db.VarChar(254)
   status             AccountStatus       @default(INVITED)
   passwordHash       String?             @map("password_hash")
@@ -55,6 +57,7 @@ model UserAccount {
   mfaChallenges      MfaChallenge[]
   totpFactor         TotpFactor?
 
+  @@index([personId])
   @@map("user_account")
 }
 
@@ -122,20 +125,101 @@ model Role {
 }
 
 model RoleAssignment {
-  id         String      @id @default(uuid()) @db.Uuid
-  userId     String      @map("user_id") @db.Uuid
-  roleId     String      @map("role_id") @db.Uuid
-  scopeType  ScopeType   @map("scope_type")
-  orgUnitId  String?     @map("org_unit_id") @db.Uuid
-  offeringId String?     @map("offering_id") @db.Uuid
-  validFrom  DateTime    @map("valid_from") @db.Timestamptz
-  validUntil DateTime?   @map("valid_until") @db.Timestamptz
-  revokedAt  DateTime?   @map("revoked_at") @db.Timestamptz
-  user       UserAccount @relation(fields: [userId], references: [id], onDelete: Restrict)
-  role       Role        @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  id                     String                  @id @default(uuid()) @db.Uuid
+  userId                 String                  @map("user_id") @db.Uuid
+  roleId                 String                  @map("role_id") @db.Uuid
+  scopeType              ScopeType               @map("scope_type")
+  orgUnitId              String?                 @map("org_unit_id") @db.Uuid
+  offeringId             String?                 @map("offering_id") @db.Uuid
+  validFrom              DateTime                @map("valid_from") @db.Timestamptz
+  validUntil             DateTime?               @map("valid_until") @db.Timestamptz
+  revokedAt              DateTime?               @map("revoked_at") @db.Timestamptz
+  user                   UserAccount             @relation(fields: [userId], references: [id], onDelete: Restrict)
+  role                   Role                    @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  permissionOrganization PermissionOrganization? @relation(fields: [orgUnitId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  permissionOffering     PermissionOffering?     @relation(fields: [offeringId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  permissions            PermissionGrant[]
 
   @@index([userId, revokedAt])
   @@map("role_assignment")
+}
+
+model PermissionOrganization {
+  id          String                        @id @db.Uuid
+  label       String                        @db.VarChar(120)
+  offerings   PermissionOffering[]
+  assignments RoleAssignment[]
+  scopes      PermissionOrganizationScope[]
+
+  @@map("permission_organization")
+}
+
+model PermissionOffering {
+  id            String                   @id @db.Uuid
+  orgUnitId     String                   @map("org_unit_id") @db.Uuid
+  organization  PermissionOrganization   @relation(fields: [orgUnitId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  assignments   RoleAssignment[]
+  relationships PermissionRelationship[]
+  resources     PermissionResource[]
+
+  @@unique([id, orgUnitId])
+  @@map("permission_offering")
+}
+
+model PermissionGrant {
+  id            String                        @id @db.Uuid
+  assignmentId  String                        @map("assignment_id") @db.Uuid
+  action        String                        @db.VarChar(80)
+  resourceKind  String                        @map("resource_kind") @db.VarChar(40)
+  validFrom     DateTime                      @default(now()) @map("valid_from") @db.Timestamptz
+  validUntil    DateTime?                     @map("valid_until") @db.Timestamptz
+  revokedAt     DateTime?                     @map("revoked_at") @db.Timestamptz
+  assignment    RoleAssignment                @relation(fields: [assignmentId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  organizations PermissionOrganizationScope[]
+
+  @@index([assignmentId, action, resourceKind], map: "permission_grant_assignment")
+  @@map("permission_grant")
+}
+
+model PermissionOrganizationScope {
+  grantId      String                 @map("grant_id") @db.Uuid
+  orgUnitId    String                 @map("org_unit_id") @db.Uuid
+  grant        PermissionGrant        @relation(fields: [grantId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  organization PermissionOrganization @relation(fields: [orgUnitId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+  @@id([grantId, orgUnitId])
+  @@map("permission_organization_scope")
+}
+
+model PermissionRelationship {
+  id         String             @id @db.Uuid
+  personId   String             @map("person_id") @db.Uuid
+  offeringId String             @map("offering_id") @db.Uuid
+  kind       String             @db.VarChar(20)
+  validFrom  DateTime           @default(now()) @map("valid_from") @db.Timestamptz
+  validUntil DateTime?          @map("valid_until") @db.Timestamptz
+  revokedAt  DateTime?          @map("revoked_at") @db.Timestamptz
+  person     Person             @relation(fields: [personId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  offering   PermissionOffering @relation(fields: [offeringId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+  @@index([personId, offeringId, kind], map: "permission_relationship_lookup")
+  @@map("permission_relationship")
+}
+
+model PermissionResource {
+  id            String             @id @db.Uuid
+  offeringId    String             @map("offering_id") @db.Uuid
+  ownerPersonId String?            @map("owner_person_id") @db.Uuid
+  kind          String             @db.VarChar(20)
+  label         String             @db.VarChar(120)
+  published     Boolean            @default(false)
+  clean         Boolean            @default(false)
+  version       Int                @default(0)
+  offering      PermissionOffering @relation(fields: [offeringId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  owner         Person?            @relation(fields: [ownerPersonId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+  @@index([offeringId, kind, id], map: "permission_resource_offering")
+  @@map("permission_resource")
 }
 
 model AuditEvent {

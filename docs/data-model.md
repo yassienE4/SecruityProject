@@ -48,7 +48,7 @@ The diagrams show key relations, not all foreign keys. Tables below are the prop
 | Table | Principal columns | Constraints / purpose |
 | --- | --- | --- |
 | `person` | `id`, `display_name`, `created_at` | Internal identity used to prevent the same person approving through another linked account; no national ID/DOB; initially one account per person |
-| `user_account` | `id`, `person_id`, `email_canonical`, `status`, `password_hash`, `auth_version`, `created_at`, `disabled_at` | Unique email/person initially; invited/active/suspended/recovery-hold/closed; no plaintext credentials |
+| `user_account` | `id`, `person_id`, `email_canonical`, `status`, `password_hash`, `auth_version`, `created_at`, `disabled_at` | Unique email; multiple accounts can reference the same stable person for conflict checking (issue #8); invited/active/suspended/recovery-hold/closed; no plaintext credentials |
 | `mfa_factor` | `id`, `user_id`, `seed_ciphertext`, `nonce`, `key_id`, `last_accepted_step`, `confirmed_at`, `revoked_at` | One active TOTP factor per user; encrypted seed; unique nonce per key; monotonic replay protection under lock |
 | `recovery_code` | `id`, `user_id`, `code_hash`, `created_at`, `consumed_at` | Hash only; atomic consume-once |
 | `action_token` | `id`, `user_id`, `purpose`, `token_hash`, `expires_at`, `consumed_at` | Invitation/password/assisted-recovery purposes separated; unique hash; expiry/single use; tokens cannot grant roles |
