@@ -187,7 +187,8 @@ footer {
   margin: 20px 0 8px;
   font-weight: 700;
 }
-.account-panel input {
+.account-panel input,
+.account-panel select {
   display: block;
   width: 100%;
   min-height: 48px;
@@ -200,6 +201,24 @@ footer {
 }
 .account-panel button {
   margin-top: 24px;
+}
+.privilege-request {
+  margin-top: 24px;
+  padding: 20px;
+  background: #fff;
+  border: 1px solid #b8cabb;
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+.privilege-request dt {
+  font-weight: 700;
+  margin-top: 12px;
+}
+.privilege-request dd {
+  margin: 4px 0;
+}
+.privilege-request button + button {
+  margin-left: 12px;
 }
 .account-feedback {
   border-left: 4px solid #245b4c;

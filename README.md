@@ -14,6 +14,7 @@ This repository contains the proposed design and initial local foundation for KH
 - [Implementation specification](docs/specs/aegis-lms.md): consolidated user stories, implementation/testing decisions, exclusions and gates; published as GitHub issue #1. GitHub Issues is the authoritative tracker; downstream Linear synchronization is not independently verified.
 - [Local foundation](docs/local-foundation.md): setup, implemented boundaries, checks and remaining compatibility gaps.
 - [Scoped permission evidence](docs/security/permission-evidence.md): issue #8's persisted synthetic policy, immediate revocation, linked-person conflicts and workflow checks.
+- [Privilege governance](docs/security/privilege-governance.md): issue #9's one-time signed synthetic bootstrap, independent request/review flows and real-operation hold.
 - [Decision and open-item register](docs/decisions.md): agreed commitments, approved baseline defaults, remaining blockers, and Q1–Q62 traceability.
 - [Research sources](docs/sources.md): primary documentation, verification limits, and dated hosting observations.
 
@@ -47,4 +48,4 @@ Run `pnpm test:integration` and then `pnpm test:e2e` for isolated PostgreSQL and
 
 Run `pnpm test:web` for focused proxy/header/body-limit regressions; these synthetic adapter tests complement, not replace, the real browser/database journeys. Session migration `202610220003_sessions` revokes existing authenticated grants instead of silently extending old sessions; sign in again after migration.
 
-`/permissions` is an MFA-protected synthetic authorization demonstration, not a gradebook. With the ordinary seed it has no grants or resources and shows no authorized rows. The disposable tests create exact grants, scopes and relationships through the migration identity; there is no user-facing grant/bootstrap bypass. Independent grant governance remains issue #9. Never seed real student data into these probe tables.
+`/permissions` is an MFA-protected synthetic authorization demonstration, not a gradebook. With the ordinary seed it has no grants or resources and shows no authorized rows. The disposable tests create exact grants, scopes and relationships through the migration identity; there is no user-facing grant/bootstrap bypass. `/privileges` provides immutable role/scope requests and independent approval/denial through Nest. Its initial designated authority comes only from the documented one-time signed local bootstrap, never the invitation capability. Real independent operation remains held; see [privilege governance](docs/security/privilege-governance.md). Never seed real student data into these probe tables.

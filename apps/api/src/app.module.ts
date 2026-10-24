@@ -11,6 +11,8 @@ import { MfaService } from './mfa.service';
 import { MfaGuard } from './mfa.guard';
 import { PermissionProbeController } from './permission-probe.controller';
 import { PermissionsService } from './permissions.service';
+import { PrivilegesController } from './privileges.controller';
+import { PrivilegesService } from './privileges.service';
 
 @Module({
   controllers: [
@@ -20,6 +22,7 @@ import { PermissionsService } from './permissions.service';
     AuthController,
     LearningController,
     PermissionProbeController,
+    PrivilegesController,
   ],
   providers: [
     DatabaseService,
@@ -27,6 +30,7 @@ import { PermissionsService } from './permissions.service';
     InvitationService,
     MfaService,
     PermissionsService,
+    PrivilegesService,
     { provide: APP_GUARD, useClass: MfaGuard },
   ],
 })

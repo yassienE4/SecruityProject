@@ -13,6 +13,7 @@ export default function HomePage() {
         </span>
         <span className="badge">LOCAL DEVELOPMENT</span>
         <Link href="/sign-in">Sign in</Link>
+        <Link href="/privileges">Privilege requests</Link>
       </header>
       <section className="intro" aria-labelledby="title">
         <p className="eyebrow">KH6000CMD · SECURITY COURSEWORK</p>

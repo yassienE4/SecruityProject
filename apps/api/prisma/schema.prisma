@@ -42,20 +42,24 @@ model Person {
 }
 
 model UserAccount {
-  id                 String              @id @default(uuid()) @db.Uuid
-  personId           String              @map("person_id") @db.Uuid
-  emailCanonical     String              @unique @map("email_canonical") @db.VarChar(254)
-  status             AccountStatus       @default(INVITED)
-  passwordHash       String?             @map("password_hash")
-  authVersion        Int                 @default(0) @map("auth_version")
-  createdAt          DateTime            @default(now()) @map("created_at") @db.Timestamptz
-  disabledAt         DateTime?           @map("disabled_at") @db.Timestamptz
-  person             Person              @relation(fields: [personId], references: [id], onDelete: Restrict)
-  actionTokens       ActionToken[]
-  assignments        RoleAssignment[]
-  invitationOperator InvitationOperator?
-  mfaChallenges      MfaChallenge[]
-  totpFactor         TotpFactor?
+  id                    String                 @id @default(uuid()) @db.Uuid
+  personId              String                 @map("person_id") @db.Uuid
+  emailCanonical        String                 @unique @map("email_canonical") @db.VarChar(254)
+  status                AccountStatus          @default(INVITED)
+  passwordHash          String?                @map("password_hash")
+  authVersion           Int                    @default(0) @map("auth_version")
+  createdAt             DateTime               @default(now()) @map("created_at") @db.Timestamptz
+  disabledAt            DateTime?              @map("disabled_at") @db.Timestamptz
+  person                Person                 @relation(fields: [personId], references: [id], onDelete: Restrict)
+  actionTokens          ActionToken[]
+  assignments           RoleAssignment[]
+  invitationOperator    InvitationOperator?
+  mfaChallenges         MfaChallenge[]
+  totpFactor            TotpFactor?
+  governanceDelegations GovernanceDelegation[]
+  requestedPrivileges   PrivilegeRequest[]     @relation("PrivilegeRequester")
+  targetPrivileges      PrivilegeRequest[]     @relation("PrivilegeTarget")
+  decidedPrivileges     PrivilegeRequest[]     @relation("PrivilegeApprover")
 
   @@index([personId])
   @@map("user_account")
@@ -117,9 +121,10 @@ model ActionToken {
 }
 
 model Role {
-  id          String           @id @default(uuid()) @db.Uuid
-  code        String           @unique @db.VarChar(80)
-  assignments RoleAssignment[]
+  id                String             @id @default(uuid()) @db.Uuid
+  code              String             @unique @db.VarChar(80)
+  assignments       RoleAssignment[]
+  privilegeRequests PrivilegeRequest[]
 
   @@map("role")
 }
@@ -139,31 +144,108 @@ model RoleAssignment {
   permissionOrganization PermissionOrganization? @relation(fields: [orgUnitId], references: [id], onDelete: Restrict, onUpdate: NoAction)
   permissionOffering     PermissionOffering?     @relation(fields: [offeringId], references: [id], onDelete: Restrict, onUpdate: NoAction)
   permissions            PermissionGrant[]
+  governanceDelegations  GovernanceDelegation[]
+  privilegeRequest       PrivilegeRequest?
 
   @@index([userId, revokedAt])
   @@map("role_assignment")
 }
 
 model PermissionOrganization {
-  id          String                        @id @db.Uuid
-  label       String                        @db.VarChar(120)
-  offerings   PermissionOffering[]
-  assignments RoleAssignment[]
-  scopes      PermissionOrganizationScope[]
+  id                    String                        @id @db.Uuid
+  label                 String                        @db.VarChar(120)
+  offerings             PermissionOffering[]
+  assignments           RoleAssignment[]
+  scopes                PermissionOrganizationScope[]
+  governanceDelegations GovernanceDelegation[]
+  privilegeRequests     PrivilegeRequest[]
 
   @@map("permission_organization")
 }
 
 model PermissionOffering {
-  id            String                   @id @db.Uuid
-  orgUnitId     String                   @map("org_unit_id") @db.Uuid
-  organization  PermissionOrganization   @relation(fields: [orgUnitId], references: [id], onDelete: Restrict, onUpdate: NoAction)
-  assignments   RoleAssignment[]
-  relationships PermissionRelationship[]
-  resources     PermissionResource[]
+  id                    String                   @id @db.Uuid
+  orgUnitId             String                   @map("org_unit_id") @db.Uuid
+  organization          PermissionOrganization   @relation(fields: [orgUnitId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  assignments           RoleAssignment[]
+  relationships         PermissionRelationship[]
+  resources             PermissionResource[]
+  governanceDelegations GovernanceDelegation[]
+  privilegeRequests     PrivilegeRequest[]
 
   @@unique([id, orgUnitId])
   @@map("permission_offering")
+}
+
+model GovernancePolicy {
+  singleton Boolean @id @default(true)
+  version   Int
+
+  @@map("governance_policy")
+}
+
+model GovernanceBootstrap {
+  singleton       Boolean  @id @default(true)
+  ceremonyId      String   @unique @map("ceremony_id") @db.Uuid
+  operatorName    String   @map("operator_name") @db.VarChar(120)
+  manifest        String
+  signature       String
+  signerPublicKey String   @map("signer_public_key")
+  manifestSha256  String   @map("manifest_sha256") @db.Char(64)
+  syntheticOnly   Boolean  @map("synthetic_only")
+  completedAt     DateTime @default(dbgenerated("clock_timestamp()")) @map("completed_at") @db.Timestamptz
+
+  @@map("governance_bootstrap")
+}
+
+model GovernanceDelegation {
+  id                    String                  @id @db.Uuid
+  userId                String                  @map("user_id") @db.Uuid
+  authorityAssignmentId String                  @map("authority_assignment_id") @db.Uuid
+  family                String                  @db.VarChar(20)
+  scopeType             ScopeType               @map("scope_type")
+  orgUnitId             String?                 @map("org_unit_id") @db.Uuid
+  offeringId            String?                 @map("offering_id") @db.Uuid
+  canRequest            Boolean                 @default(true) @map("can_request")
+  canApprove            Boolean                 @default(true) @map("can_approve")
+  validFrom             DateTime                @default(dbgenerated("clock_timestamp()")) @map("valid_from") @db.Timestamptz
+  validUntil            DateTime?               @map("valid_until") @db.Timestamptz
+  revokedAt             DateTime?               @map("revoked_at") @db.Timestamptz
+  user                  UserAccount             @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  authorityAssignment   RoleAssignment          @relation(fields: [authorityAssignmentId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  organization          PermissionOrganization? @relation(fields: [orgUnitId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  offering              PermissionOffering?     @relation(fields: [offeringId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+  @@index([userId], map: "governance_delegation_user")
+  @@map("governance_delegation")
+}
+
+model PrivilegeRequest {
+  id              String                  @id @db.Uuid
+  requesterUserId String                  @map("requester_user_id") @db.Uuid
+  targetUserId    String                  @map("target_user_id") @db.Uuid
+  roleCode        String                  @map("role_code") @db.VarChar(80)
+  scopeType       ScopeType               @map("scope_type")
+  orgUnitId       String?                 @map("org_unit_id") @db.Uuid
+  offeringId      String?                 @map("offering_id") @db.Uuid
+  createdAt       DateTime                @default(dbgenerated("clock_timestamp()")) @map("created_at") @db.Timestamptz
+  expiresAt       DateTime                @map("expires_at") @db.Timestamptz
+  policyVersion   Int                     @map("policy_version")
+  version         Int                     @default(0)
+  status          String                  @default("PENDING") @db.VarChar(20)
+  decidedBy       String?                 @map("decided_by") @db.Uuid
+  decidedAt       DateTime?               @map("decided_at") @db.Timestamptz
+  assignmentId    String?                 @unique @map("assignment_id") @db.Uuid
+  requester       UserAccount             @relation("PrivilegeRequester", fields: [requesterUserId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  target          UserAccount             @relation("PrivilegeTarget", fields: [targetUserId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  approver        UserAccount?            @relation("PrivilegeApprover", fields: [decidedBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  role            Role                    @relation(fields: [roleCode], references: [code], onDelete: Restrict, onUpdate: Restrict)
+  organization    PermissionOrganization? @relation(fields: [orgUnitId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  offering        PermissionOffering?     @relation(fields: [offeringId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  assignment      RoleAssignment?         @relation(fields: [assignmentId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+  @@index([requesterUserId, createdAt], map: "privilege_request_requester")
+  @@map("privilege_request")
 }
 
 model PermissionGrant {

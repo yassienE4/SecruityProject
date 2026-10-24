@@ -19,6 +19,8 @@ const routes = new Map([
   ['/api/invitations/operator', 'POST'],
   ['/api/learning', 'GET'],
   ['/api/permission-probe/resources', 'GET'],
+  ['/api/privileges', 'GET'],
+  ['/api/privileges/requests', 'GET, POST'],
 ]);
 
 function privateHeaders() {
@@ -100,7 +102,7 @@ async function mutationBody(request: Request) {
 async function proxy(request: Request) {
   const url = new URL(request.url);
   const headers = privateHeaders();
-  const method =
+  const methods =
     routes.get(url.pathname) ??
     (/^\/api\/permission-probe\/resources\/[0-9a-f-]{36}(\/download)?$/.test(
       url.pathname,
@@ -111,16 +113,20 @@ async function proxy(request: Request) {
       url.pathname,
     )
       ? 'POST'
+      : undefined) ??
+    (/^\/api\/privileges\/requests\/[0-9a-f-]{36}\/decision$/.test(url.pathname)
+      ? 'POST'
       : undefined);
-  if (!method)
+  if (!methods)
     return Response.json({ status: 'not-found' }, { status: 404, headers });
-  if (request.method !== method) {
-    headers.set('Allow', method);
+  if (!methods.split(', ').includes(request.method)) {
+    headers.set('Allow', methods);
     return Response.json(
       { status: 'method-not-allowed' },
       { status: 405, headers },
     );
   }
+  const method = request.method;
   const cookieName = sessionCookieName(url);
   if (!cookieName)
     return Response.json({ status: 'rejected' }, { status: 400, headers });

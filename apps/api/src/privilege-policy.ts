@@ -1,0 +1,56 @@
+import { z } from 'zod';
+
+export const privilegeRoles = {
+  instructor: 'ACADEMIC',
+  teaching_assistant: 'ACADEMIC',
+  course_coordinator: 'ACADEMIC',
+  academic_manager: 'ACADEMIC',
+  content_officer: 'ACADEMIC',
+  registrar: 'SECURITY',
+  student_support: 'SECURITY',
+  security_officer: 'SECURITY',
+  auditor: 'SECURITY',
+  designated_authority: 'SECURITY',
+  platform_administrator: 'PLATFORM',
+} as const;
+export const authorityRoles = {
+  ACADEMIC: 'academic_manager',
+  SECURITY: 'security_officer',
+  PLATFORM: 'platform_administrator',
+} as const;
+export type PrivilegeFamily = keyof typeof authorityRoles;
+export function privilegePermissionKind(action: string) {
+  if (action === 'submission.download') return 'attempt';
+  if (action.startsWith('grade.')) return 'grade';
+  if (action === 'learning.read') return 'learning';
+  return 'governance';
+}
+export const privilegeScope = z.enum(['UNIVERSITY', 'ORG_UNIT', 'OFFERING']);
+export const privilegeRequestSchema = z
+  .object({
+    targetUserId: z.uuid(),
+    roleCode: z.enum(
+      Object.keys(privilegeRoles) as [
+        keyof typeof privilegeRoles,
+        ...Array<keyof typeof privilegeRoles>,
+      ],
+    ),
+    scopeType: privilegeScope,
+    scopeId: z.union([z.uuid(), z.literal('')]),
+    expiresAt: z.iso.datetime({ offset: true }),
+    policyVersion: z.coerce.number().int().positive(),
+  })
+  .strict()
+  .refine((value) =>
+    value.scopeType === 'UNIVERSITY'
+      ? value.scopeId === ''
+      : value.scopeId !== '',
+  );
+export type PrivilegePayload = z.infer<typeof privilegeRequestSchema>;
+export const privilegeDecisionSchema = z
+  .object({
+    decision: z.enum(['APPROVE', 'DENY']),
+    expectedVersion: z.coerce.number().int().nonnegative(),
+    policyVersion: z.coerce.number().int().positive(),
+  })
+  .strict();

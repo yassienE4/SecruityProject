@@ -5,6 +5,44 @@ import { AccountRequestError, accountRequest } from '../app/account-request';
 
 afterEach(() => mock.restoreAll());
 
+test('privilege workflow forwards immutable payloads without exposing a bootstrap route', async () => {
+  const requestId = '10000000-0000-4000-8000-000000000001';
+  const payload = JSON.stringify({
+    decision: 'APPROVE',
+    expectedVersion: '1',
+    policyVersion: '1',
+  });
+  mockFetch(async (input, options) => {
+    assert.equal(
+      input,
+      `http://127.0.0.1:3001/api/privileges/requests/${requestId}/decision`,
+    );
+    assert.equal(await new Response(options.body).text(), payload);
+    return Response.json({ status: 'APPROVED' }, { status: 201 });
+  });
+  const response = await POST(
+    new Request(
+      `http://localhost:3000/api/privileges/requests/${requestId}/decision`,
+      {
+        method: 'POST',
+        body: payload,
+      },
+    ),
+  );
+  assert.equal(response.status, 201);
+  assert.equal(response.headers.get('cache-control'), 'private, no-store');
+  assert.equal(
+    (
+      await POST(
+        new Request('http://localhost:3000/api/privileges/bootstrap', {
+          method: 'POST',
+        }),
+      )
+    ).status,
+    404,
+  );
+});
+
 test('preserves scoped filters and cursors rather than broadening upstream queries', async () => {
   const query =
     '?kind=grade&offeringId=10000000-0000-4000-8000-000000000001&limit=1&after=10000000-0000-4000-8000-000000000002';
