@@ -28,6 +28,7 @@ const routes = new Map([
   ['/api/accounts/lifecycle/close', 'POST'],
   ['/api/accounts/sessions/revoke-all', 'POST'],
   ['/api/accounts/sessions/revoke-all/target', 'POST'],
+  ['/api/catalog', 'GET'],
 ]);
 
 function privateHeaders() {
@@ -125,6 +126,19 @@ async function proxy(request: Request) {
       ? 'POST'
       : undefined) ??
     (/^\/api\/recovery\/requests\/[0-9a-f-]{36}\/decision$/.test(url.pathname)
+      ? 'POST'
+      : undefined) ??
+    (/^\/api\/catalog\/(organizations|terms|courses|offerings)$/.test(
+      url.pathname,
+    )
+      ? 'POST'
+      : undefined) ??
+    (/^\/api\/catalog\/(organizations|terms|courses|offerings)\/[0-9a-f-]{36}\/update$/.test(
+      url.pathname,
+    )
+      ? 'POST'
+      : undefined) ??
+    (/^\/api\/catalog\/offerings\/[0-9a-f-]{36}\/lifecycle$/.test(url.pathname)
       ? 'POST'
       : undefined);
   if (!methods)

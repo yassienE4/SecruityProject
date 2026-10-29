@@ -11,6 +11,8 @@ import { MfaService } from './mfa.service';
 import { MfaGuard } from './mfa.guard';
 import { PermissionProbeController } from './permission-probe.controller';
 import { PermissionsService } from './permissions.service';
+import { CatalogController } from './catalog.controller';
+import { CatalogService } from './catalog.service';
 import { PrivilegesController } from './privileges.controller';
 import { PrivilegesService } from './privileges.service';
 import {
@@ -28,6 +30,7 @@ import { RecoveryService } from './recovery.service';
     AuthController,
     LearningController,
     PermissionProbeController,
+    CatalogController,
     PrivilegesController,
     RecoveryController,
     CredentialController,
@@ -39,6 +42,7 @@ import { RecoveryService } from './recovery.service';
     InvitationService,
     MfaService,
     PermissionsService,
+    CatalogService,
     PrivilegesService,
     RecoveryService,
     { provide: APP_GUARD, useClass: MfaGuard },

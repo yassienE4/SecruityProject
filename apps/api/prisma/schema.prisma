@@ -30,6 +30,25 @@ enum RequestStatus {
   EXPIRED
 }
 
+enum OrgUnitKind {
+  UNIVERSITY
+  FACULTY
+  DEPARTMENT
+}
+
+enum TermStatus {
+  PLANNED
+  ACTIVE
+  CLOSED
+}
+
+enum OfferingStatus {
+  DRAFT
+  OPEN
+  CLOSED
+  ARCHIVED
+}
+
 model Person {
   id                      String                   @id @default(uuid()) @db.Uuid
   displayName             String                   @map("display_name") @db.VarChar(120)
@@ -212,6 +231,7 @@ model RoleAssignment {
 model PermissionOrganization {
   id                    String                        @id @db.Uuid
   label                 String                        @db.VarChar(120)
+  orgUnit               OrgUnit?
   offerings             PermissionOffering[]
   assignments           RoleAssignment[]
   scopes                PermissionOrganizationScope[]
@@ -224,6 +244,7 @@ model PermissionOrganization {
 model PermissionOffering {
   id                    String                   @id @db.Uuid
   orgUnitId             String                   @map("org_unit_id") @db.Uuid
+  offering              Offering?
   organization          PermissionOrganization   @relation(fields: [orgUnitId], references: [id], onDelete: Restrict, onUpdate: NoAction)
   assignments           RoleAssignment[]
   relationships         PermissionRelationship[]
@@ -233,6 +254,84 @@ model PermissionOffering {
 
   @@unique([id, orgUnitId])
   @@map("permission_offering")
+}
+
+model OrgUnit {
+  id                       String                 @id @db.Uuid
+  permissionOrganizationId String                 @unique @map("permission_organization_id") @db.Uuid
+  parentId                 String?                @map("parent_id") @db.Uuid
+  kind                     OrgUnitKind
+  code                     String                 @db.VarChar(32)
+  name                     String                 @db.VarChar(120)
+  version                  Int                    @default(0)
+  createdAt                DateTime               @default(dbgenerated("clock_timestamp()")) @map("created_at") @db.Timestamptz
+  updatedAt                DateTime               @default(dbgenerated("clock_timestamp()")) @map("updated_at") @db.Timestamptz
+  permissionOrganization   PermissionOrganization @relation(fields: [permissionOrganizationId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  parent                   OrgUnit?               @relation("OrgUnitTree", fields: [parentId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  children                 OrgUnit[]              @relation("OrgUnitTree")
+  courses                  Course[]
+  offerings                Offering[]
+
+  @@unique([code])
+  @@index([parentId])
+  @@map("org_unit")
+}
+
+model AcademicTerm {
+  id        String        @id @db.Uuid
+  code      String        @unique @db.VarChar(32)
+  name      String        @db.VarChar(120)
+  startsAt  DateTime      @map("starts_at") @db.Timestamptz
+  endsAt    DateTime      @map("ends_at") @db.Timestamptz
+  timeZone  String        @map("time_zone") @db.VarChar(64)
+  status    TermStatus    @default(PLANNED)
+  version   Int           @default(0)
+  createdAt DateTime      @default(dbgenerated("clock_timestamp()")) @map("created_at") @db.Timestamptz
+  updatedAt DateTime      @default(dbgenerated("clock_timestamp()")) @map("updated_at") @db.Timestamptz
+  offerings Offering[]
+
+  @@index([startsAt, endsAt])
+  @@map("academic_term")
+}
+
+model Course {
+  id           String     @id @db.Uuid
+  departmentId String     @map("department_id") @db.Uuid
+  code         String     @unique @db.VarChar(32)
+  title        String     @db.VarChar(200)
+  description  String     @default("") @db.VarChar(2000)
+  active       Boolean    @default(true)
+  version      Int        @default(0)
+  createdAt    DateTime   @default(dbgenerated("clock_timestamp()")) @map("created_at") @db.Timestamptz
+  updatedAt    DateTime   @default(dbgenerated("clock_timestamp()")) @map("updated_at") @db.Timestamptz
+  department   OrgUnit    @relation(fields: [departmentId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  offerings    Offering[]
+
+  @@index([departmentId])
+  @@map("course")
+}
+
+model Offering {
+  id                   String             @id @db.Uuid
+  permissionOfferingId String             @unique @map("permission_offering_id") @db.Uuid
+  courseId             String             @map("course_id") @db.Uuid
+  termId               String             @map("term_id") @db.Uuid
+  orgUnitId            String             @map("org_unit_id") @db.Uuid
+  sectionCode          String             @map("section_code") @db.VarChar(16)
+  status               OfferingStatus     @default(DRAFT)
+  archivedAt           DateTime?          @map("archived_at") @db.Timestamptz
+  version              Int                @default(0)
+  createdAt            DateTime           @default(dbgenerated("clock_timestamp()")) @map("created_at") @db.Timestamptz
+  updatedAt            DateTime           @default(dbgenerated("clock_timestamp()")) @map("updated_at") @db.Timestamptz
+  permissionOffering   PermissionOffering @relation(fields: [permissionOfferingId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  course               Course             @relation(fields: [courseId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  term                 AcademicTerm       @relation(fields: [termId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  orgUnit              OrgUnit            @relation(fields: [orgUnitId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+  @@unique([courseId, termId, sectionCode])
+  @@index([orgUnitId, status])
+  @@index([termId, status])
+  @@map("offering")
 }
 
 model GovernancePolicy {
