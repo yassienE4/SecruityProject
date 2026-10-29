@@ -1,7 +1,7 @@
 import { PgBoss } from 'pg-boss';
 import { Pool, type PoolClient } from 'pg';
 import { z } from 'zod';
-import { readEnvironment } from './environment';
+import { assertStartupStorage, readEnvironment } from './environment';
 import { logger } from './logger';
 import { databaseTimeouts } from './database-timeouts';
 
@@ -10,6 +10,10 @@ const payloadSchema = z.object({ personId: z.uuid() }).strict();
 
 export async function createQueueWorker() {
   const environment = readEnvironment();
+  // The worker writes receipts and outbox state, so it must apply the same
+  // fail-closed storage gate as the API rather than starting on a plaintext
+  // fallback volume.
+  assertStartupStorage(environment);
   const pool = new Pool({
     connectionString: environment.WORKER_DATABASE_URL,
     max: 3,

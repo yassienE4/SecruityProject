@@ -85,6 +85,7 @@ model TotpFactor {
   userId                String         @id @map("user_id") @db.Uuid
   encryptedSeed         String         @map("encrypted_seed")
   keyVersion            Int            @map("key_version")
+  keyId                 String         @map("key_id") @db.VarChar(64)
   enrollmentChallengeId String         @map("enrollment_challenge_id") @db.Uuid
   verifiedAt            DateTime?      @map("verified_at") @db.Timestamptz
   lastStep              BigInt         @default(-1) @map("last_step")
