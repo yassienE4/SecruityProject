@@ -14,9 +14,18 @@ import { logger } from './logger';
 import { checkOrigin, csrfSynchronisedProtection } from './security';
 import { sessionCookie } from './session-policy';
 import { InvitationService } from './invitation.service';
+import { assertStartupStorage } from './environment';
+import { readKeyring, sessionSecrets } from './keyring';
 
 export async function createApplication() {
   const environment = readEnvironment();
+  // Fail closed before any database, session or file work: a missing, unmounted
+  // or mis-mounted encrypted volume must not degrade to an ordinary directory.
+  const storage = assertStartupStorage(environment);
+  const keyring = readKeyring({ ...process.env, ...environment });
+  const sessionSecret = sessionSecrets(keyring);
+  if (sessionSecret.length === 0)
+    throw new Error('No session-signing key is configured');
   const pool = new Pool({
     connectionString: environment.DATABASE_URL,
     max: 3,
@@ -66,7 +75,7 @@ export async function createApplication() {
       session({
         store,
         ...sessionCookie(false),
-        secret: environment.SESSION_SECRET,
+        secret: sessionSecret,
         resave: false,
         saveUninitialized: false,
         rolling: true,
@@ -105,6 +114,7 @@ export async function createApplication() {
     return {
       application,
       close,
+      storage,
     };
   } catch (error) {
     await close();

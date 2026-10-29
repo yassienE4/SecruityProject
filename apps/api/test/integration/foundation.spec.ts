@@ -33,7 +33,7 @@ describe('real PostgreSQL local foundation', () => {
   it('serves minimal readiness and rejects unknown application routes', async () => {
     await request(runtime.application.getHttpServer())
       .get('/api/health/ready')
-      .expect(200, { status: 'ok' });
+      .expect(200, { status: 'ok', storage: 'unverified-local' });
     await request(runtime.application.getHttpServer())
       .get('/api/grades')
       .expect(404);

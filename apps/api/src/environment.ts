@@ -1,6 +1,11 @@
 import { config } from 'dotenv';
 import { resolve } from 'node:path';
 import { z } from 'zod';
+import {
+  assertEncryptedDataRoot,
+  StorageGuardError,
+  type StorageGuardMode,
+} from './encrypted-storage';
 
 const loopbackHosts = new Set(['127.0.0.1', 'localhost', '[::1]']);
 const localDatabaseUrl = z.url().refine((value) => {
@@ -28,8 +33,45 @@ export const environmentSchema = z
     SESSION_SECRET: z.string().regex(/^[a-f0-9]{96}$/),
     TOTP_KEY: z.string().regex(/^[a-f0-9]{64}$/),
     MAIL_KEY: z.string().regex(/^[a-f0-9]{64}$/),
+    AEGIS_STORAGE_GUARD: z
+      .enum(['verify', 'local-plaintext-exception'])
+      .optional(),
+    AEGIS_DATA_ROOT: z.string().startsWith('/').optional(),
+    AEGIS_KEYRING_FILE: z.string().startsWith('/').optional(),
+    AEGIS_DISPOSABLE_TEST_DATABASE: z.literal('1').optional(),
   })
   .superRefine((environment, context) => {
+    if (
+      environment.AEGIS_STORAGE_GUARD === 'verify' &&
+      !environment.AEGIS_DATA_ROOT
+    ) {
+      context.addIssue({
+        code: 'custom',
+        path: ['AEGIS_DATA_ROOT'],
+        message: 'Verifying the encrypted data mount requires an absolute path',
+      });
+    }
+    if (
+      environment.AEGIS_STORAGE_GUARD === 'local-plaintext-exception' &&
+      environment.APP_MODE !== 'local'
+    ) {
+      context.addIssue({
+        code: 'custom',
+        path: ['AEGIS_STORAGE_GUARD'],
+        message: 'The plaintext exception is limited to local synthetic mode',
+      });
+    }
+    if (
+      environment.AEGIS_DISPOSABLE_TEST_DATABASE !== undefined &&
+      (environment.AEGIS_DISPOSABLE_TEST_DATABASE !== '1' ||
+        environment.NODE_ENV !== 'test')
+    ) {
+      context.addIssue({
+        code: 'custom',
+        path: ['AEGIS_DISPOSABLE_TEST_DATABASE'],
+        message: 'Disposable marker requires test mode and the value 1',
+      });
+    }
     if (environment.NODE_ENV !== 'test') return;
     for (const key of [
       'DATABASE_URL',
@@ -49,6 +91,54 @@ export const environmentSchema = z
   });
 
 export type LocalEnvironment = z.infer<typeof environmentSchema>;
+
+/**
+ * The guarded default is `verify`: a Linux host must prove that the configured
+ * data root is the intended LUKS2 mount. Only local synthetic development and
+ * the disposable test fixture may opt into the clearly labelled plaintext
+ * exception, and they must do so explicitly rather than by omission.
+ */
+export function effectiveStorageGuardMode(environment: {
+  AEGIS_STORAGE_GUARD?: string;
+  AEGIS_DISPOSABLE_TEST_DATABASE?: string;
+  NODE_ENV?: string;
+}): StorageGuardMode {
+  if (
+    environment.AEGIS_STORAGE_GUARD === 'local-plaintext-exception' ||
+    (environment.NODE_ENV === 'test' &&
+      environment.AEGIS_DISPOSABLE_TEST_DATABASE === '1')
+  )
+    return 'local-plaintext-exception';
+  return 'verify';
+}
+
+export function storageGuardOptions(environment: LocalEnvironment) {
+  return {
+    mode: effectiveStorageGuardMode(environment),
+    dataRoot: environment.AEGIS_DATA_ROOT,
+  };
+}
+
+/**
+ * Startup gate shared by the API and the worker: both must be able to prove the
+ * encrypted data mount before they accept work.
+ */
+export function assertStartupStorage(environment = readEnvironment()) {
+  if (effectiveStorageGuardMode(environment) === 'local-plaintext-exception')
+    return { mode: 'local-plaintext-exception' as const };
+  if (!environment.AEGIS_DATA_ROOT)
+    throw new StorageGuardError('data-root-not-configured');
+  const assessment = assertEncryptedDataRoot({
+    mode: 'verify',
+    dataRoot: environment.AEGIS_DATA_ROOT,
+  });
+  if (!('device' in assessment))
+    throw new StorageGuardError('data-root-not-configured');
+  return {
+    mode: 'verify' as const,
+    filesystem: assessment.filesystem,
+  };
+}
 
 export function readEnvironment(): LocalEnvironment {
   config({ path: resolve(__dirname, '../../../.env'), quiet: true });

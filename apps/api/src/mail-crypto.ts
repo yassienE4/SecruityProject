@@ -4,7 +4,7 @@ import {
   createDecipheriv,
   randomBytes,
 } from 'node:crypto';
-import { readEnvironment } from './environment';
+import { readKeyring } from './keyring';
 
 export type MailPurpose = 'invitation' | 'recovery' | 'reset';
 
@@ -17,6 +17,10 @@ export function tokenDigest(value: string) {
  * its purpose and to the exact token row, so a captured blob cannot be replayed
  * against a different token or purpose. Only the one-way hash of the bearer
  * token is ever persisted.
+ *
+ * The active `mail` key from the local keyring is used, exactly like invitation
+ * mail. Rotation therefore requires draining or expiring transient mail first;
+ * an operational rotate-with-in-flight-mail procedure is not implemented.
  */
 export function encryptMail(
   purpose: MailPurpose,
@@ -26,7 +30,7 @@ export function encryptMail(
   const nonce = randomBytes(12);
   const cipher = createCipheriv(
     'aes-256-gcm',
-    Buffer.from(readEnvironment().MAIL_KEY, 'hex'),
+    readKeyring().active('mail').material,
     nonce,
   );
   cipher.setAAD(Buffer.from(`${purpose}:${tokenId}:v1`));
@@ -47,7 +51,7 @@ export function decryptMail(
   const packed = Buffer.from(encrypted, 'base64');
   const cipher = createDecipheriv(
     'aes-256-gcm',
-    Buffer.from(readEnvironment().MAIL_KEY, 'hex'),
+    readKeyring().active('mail').material,
     packed.subarray(0, 12),
   );
   cipher.setAAD(Buffer.from(`${purpose}:${tokenId}:v1`));

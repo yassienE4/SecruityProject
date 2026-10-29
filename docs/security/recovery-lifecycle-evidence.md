@@ -40,16 +40,20 @@ The support page (`/recovery`) and completion page (`/recovery/complete`) reuse 
 
 | Command | Actual result | Local artifact |
 | --- | --- | --- |
-| `pnpm test` | 139 unit tests, 6 suites passed | `.local/issue-10-unit.log` |
-| `pnpm test:integration` | 115 tests, 6 suites passed (102 baseline + 13 recovery/lifecycle); queue/outage probes passed | `.local/issue-10-integration.log` |
+| `pnpm test` | 190 unit tests, 8 suites passed | `.local/issue-10-unit.log` |
+| `pnpm test:integration` | 121 tests, 7 suites passed (includes the 13 recovery/lifecycle cases); queue/outage probes passed | `.local/issue-10-integration.log` |
 | `pnpm test:e2e` | 10 Chromium journeys passed (9 baseline + 1 recovery/lifecycle) | `.local/issue-10-browser.log` |
 | `pnpm test:web` | 14 adapter/client tests passed, including the new allowlist cases | `.local/issue-10-web.log` |
 | `pnpm typecheck` | API and web passed | `.local/issue-10-checks.log` |
 | `pnpm build` | API compilation and Next optimized build passed, including `/recovery` and `/recovery/complete` | `.local/issue-10-checks.log` |
 | `pnpm check:acceptance` | Acceptance map valid (structure only) | `.local/issue-10-checks.log` |
+| `pnpm check:crypto` | Library-only Argon2id/TOTP/AES-GCM probe passed | `.local/issue-10-checks.log` |
+| `pnpm test:local-scripts` | 11 lifecycle script tests passed | `.local/issue-10-checks.log` |
 | `pnpm format:check` | All matched files passed | `.local/issue-10-checks.log` |
 
-Executable cases live in `apps/api/test/integration/recovery.spec.ts` (13 cases), `tests/browser/recovery.spec.ts` (1 journey), `apps/web/tests/session-proxy.test.ts` (2 added proxy tests plus 12 existing) and `apps/api/test/unit/permission-catalog.spec.ts` (updated for the two new actions). Fixtures live in `apps/api/test/helpers/recovery.ts` and refuse to run outside disposable test mode.
+These results are from the branch **after** merging the current `integration/aegis-lms` tip (which added the encrypted-runtime slice) into `ticket/issue-10`; unit, integration, browser and build figures therefore include that slice's tests. `mail-crypto.ts` was rebased onto the merged key registry during conflict resolution, so recovery mail now uses the same versioned `mail` key as invitation mail rather than reading `MAIL_KEY` directly. Before the merge the same suites reported 139 unit / 115 integration / 10 browser; the increases come from the merged slice, not from weakened recovery assertions.
+
+Executable cases live in `apps/api/test/integration/recovery.spec.ts` (13 cases), `tests/browser/recovery.spec.ts` (1 journey), `apps/web/tests/session-proxy.test.ts` (1 added proxy test plus 13 existing) and `apps/api/test/unit/permission-catalog.spec.ts` (updated for the two new actions). Fixtures live in `apps/api/test/helpers/recovery.ts` and refuse to run outside disposable test mode.
 
 ## Open findings / not claimed
 

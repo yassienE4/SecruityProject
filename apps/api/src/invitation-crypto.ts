@@ -1,6 +1,6 @@
-import { decryptMail, encryptMail, tokenDigest } from './mail-crypto';
+export { decryptMail, encryptMail, tokenDigest } from './mail-crypto';
 
-export { tokenDigest } from './mail-crypto';
+import { decryptMail, encryptMail } from './mail-crypto';
 
 /**
  * Invitation mail uses the shared transient-mail envelope with the

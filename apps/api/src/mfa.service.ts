@@ -10,6 +10,7 @@ import {
   encryptSeed,
   generateSecret,
 } from './mfa-crypto';
+import { readKeyring } from './keyring';
 import type { Prisma } from './generated/prisma/client';
 import { absoluteTimeout, sessionTiming } from './session-policy';
 
@@ -215,10 +216,10 @@ export class MfaService {
         );
       else {
         secret = generateSecret();
-        const encrypted = encryptSeed(account.id, secret);
-        await transaction.$executeRaw`INSERT INTO totp_factor (user_id, encrypted_seed, key_version, enrollment_challenge_id)
-          VALUES (${account.id}::uuid, ${encrypted}, 1, ${pending.challengeId}::uuid)
-          ON CONFLICT (user_id) DO UPDATE SET encrypted_seed = EXCLUDED.encrypted_seed, key_version = 1, enrollment_challenge_id = EXCLUDED.enrollment_challenge_id`;
+        const sealed = encryptSeed(account.id, secret);
+        await transaction.$executeRaw`INSERT INTO totp_factor (user_id, encrypted_seed, key_version, key_id, enrollment_challenge_id)
+          VALUES (${account.id}::uuid, ${sealed.encrypted}, ${sealed.keyVersion}, ${sealed.keyId}, ${pending.challengeId}::uuid)
+          ON CONFLICT (user_id) DO UPDATE SET encrypted_seed = EXCLUDED.encrypted_seed, key_version = EXCLUDED.key_version, key_id = EXCLUDED.key_id, enrollment_challenge_id = EXCLUDED.enrollment_challenge_id`;
       }
       await this.audit(transaction, 'auth.enrollment', 'issued', account.id);
       return {
