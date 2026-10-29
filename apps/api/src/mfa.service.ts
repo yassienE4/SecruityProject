@@ -22,6 +22,17 @@ export type PendingMfa = {
 };
 export type AuthenticatedMfa = Omit<PendingMfa, 'purpose'>;
 type Transaction = Prisma.TransactionClient;
+
+/**
+ * An enrollment challenge is only issued after a fresh password with the
+ * account's factors already revoked: first activation (INVITED), assisted
+ * recovery (RECOVERY_HOLD), or a self-service reset that leaves the account
+ * ACTIVE but factor-less. `enrollment()` and `factor()` separately refuse an
+ * already-verified factor, so an ACTIVE account with a working factor can never
+ * re-enroll through this path.
+ */
+const enrollmentStatuses = ['INVITED', 'ACTIVE', 'RECOVERY_HOLD'];
+const otherStatuses = ['ACTIVE'];
 type Account = {
   id: string;
   status: string;
@@ -119,9 +130,13 @@ export class MfaService {
         !current ||
         current.password_hash !== account?.passwordHash ||
         current.disabled_at ||
-        !['INVITED', 'ACTIVE'].includes(current.status) ||
+        !['INVITED', 'ACTIVE', 'RECOVERY_HOLD'].includes(current.status) ||
+        // An ACTIVE account must have a verified factor; a restricted
+        // (INVITED/RECOVERY_HOLD) account must not, because its factors were
+        // revoked by the transition that placed it there. A verified factor on a
+        // restricted account therefore never yields a challenge.
         (current.status === 'ACTIVE' && !enrolled) ||
-        (current.status === 'INVITED' && enrolled)
+        (current.status !== 'ACTIVE' && enrolled)
       ) {
         await this.audit(transaction, 'auth.password', 'denied');
         return undefined;
@@ -158,13 +173,14 @@ export class MfaService {
       Account[]
     >`SELECT * FROM user_account WHERE id = ${pending.userId}::uuid FOR UPDATE`;
     const account = rows[0];
+    const expected =
+      pending.purpose === 'MFA_ENROLLMENT' ? enrollmentStatuses : otherStatuses;
     if (
       !account ||
       account.auth_version !== pending.authVersion ||
       account.disabled_at ||
       !account.password_hash ||
-      account.status !==
-        (pending.purpose === 'MFA_ENROLLMENT' ? 'INVITED' : 'ACTIVE')
+      !expected.includes(account.status)
     )
       return undefined;
     const challenges = await transaction.$queryRaw<Challenge[]>`

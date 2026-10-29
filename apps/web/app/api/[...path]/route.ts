@@ -21,6 +21,13 @@ const routes = new Map([
   ['/api/permission-probe/resources', 'GET'],
   ['/api/privileges', 'GET'],
   ['/api/privileges/requests', 'GET, POST'],
+  ['/api/recovery/requests', 'GET, POST'],
+  ['/api/recovery/complete', 'POST'],
+  ['/api/credentials/password-reset', 'POST'],
+  ['/api/accounts/lifecycle/suspend', 'POST'],
+  ['/api/accounts/lifecycle/close', 'POST'],
+  ['/api/accounts/sessions/revoke-all', 'POST'],
+  ['/api/accounts/sessions/revoke-all/target', 'POST'],
 ]);
 
 function privateHeaders() {
@@ -115,6 +122,9 @@ async function proxy(request: Request) {
       ? 'POST'
       : undefined) ??
     (/^\/api\/privileges\/requests\/[0-9a-f-]{36}\/decision$/.test(url.pathname)
+      ? 'POST'
+      : undefined) ??
+    (/^\/api\/recovery\/requests\/[0-9a-f-]{36}\/decision$/.test(url.pathname)
       ? 'POST'
       : undefined);
   if (!methods)

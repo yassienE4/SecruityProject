@@ -35,6 +35,11 @@ const actionEligibility: readonly [string, readonly string[]][] = [
   ['invitation.revoke', ['registrar']],
   ['account.status.read', ['student_support']],
   ['recovery.initiate', ['student_support']],
+  ['recovery.record', ['student_support']],
+  [
+    'recovery.read',
+    ['student_support', 'security_officer', 'auditor', 'designated_authority'],
+  ],
   ['recovery.approve', ['designated_authority']],
   ['account.suspend', ['security_officer', 'designated_authority']],
   ['account.close', ['security_officer', 'designated_authority']],

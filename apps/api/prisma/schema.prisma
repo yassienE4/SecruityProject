@@ -60,9 +60,63 @@ model UserAccount {
   requestedPrivileges   PrivilegeRequest[]     @relation("PrivilegeRequester")
   targetPrivileges      PrivilegeRequest[]     @relation("PrivilegeTarget")
   decidedPrivileges     PrivilegeRequest[]     @relation("PrivilegeApprover")
+  recoveryTargets       RecoveryRequest[]      @relation("RecoveryTarget")
+  recordedRecoveries    RecoveryRequest[]      @relation("RecoveryRecorder")
+  approvedRecoveries    RecoveryRequest[]      @relation("RecoveryApprover")
+  notifications         AccountNotification[]
 
   @@index([personId])
   @@map("user_account")
+}
+
+model RecoveryRequest {
+  id                 String              @id @db.Uuid
+  userId             String              @map("user_id") @db.Uuid
+  requestedAt        DateTime            @default(now()) @map("requested_at") @db.Timestamptz
+  verificationMethod String              @map("verification_method") @db.VarChar(40)
+  channelReference   String              @map("channel_reference") @db.VarChar(40)
+  recordedBy         String              @map("recorded_by") @db.Uuid
+  privileged         Boolean
+  status             String              @db.VarChar(20)
+  approvedBy         String?             @map("approved_by") @db.Uuid
+  decidedAt          DateTime?           @map("decided_at") @db.Timestamptz
+  expiresAt          DateTime            @map("expires_at") @db.Timestamptz
+  completedAt        DateTime?           @map("completed_at") @db.Timestamptz
+  version            Int                 @default(0)
+  user               UserAccount         @relation("RecoveryTarget", fields: [userId], references: [id], onDelete: Restrict)
+  recorder           UserAccount         @relation("RecoveryRecorder", fields: [recordedBy], references: [id], onDelete: Restrict)
+  approver           UserAccount?        @relation("RecoveryApprover", fields: [approvedBy], references: [id], onDelete: Restrict)
+  actionTokens       ActionToken[]
+
+  @@index([userId, requestedAt], map: "recovery_request_target")
+  @@map("recovery_request")
+}
+
+model SecurityMail {
+  tokenId        String      @id @map("token_id") @db.Uuid
+  encryptedToken String?     @map("encrypted_token")
+  keyVersion     Int         @default(1) @map("key_version")
+  attempts       Int         @default(0)
+  nextAttemptAt  DateTime    @default(now()) @map("next_attempt_at") @db.Timestamptz
+  finishedAt     DateTime?   @map("finished_at") @db.Timestamptz
+  outcome        String?     @db.VarChar(20)
+  token          ActionToken @relation(fields: [tokenId], references: [id], onDelete: Restrict)
+
+  @@map("security_mail")
+}
+
+model AccountNotification {
+  id            String      @id @default(uuid()) @db.Uuid
+  userId        String      @map("user_id") @db.Uuid
+  template      String      @db.VarChar(40)
+  attempts      Int         @default(0)
+  nextAttemptAt DateTime    @default(now()) @map("next_attempt_at") @db.Timestamptz
+  deliveredAt   DateTime?   @map("delivered_at") @db.Timestamptz
+  createdAt     DateTime    @default(dbgenerated("clock_timestamp()")) @map("created_at") @db.Timestamptz
+  user          UserAccount @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([nextAttemptAt], map: "account_notification_queue")
+  @@map("account_notification")
 }
 
 model MfaChallenge {
@@ -106,15 +160,18 @@ model RecoveryCode {
 }
 
 model ActionToken {
-  id             String          @id @default(uuid()) @db.Uuid
-  userId         String          @map("user_id") @db.Uuid
-  purpose        String          @db.VarChar(40)
-  tokenHash      String          @unique @map("token_hash") @db.Char(64)
-  createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamptz
-  expiresAt      DateTime        @map("expires_at") @db.Timestamptz
-  consumedAt     DateTime?       @map("consumed_at") @db.Timestamptz
-  user           UserAccount     @relation(fields: [userId], references: [id], onDelete: Restrict)
-  invitationMail InvitationMail?
+  id                String           @id @default(uuid()) @db.Uuid
+  userId            String           @map("user_id") @db.Uuid
+  purpose           String           @db.VarChar(40)
+  tokenHash         String           @unique @map("token_hash") @db.Char(64)
+  createdAt         DateTime         @default(now()) @map("created_at") @db.Timestamptz
+  expiresAt         DateTime         @map("expires_at") @db.Timestamptz
+  consumedAt        DateTime?        @map("consumed_at") @db.Timestamptz
+  recoveryRequestId String?          @unique(map: "action_token_recovery_request") @map("recovery_request_id") @db.Uuid
+  user              UserAccount      @relation(fields: [userId], references: [id], onDelete: Restrict)
+  recoveryRequest   RecoveryRequest? @relation(fields: [recoveryRequestId], references: [id], onDelete: Restrict)
+  invitationMail    InvitationMail?
+  securityMail      SecurityMail?
 
   @@index([userId, purpose])
   @@map("action_token")

@@ -13,6 +13,12 @@ import { PermissionProbeController } from './permission-probe.controller';
 import { PermissionsService } from './permissions.service';
 import { PrivilegesController } from './privileges.controller';
 import { PrivilegesService } from './privileges.service';
+import {
+  CredentialController,
+  LifecycleController,
+  RecoveryController,
+} from './recovery.controller';
+import { RecoveryService } from './recovery.service';
 
 @Module({
   controllers: [
@@ -23,6 +29,9 @@ import { PrivilegesService } from './privileges.service';
     LearningController,
     PermissionProbeController,
     PrivilegesController,
+    RecoveryController,
+    CredentialController,
+    LifecycleController,
   ],
   providers: [
     DatabaseService,
@@ -31,6 +40,7 @@ import { PrivilegesService } from './privileges.service';
     MfaService,
     PermissionsService,
     PrivilegesService,
+    RecoveryService,
     { provide: APP_GUARD, useClass: MfaGuard },
   ],
 })

@@ -6,6 +6,8 @@
 
 **22 October session slice:** [session evidence](security/session-evidence.md) supersedes the historical thirty-minute-only session description with separate idle/absolute/freshness enforcement, durable transition revocation, browser states and constrained no-store Next forwarding. Assisted recovery, future business-sensitive actions and production edge/deployment remain separate work.
 
+**30 October recovery/lifecycle slice:** [recovery evidence](security/recovery-lifecycle-evidence.md) records assisted recovery (restricted expiring state, purpose-bound single-use completion, mandatory fresh MFA), privileged recovery held without an independent currently authorised approver, password reset that cannot bypass MFA, suspension/closure/sign-out-everywhere, atomic audit plus local-mail notification, and closure that removes access without cascade-deleting retained academic rows. Real independent-human approval, appeal/restoration policy, real mail delivery and production operation remain open gates.
+
 **Implementation / verification dates:** 19–20 October 2026. **Authority:** Q62, local synthetic data only.
 
 This is an initial compatibility/foundation slice, not a functional LMS, a complete B01/B03/B04 delivery or a passed E01–E24/ASVS assessment. No provider was provisioned, no deployment was made and no recurring agent schedule was created.
