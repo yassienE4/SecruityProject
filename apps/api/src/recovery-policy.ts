@@ -54,7 +54,12 @@ export const recoveryDecisionSchema = z
   .strict();
 export type RecoveryDecisionInput = z.infer<typeof recoveryDecisionSchema>;
 
-export const recoveryCompleteSchema = z
+/**
+ * A purpose-bound bearer token plus the password it will set. Used by recovery
+ * completion and credential reset; the two endpoints differ only in which
+ * `action_token.purpose` they will accept.
+ */
+export const tokenAndPasswordSchema = z
   .object({
     token: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
     password: z.string().max(512),

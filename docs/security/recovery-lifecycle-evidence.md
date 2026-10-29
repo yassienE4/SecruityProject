@@ -4,7 +4,7 @@
 
 ## Preconditions and revision
 
-The live issue and its acceptance criteria were read together with `docs/specs/aegis-lms.md`, `docs/implementation-plan.md` (B09), `docs/security/permission-map.md` and the prerequisite evidence for #9. The working tree is based on `653cbbe` on branch `ticket/issue-10`, then merged with the then-current `integration/aegis-lms` tip `75a5f23` (merge commit `1e64b07`); nothing is pushed and the issue is not closed. `docs/security/recovery-lifecycle-source.sha256` records the 27 implementation, migration, test and documentation sources for this slice (manifest SHA-256 `541583edfcda724e5fbd827de97055f6e8e717b5a7697f5e1ed80368868006df`). The manifest and this document omit themselves to avoid circular hashes. Verify with `LC_ALL=C shasum -a 256 -c docs/security/recovery-lifecycle-source.sha256`.
+The live issue and its acceptance criteria were read together with `docs/specs/aegis-lms.md`, `docs/implementation-plan.md` (B09), `docs/security/permission-map.md` and the prerequisite evidence for #9. The working tree is based on `653cbbe` on branch `ticket/issue-10`, then merged with the then-current `integration/aegis-lms` tip `75a5f23` (merge commit `1e64b07`); nothing is pushed and the issue is not closed. `docs/security/recovery-lifecycle-source.sha256` records the 28 implementation, migration, test and documentation sources for this slice (manifest SHA-256 `6b9ad9edabc8ae74c14e5b2a50e61d15215cbb6f301bee64fa3a7b45821d3e63`). The manifest and this document omit themselves to avoid circular hashes. Verify with `LC_ALL=C shasum -a 256 -c docs/security/recovery-lifecycle-source.sha256`.
 
 Validation used macOS arm64, Node 24.22.2, pnpm 10.34.7, local Docker, the repository-pinned PostgreSQL 18 and Mailpit images, and Playwright Chromium. Integration and browser runs executed sequentially under `bin/test-lock.mjs issue-10` and never against the ordinary development database; each runner creates its own disposable `127.0.0.1:55433/aegis_local` fixture, applies migrations twice, seeds synthetic identities, then removes both containers. Constraints: no purchase, provider provisioning, external deployment, real-user access or persistent schedule was created.
 
@@ -40,7 +40,7 @@ The support page (`/recovery`) and completion page (`/recovery/complete`) reuse 
 
 | Command | Actual result | Local artifact |
 | --- | --- | --- |
-| `pnpm test` | 190 unit tests, 8 suites passed | `.local/issue-10-unit.log` |
+| `pnpm test` | 197 unit tests, 9 suites passed | `.local/issue-10-unit.log` |
 | `pnpm test:integration` | 121 tests, 7 suites passed (includes the 13 recovery/lifecycle cases); queue/outage probes passed | `.local/issue-10-integration.log` |
 | `pnpm test:e2e` | 10 Chromium journeys passed (9 baseline + 1 recovery/lifecycle) | `.local/issue-10-browser.log` |
 | `pnpm test:web` | 14 adapter/client tests passed, including the new allowlist cases | `.local/issue-10-web.log` |
@@ -51,9 +51,9 @@ The support page (`/recovery`) and completion page (`/recovery/complete`) reuse 
 | `pnpm test:local-scripts` | 11 lifecycle script tests passed | `.local/issue-10-checks.log` |
 | `pnpm format:check` | All matched files passed | `.local/issue-10-checks.log` |
 
-These results are from the branch **after** merging the current `integration/aegis-lms` tip (which added the encrypted-runtime slice) into `ticket/issue-10`; unit, integration, browser and build figures therefore include that slice's tests. `mail-crypto.ts` was rebased onto the merged key registry during conflict resolution, so recovery mail now uses the same versioned `mail` key as invitation mail rather than reading `MAIL_KEY` directly. Before the merge the same suites reported 139 unit / 115 integration / 10 browser; the increases come from the merged slice, not from weakened recovery assertions.
+These results are from the branch **after** merging the current `integration/aegis-lms` tip (which added the encrypted-runtime slice) into `ticket/issue-10`; unit, integration, browser and build figures therefore include that slice's tests. `mail-crypto.ts` was rebased onto the merged key registry during conflict resolution, so recovery mail now uses the same versioned `mail` key as invitation mail rather than reading `MAIL_KEY` directly. Before the merge the same suites reported 139 unit / 115 integration / 10 browser; the increases come from the merged slice and one added schema unit suite, not from weakened recovery assertions.
 
-Executable cases live in `apps/api/test/integration/recovery.spec.ts` (13 cases), `tests/browser/recovery.spec.ts` (1 journey), `apps/web/tests/session-proxy.test.ts` (1 added proxy test plus 13 existing) and `apps/api/test/unit/permission-catalog.spec.ts` (updated for the two new actions). Fixtures live in `apps/api/test/helpers/recovery.ts` and refuse to run outside disposable test mode.
+Executable cases live in `apps/api/test/integration/recovery.spec.ts` (13 cases), `apps/api/test/unit/recovery-policy.spec.ts` (7 cases over the strict request schemas), `tests/browser/recovery.spec.ts` (1 journey), `apps/web/tests/session-proxy.test.ts` (1 added proxy test plus 13 existing) and `apps/api/test/unit/permission-catalog.spec.ts` (updated for the two new actions). Fixtures live in `apps/api/test/helpers/recovery.ts` and refuse to run outside disposable test mode.
 
 ## Open findings / not claimed
 

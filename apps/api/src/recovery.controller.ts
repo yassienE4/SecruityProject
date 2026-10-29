@@ -16,17 +16,12 @@ import { MfaService } from './mfa.service';
 import { TokenAuthorized } from './mfa.guard';
 import {
   lifecycleSchema,
+  tokenAndPasswordSchema,
   recoveryDecisionSchema,
   recoveryRecordSchema,
   signOutEverywhereSchema,
 } from './recovery-policy';
 
-const tokenAndPassword = z
-  .object({
-    token: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
-    password: z.string().max(512),
-  })
-  .strict();
 const accountTarget = z
   .object({
     accountEmail: z.string().trim().toLowerCase().email().max(254),
@@ -88,7 +83,7 @@ export class RecoveryController {
   @HttpCode(201)
   @TokenAuthorized()
   async complete(@Req() request: Request, @Body() body: unknown) {
-    const parsed = tokenAndPassword.safeParse(body);
+    const parsed = tokenAndPasswordSchema.safeParse(body);
     const pending = await this.recovery.complete(
       parsed.success ? parsed.data.token : '',
       parsed.success ? parsed.data.password : '',
@@ -120,7 +115,7 @@ export class CredentialController {
   @HttpCode(201)
   @TokenAuthorized()
   async resetPassword(@Req() request: Request, @Body() body: unknown) {
-    const parsed = tokenAndPassword.safeParse(body);
+    const parsed = tokenAndPasswordSchema.safeParse(body);
     const pending = await this.recovery.resetPassword(
       parsed.success ? parsed.data.token : '',
       parsed.success ? parsed.data.password : '',
