@@ -11,6 +11,8 @@ import { MfaService } from './mfa.service';
 import { MfaGuard } from './mfa.guard';
 import { PermissionProbeController } from './permission-probe.controller';
 import { PermissionsService } from './permissions.service';
+import { CatalogController } from './catalog.controller';
+import { CatalogService } from './catalog.service';
 import { PrivilegesController } from './privileges.controller';
 import { PrivilegesService } from './privileges.service';
 
@@ -22,6 +24,7 @@ import { PrivilegesService } from './privileges.service';
     AuthController,
     LearningController,
     PermissionProbeController,
+    CatalogController,
     PrivilegesController,
   ],
   providers: [
@@ -30,6 +33,7 @@ import { PrivilegesService } from './privileges.service';
     InvitationService,
     MfaService,
     PermissionsService,
+    CatalogService,
     PrivilegesService,
     { provide: APP_GUARD, useClass: MfaGuard },
   ],

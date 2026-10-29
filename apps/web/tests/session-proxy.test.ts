@@ -186,6 +186,63 @@ test('rejects unknown paths, unsupported methods, duplicate session cookies and 
   assert.equal(fetchMock.mock.callCount(), 0);
 });
 
+test('forwards only the allowlisted catalog routes and rejects others', async () => {
+  const offeringId = '10000000-0000-4000-8000-000000000001';
+  const seen: string[] = [];
+  mockFetch(async (input) => {
+    seen.push(String(input));
+    return Response.json({ status: 'created' }, { status: 201 });
+  });
+  const allowed: readonly (readonly [string, string])[] = [
+    ['GET', '/api/catalog'],
+    ['POST', '/api/catalog/organizations'],
+    ['POST', `/api/catalog/organizations/${offeringId}/update`],
+    ['POST', '/api/catalog/terms'],
+    ['POST', `/api/catalog/terms/${offeringId}/update`],
+    ['POST', '/api/catalog/courses'],
+    ['POST', `/api/catalog/courses/${offeringId}/update`],
+    ['POST', '/api/catalog/offerings'],
+    ['POST', `/api/catalog/offerings/${offeringId}/update`],
+    ['POST', `/api/catalog/offerings/${offeringId}/lifecycle`],
+  ];
+  for (const [method, path] of allowed) {
+    const response =
+      method === 'GET'
+        ? await GET(new Request(`http://127.0.0.1:3000${path}`))
+        : await POST(
+            new Request(`http://127.0.0.1:3000${path}`, {
+              method,
+              body: '{}',
+            }),
+          );
+    assert.equal(response.status, 201, `${method} ${path}`);
+    assert.equal(response.headers.get('cache-control'), 'private, no-store');
+  }
+  assert.equal(seen.length, allowed.length);
+  assert.equal(seen[0], 'http://127.0.0.1:3001/api/catalog');
+  // Term lifecycle and arbitrary catalog sub-resources are not routable.
+  const rejected: readonly (readonly [string, string])[] = [
+    ['POST', `/api/catalog/terms/${offeringId}/lifecycle`],
+    ['POST', `/api/catalog/organizations/${offeringId}/archive`],
+    ['POST', `/api/catalog/${offeringId}`],
+    ['DELETE', `/api/catalog/offerings/${offeringId}`],
+  ];
+  for (const [method, path] of rejected) {
+    const forwardedBefore = seen.length;
+    const response =
+      method === 'DELETE'
+        ? await PUT(new Request(`http://127.0.0.1:3000${path}`, { method }))
+        : await POST(
+            new Request(`http://127.0.0.1:3000${path}`, {
+              method,
+              body: '{}',
+            }),
+          );
+    assert.ok(response.status === 404 || response.status === 405, path);
+    assert.equal(seen.length, forwardedBefore, path);
+  }
+});
+
 test('preserves individual session Set-Cookie headers including logout expiry, not arbitrary response context', async () => {
   const cookies = [
     'aegis.local-session=rotated; Path=/; HttpOnly; SameSite=Lax',
