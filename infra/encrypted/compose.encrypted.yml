@@ -1,0 +1,60 @@
+name: aegis-encrypted
+
+# Overlay for the disposable Linux rehearsal of the encrypted runtime.
+#
+# Usage (never against a developer host disk):
+#   AEGIS_DATA_ROOT=/srv/aegis-data \
+#     docker compose -f compose.local.yml -f infra/encrypted/compose.encrypted.yml \
+#       --env-file .env.encrypted up -d
+#
+# The overlay replaces Docker-managed storage with an explicit bind of the
+# application-data root, so PostgreSQL cannot quietly fall back to an anonymous
+# plaintext volume, and it makes PostgreSQL wait for a completed proof that the
+# data root exists and was provisioned as an Aegis volume.
+#
+# Compose cannot itself prove encryption. Inside a container a LUKS2 mount and a
+# plain directory look the same through a bind, so the kernel-level proof is made
+# by the API/worker startup guard on the host namespace that owns the mount, and
+# by the rehearsal script's assertions on /proc/self/mountinfo and the
+# device-mapper UUID. See docs/security/encrypted-runtime-evidence.md.
+
+services:
+  data-volume:
+    # One-shot prerequisite. Fails the run when the data root is absent or was
+    # never provisioned as an Aegis volume, and it never creates anything.
+    image: alpine:3.20@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc
+    command:
+      - sh
+      - -ec
+      - |
+        test -d /srv/aegis-data || { echo 'data-root-absent' >&2; exit 1; }
+        test -f /srv/aegis-data/.aegis-volume || { echo 'data-root-unprovisioned' >&2; exit 1; }
+        echo 'data-root-present'
+    volumes:
+      - ${AEGIS_DATA_ROOT:?Set AEGIS_DATA_ROOT to the mounted encrypted volume}:/srv/aegis-data:ro
+    restart: 'no'
+    mem_limit: 64m
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - local-services
+
+  postgres:
+    depends_on:
+      data-volume:
+        condition: service_completed_successfully
+    volumes:
+      - ${AEGIS_DATA_ROOT:?Set AEGIS_DATA_ROOT to the mounted encrypted volume}/postgres:/var/lib/postgresql
+      - ./infra/local/init-database.sql:/docker-entrypoint-initdb.d/010-roles.sql:ro
+    # Readiness additionally requires the data directory to be populated, so a
+    # bind that silently appeared as an empty plaintext directory after a failed
+    # unlock does not read as healthy.
+    healthcheck:
+      test:
+        [
+          'CMD-SHELL',
+          'pg_isready -U aegis_bootstrap -d aegis_local && test -f /var/lib/postgresql/PG_VERSION',
+        ]
+      interval: 3s
+      timeout: 3s
+      retries: 20

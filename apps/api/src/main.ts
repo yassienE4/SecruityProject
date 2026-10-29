@@ -3,14 +3,18 @@ import { readEnvironment } from './environment';
 import { logger } from './logger';
 
 async function main() {
-  const { application, close } = await createApplication();
+  const { application, close, storage } = await createApplication();
   try {
     await application.listen(readEnvironment().API_PORT, '127.0.0.1');
   } catch (error) {
     await close();
     throw error;
   }
-  logger.info({ event: 'api.started', mode: 'synthetic-local-only' });
+  logger.info({
+    event: 'api.started',
+    mode: 'synthetic-local-only',
+    storageGuard: 'mode' in storage ? storage.mode : 'unverified',
+  });
   let stopping = false;
   const stop = async () => {
     if (stopping) return;

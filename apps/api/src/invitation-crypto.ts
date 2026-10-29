@@ -4,7 +4,7 @@ import {
   createDecipheriv,
   randomBytes,
 } from 'node:crypto';
-import { readEnvironment } from './environment';
+import { readKeyring } from './keyring';
 
 export function tokenDigest(value: string) {
   return createHash('sha256').update(value).digest('hex');
@@ -14,7 +14,7 @@ export function encryptInvitation(tokenId: string, token: string) {
   const nonce = randomBytes(12);
   const cipher = createCipheriv(
     'aes-256-gcm',
-    Buffer.from(readEnvironment().MAIL_KEY, 'hex'),
+    readKeyring().active('mail').material,
     nonce,
   );
   cipher.setAAD(Buffer.from(`invitation:${tokenId}:v1`));
@@ -31,7 +31,7 @@ export function decryptInvitation(tokenId: string, encrypted: string) {
   const packed = Buffer.from(encrypted, 'base64');
   const cipher = createDecipheriv(
     'aes-256-gcm',
-    Buffer.from(readEnvironment().MAIL_KEY, 'hex'),
+    readKeyring().active('mail').material,
     packed.subarray(0, 12),
   );
   cipher.setAAD(Buffer.from(`invitation:${tokenId}:v1`));

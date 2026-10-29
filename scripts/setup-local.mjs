@@ -29,6 +29,10 @@ if (existsSync(target)) {
     WORKER_DATABASE_URL: `postgresql://aegis_worker:${workerPassword}@127.0.0.1:55432/aegis_local`,
     SESSION_SECRET: randomBytes(48).toString('hex'),
     TOTP_KEY: randomBytes(32).toString('hex'),
+    // Local synthetic development on a machine without a LUKS2 mount. This is
+    // an explicit, labelled exception; the guard's default remains `verify` and
+    // a Linux host sets AEGIS_DATA_ROOT instead of this value.
+    AEGIS_STORAGE_GUARD: 'local-plaintext-exception',
   };
   writeFileSync(
     target,
@@ -55,6 +59,19 @@ if (!existsSync(testTarget)) {
 }
 
 for (const path of [target, testTarget]) {
+  // Older ignored configurations predate the storage guard. Add the explicit
+  // synthetic-local exception rather than leaving them to fail closed on a
+  // development machine that has no LUKS2 volume. `verify` stays the default for
+  // any configuration that does not set the variable.
+  if (
+    path === target &&
+    !/^AEGIS_STORAGE_GUARD=/m.test(readFileSync(path, 'utf8'))
+  ) {
+    appendFileSync(target, '\nAEGIS_STORAGE_GUARD=local-plaintext-exception\n');
+    console.log(
+      'Added the labelled local plaintext storage exception; a Linux host must set AEGIS_DATA_ROOT and remove it.',
+    );
+  }
   if (!/^MAIL_KEY=/m.test(readFileSync(path, 'utf8'))) {
     appendFileSync(path, `\nMAIL_KEY=${randomBytes(32).toString('hex')}\n`);
   }
