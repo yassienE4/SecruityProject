@@ -90,9 +90,19 @@ test('partial dev startup failure stops siblings and strips frontend secrets', a
     { mode: 0o700 },
   );
   try {
+    // These cases exercise the supervisor's child-group lifecycle, not the edge.
+    // `AEGIS_SKIP_EDGE=1` runs the application trio alone, which is exactly the
+    // part under test; the Caddy/Coraza edge itself is covered by `check:edge`
+    // and by the browser suite, which address the real edge origin. Without it
+    // the supervisor refuses to start for want of `AEGIS_EDGE_TOKEN` before any
+    // child exists, and the shim never runs.
     await assert.rejects(
       runCommand(process.execPath, [resolve('scripts/dev.mjs')], {
-        env: { PATH: directory, DATABASE_URL: 'synthetic-secret' },
+        env: {
+          PATH: directory,
+          DATABASE_URL: 'synthetic-secret',
+          AEGIS_SKIP_EDGE: '1',
+        },
         timeout: 5000,
       }),
       /failed/,
@@ -100,6 +110,30 @@ test('partial dev startup failure stops siblings and strips frontend secrets', a
     const events = readFileSync(evidence, 'utf8');
     assert.ok(events.includes('{"web":true,"secretPresent":false}'));
     assert.equal(events.match(/stopped/g)?.length, 2);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test('the dev supervisor refuses to start without an edge token instead of silently skipping the edge', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'aegis-edge-token-'));
+  try {
+    writeFileSync(
+      join(directory, 'pnpm'),
+      `#!${process.execPath}\nprocess.exit(0);\n`,
+      { mode: 0o700 },
+    );
+    const result = spawnSync(process.execPath, [resolve('scripts/dev.mjs')], {
+      cwd: directory,
+      env: { PATH: directory },
+      encoding: 'utf8',
+      timeout: 20000,
+    });
+    assert.equal(result.error, undefined);
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /AEGIS_EDGE_TOKEN is required/);
+    // The only supported way to run without the edge is the explicit debug flag.
+    assert.equal(result.stdout, '');
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
@@ -166,6 +200,9 @@ test('repeated supervisor termination signals still drain every child group', as
   );
   const child = startProcess(process.execPath, [resolve('scripts/dev.mjs')], {
     PATH: directory,
+    // Same reason as the previous case: this proves signal handling drains the
+    // child groups, so it runs the application trio without the edge.
+    AEGIS_SKIP_EDGE: '1',
   });
   const exited = new Promise((resolveExit, reject) => {
     child.once('error', reject);
