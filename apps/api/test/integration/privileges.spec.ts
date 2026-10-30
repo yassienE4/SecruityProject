@@ -550,6 +550,82 @@ describe('independent privilege governance through HTTP and PostgreSQL', () => {
     });
   });
 
+  it('offers every organization behind a university delegation past any cap, in a stable order', async () => {
+    await seedGovernanceDelegation(admin, {
+      userId: requester.userId,
+      family: 'ACADEMIC',
+      scopeType: 'UNIVERSITY',
+      scopeId: '',
+    });
+    // The scope picker used to end in `ORDER BY id LIMIT 100`. That cap never
+    // grants authority - the write path re-checks scope eligibility - but it
+    // silently hides legitimate scopes from a university delegate once the
+    // institution has more than a hundred organisation units, and the delegate
+    // then cannot select them at all. One organisation (the shape of the
+    // pre-existing test) can never catch it.
+    const seeded = Array.from({ length: 120 }, (_, index) => ({
+      id: randomUUID(),
+      label: `Synthetic bulk organization ${String(index).padStart(3, '0')}`,
+    }));
+    for (const organization of seeded)
+      await admin.query(
+        'INSERT INTO permission_organization(id,label) VALUES ($1,$2)',
+        [organization.id, organization.label],
+      );
+    const metadata = await requester.browser.get(root).expect(200);
+    const offered = [
+      ...new Set(
+        metadata.body.scopes
+          .filter(
+            (scope: { scopeType: string }) => scope.scopeType === 'ORG_UNIT',
+          )
+          .map((scope: { scopeId: string }) => scope.scopeId as string),
+      ),
+    ];
+    for (const organization of seeded)
+      expect({
+        label: organization.label,
+        offered: offered.includes(organization.id),
+      }).toEqual({
+        label: organization.label,
+        offered: true,
+      });
+  });
+
+  it('lists offering scopes in a deterministic order for the same delegations', async () => {
+    // The offering picker had no `ORDER BY` at all, so which offerings survived
+    // its cap depended on the plan and could differ between two calls with
+    // unchanged data. A picker that reshuffles is a correctness problem even
+    // when it truncates nothing.
+    const local = randomUUID();
+    await admin.query(
+      'INSERT INTO permission_organization(id,label) VALUES ($1,$2)',
+      [local, 'Synthetic deterministic offering scope'],
+    );
+    const offerings = Array.from({ length: 8 }, () => randomUUID());
+    for (const id of offerings)
+      await admin.query(
+        'INSERT INTO permission_offering(id,org_unit_id) VALUES ($1,$2)',
+        [id, local],
+      );
+    await seedGovernanceDelegation(admin, {
+      userId: requester.userId,
+      family: 'ACADEMIC',
+      scopeType: 'ORG_UNIT',
+      scopeId: local,
+    });
+    const scopeIds = async () =>
+      (await requester.browser.get(root).expect(200)).body.scopes
+        .filter(
+          (scope: { scopeType: string }) => scope.scopeType === 'OFFERING',
+        )
+        .map((scope: { scopeId: string }) => scope.scopeId) as string[];
+    const first = await scopeIds();
+    const second = await scopeIds();
+    expect(first).toEqual(second);
+    for (const id of offerings) expect(first).toContain(id);
+  });
+
   it('requires a new independent request to restore revoked permissions or renew an expired assignment', async () => {
     for (const loss of ['permission', 'expiry']) {
       const first = await pending({
