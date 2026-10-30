@@ -33,13 +33,15 @@ function disposable() {
 export async function resetPrivateFiles(database: Database, root?: string) {
   disposable();
   // Every dependent history table is truncated in the same statement:
-  // `material` references `private_file(id, offering_id)` and
+  // `material` references `private_file(id, offering_id)`,
   // `submission_attempt` references `private_file(id, offering_id,
-  // owner_person_id)`, so truncating `private_file` alone is refused by
-  // PostgreSQL. Cold start still needs a defensive `CASCADE` for any foreign key
-  // a future slice adds, but the explicit list is what this slice guarantees.
+  // owner_person_id)`, and `grade_draft` in turn references
+  // `submission_attempt(id, assignment_id, enrollment_id, person_id)`, so
+  // truncating `private_file` alone is refused by PostgreSQL. Cold start still
+  // needs a defensive `CASCADE` for any foreign key a future slice adds, but the
+  // explicit list is what this slice guarantees.
   await database.query(
-    'TRUNCATE private_file, submission_attempt, material CASCADE',
+    'TRUNCATE grade_draft, grade, private_file, submission_attempt, material CASCADE',
   );
   if (!root) return;
   const { readdirSync, rmSync } = await import('node:fs');

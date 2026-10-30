@@ -35,6 +35,8 @@ import { MaterialController } from './material.controller';
 import { MaterialService } from './material.service';
 import { SubmissionController } from './submission.controller';
 import { SubmissionService } from './submission.service';
+import { GradeController } from './grade.controller';
+import { GradeService } from './grade.service';
 
 @Module({
   controllers: [
@@ -56,6 +58,7 @@ import { SubmissionService } from './submission.service';
     NotificationStatusController,
     MaterialController,
     SubmissionController,
+    GradeController,
   ],
   providers: [
     DatabaseService,
@@ -73,6 +76,7 @@ import { SubmissionService } from './submission.service';
     NotificationStatusService,
     MaterialService,
     SubmissionService,
+    GradeService,
     { provide: APP_GUARD, useClass: MfaGuard },
   ],
 })
