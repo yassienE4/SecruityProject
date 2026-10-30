@@ -41,6 +41,8 @@ import { AmendmentController } from './amendment.controller';
 import { AmendmentService } from './amendment.service';
 import { PrivacyController } from './privacy.controller';
 import { PrivacyService } from './privacy.service';
+import { ReportController } from './report.controller';
+import { ReportService } from './report.service';
 
 @Module({
   controllers: [
@@ -65,6 +67,7 @@ import { PrivacyService } from './privacy.service';
     GradeController,
     AmendmentController,
     PrivacyController,
+    ReportController,
   ],
   providers: [
     DatabaseService,
@@ -85,6 +88,7 @@ import { PrivacyService } from './privacy.service';
     GradeService,
     AmendmentService,
     PrivacyService,
+    ReportService,
     { provide: APP_GUARD, useClass: MfaGuard },
   ],
 })

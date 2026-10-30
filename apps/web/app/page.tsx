@@ -23,6 +23,7 @@ export default function HomePage() {
         <Link href="/submissions">Submissions</Link>
         <Link href="/grades">Grade drafts</Link>
         <Link href="/results">Published results</Link>
+        <Link href="/reports">Reports and oversight</Link>
         <Link href="/privacy">Privacy and retention</Link>
       </header>
       <section className="intro" aria-labelledby="title">
