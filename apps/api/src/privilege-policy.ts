@@ -25,6 +25,7 @@ export function privilegePermissionKind(action: string) {
   if (action === 'learning.read') return 'learning';
   if (/^(organization|catalog|term|offering)\./.test(action)) return 'catalog';
   if (/^(enrollment|teaching)\./.test(action)) return 'membership';
+  if (/^(assignment|extension)\./.test(action)) return 'assignment';
   return 'governance';
 }
 export const privilegeScope = z.enum(['UNIVERSITY', 'ORG_UNIT', 'OFFERING']);

@@ -96,19 +96,26 @@ describe('assisted recovery and account lifecycle through HTTP and real PostgreS
   }
 
   async function completionToken(requestId: string) {
-    // The bearer token only ever exists as a hash plus transient local-mail
-    // ciphertext; the fixture reads local mail exactly as an operator would.
+    // The bearer token only ever exists as a hash plus transient ciphertext in
+    // the notification row; the fixture reads that one queued secret exactly as
+    // the worker would, before any delivery erases it.
     const mail = (
       await admin.query(
-        `SELECT mail.token_id, mail.encrypted_token FROM security_mail mail
-         JOIN action_token token ON token.id = mail.token_id
+        `SELECT notification.token_id, notification.encrypted_secret,
+           notification.secret_purpose
+         FROM notification
+         JOIN action_token token ON token.id = notification.token_id
          WHERE token.recovery_request_id = $1`,
         [requestId],
       )
     ).rows[0];
-    if (!mail?.encrypted_token)
+    if (!mail?.encrypted_secret)
       throw new Error('Expected captured recovery mail');
-    return decryptMail('recovery', mail.token_id, mail.encrypted_token);
+    return decryptMail(
+      mail.secret_purpose,
+      mail.token_id,
+      mail.encrypted_secret,
+    );
   }
 
   it('records known-person verification without documents and enters a restricted expiring state', async () => {

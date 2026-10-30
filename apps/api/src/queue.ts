@@ -14,6 +14,11 @@ import {
   createJanitorHandler,
   privateFileJanitorQueue,
 } from './private-file-janitor';
+import {
+  createNotificationHandler,
+  createNotificationReconciler,
+  notificationQueue,
+} from './notification';
 
 export const queueName = 'foundation.probe';
 const payloadSchema = z.object({ personId: z.uuid() }).strict();
@@ -22,7 +27,11 @@ const payloadSchema = z.object({ personId: z.uuid() }).strict();
  * Outbox topics the actual dispatcher drains. Each one is a server-created,
  * bounded job payload; nothing here accepts scope or authority from a client.
  */
-const outboxTopics = ['foundation.probe', privateFileScanQueue] as const;
+const outboxTopics = [
+  'foundation.probe',
+  privateFileScanQueue,
+  notificationQueue,
+] as const;
 
 export async function createQueueWorker() {
   const environment = readEnvironment();
@@ -57,6 +66,7 @@ export async function createQueueWorker() {
   });
   boss.on('error', () => logger.error({ event: 'queue.failed' }));
   let janitor: ReturnType<typeof setInterval> | undefined;
+  let notificationSweep: ReturnType<typeof setInterval> | undefined;
   try {
     await boss.start();
     await boss.work<{ personId: string }>(
@@ -87,14 +97,27 @@ export async function createQueueWorker() {
         queue: privateFileScanQueue,
       }),
     );
+    // Deliveries are driven by an outbox job, and a bounded sweep reconciles a
+    // job lost between outbox dispatch and completion and reclaims finished
+    // rows. Both run on the worker's own timers, not an OS cron entry.
+    await boss.work<{ notificationId: string }>(
+      notificationQueue,
+      { pollingIntervalSeconds: 1, batchSize: 5 },
+      createNotificationHandler(pool),
+    );
     // The sweep runs on the worker's own bounded timer, not an OS cron entry:
     // this is not a persistent external schedule.
     const sweep = createJanitorHandler(pool, resolver);
     janitor = setInterval(() => void sweep(), 10 * 60 * 1000);
     janitor.unref?.();
     void sweep();
+    const noticeSweep = createNotificationReconciler(pool);
+    notificationSweep = setInterval(() => void noticeSweep(), 60 * 1000);
+    notificationSweep.unref?.();
+    void noticeSweep();
   } catch (error) {
     if (janitor) clearInterval(janitor);
+    if (notificationSweep) clearInterval(notificationSweep);
     try {
       await boss.stop({ graceful: false });
     } finally {
@@ -147,6 +170,12 @@ export async function createQueueWorker() {
             .strict()
             .parse(row.payload);
           await send(privateFileScanQueue, payload);
+        } else if (row.topic === notificationQueue) {
+          const payload = z
+            .object({ notificationId: z.uuid() })
+            .strict()
+            .parse(row.payload);
+          await send(notificationQueue, payload);
         } else {
           continue;
         }
@@ -182,6 +211,7 @@ export async function createQueueWorker() {
       stopping = true;
       clearInterval(interval);
       if (janitor) clearInterval(janitor);
+      if (notificationSweep) clearInterval(notificationSweep);
       const deadline = Date.now() + 6000;
       while (dispatching && Date.now() < deadline)
         await new Promise((resolve) => setTimeout(resolve, 20));

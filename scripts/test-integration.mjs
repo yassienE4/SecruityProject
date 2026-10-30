@@ -121,6 +121,21 @@ try {
   await run('pnpm', ['--filter', '@aegis/api', 'db:migrate'], 90000);
   await run('pnpm', ['--filter', '@aegis/api', 'db:migrate'], 90000);
   await run('pnpm', ['db:seed'], 30000);
+  // The migration set is always applied to empty tables here, so the legacy
+  // copy statements would never meet a real old-format row. This probe rebuilds
+  // the two legacy shapes that used to violate the new constraints and rolls
+  // the whole thing back.
+  await run(
+    'pnpm',
+    [
+      '--filter',
+      '@aegis/api',
+      'exec',
+      'tsx',
+      'scripts/check-notification-migration.ts',
+    ],
+    60000,
+  );
   if (process.argv.includes('--browser')) {
     await run('pnpm', ['exec', 'playwright', 'test'], 300000);
   } else {

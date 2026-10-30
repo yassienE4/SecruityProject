@@ -62,6 +62,12 @@ enum PrivateFileStatus {
   ERROR
 }
 
+enum MaterialStatus {
+  DRAFT
+  PUBLISHED
+  RETIRED
+}
+
 model Person {
   id                      String                   @id @default(uuid()) @db.Uuid
   displayName             String                   @map("display_name") @db.VarChar(120)
@@ -96,14 +102,21 @@ model UserAccount {
   recoveryTargets       RecoveryRequest[]      @relation("RecoveryTarget")
   recordedRecoveries    RecoveryRequest[]      @relation("RecoveryRecorder")
   approvedRecoveries    RecoveryRequest[]      @relation("RecoveryApprover")
-  notifications         AccountNotification[]
+  notifications         Notification[]
   authoredAnnouncements Announcement[]         @relation("AnnouncementAuthor")
   publishedAnnouncements Announcement[]        @relation("AnnouncementPublisher")
   retiredAnnouncements  Announcement[]         @relation("AnnouncementRetirer")
+  authoredMaterials     Material[]             @relation("MaterialAuthor")
+  publishedMaterials    Material[]             @relation("MaterialPublisher")
+  retiredMaterials      Material[]             @relation("MaterialRetirer")
   enrollments           Enrollment[]           @relation("EnrollmentAccount")
   enrollmentsChanged    Enrollment[]           @relation("EnrollmentChangedBy")
   teachingAssignments   TeachingAssignment[]   @relation("TeachingAccount")
   teachingChanged       TeachingAssignment[]   @relation("TeachingChangedBy")
+  authoredAssignments   Assignment[]           @relation("AssignmentAuthor")
+  editedAssignments     Assignment[]           @relation("AssignmentEditor")
+  authoredExtensions    Extension[]            @relation("ExtensionAuthor")
+  editedExtensions      Extension[]            @relation("ExtensionEditor")
 
   @@unique([id, personId])
   @@index([personId])
@@ -133,31 +146,31 @@ model RecoveryRequest {
   @@map("recovery_request")
 }
 
-model SecurityMail {
-  tokenId        String      @id @map("token_id") @db.Uuid
-  encryptedToken String?     @map("encrypted_token")
-  keyVersion     Int         @default(1) @map("key_version")
-  attempts       Int         @default(0)
-  nextAttemptAt  DateTime    @default(now()) @map("next_attempt_at") @db.Timestamptz
-  finishedAt     DateTime?   @map("finished_at") @db.Timestamptz
-  outcome        String?     @db.VarChar(20)
-  token          ActionToken @relation(fields: [tokenId], references: [id], onDelete: Restrict)
+/// One server-created notification with one lifecycle. Invitations and recovery
+/// links carry a transient encrypted delivery secret; security notices do not.
+/// `encrypted_secret` is nullable only so delivery/expiry/revocation can erase
+/// it, and the database guard refuses reintroducing a secret afterwards.
+model Notification {
+  id              String       @id @db.Uuid
+  userId          String       @map("user_id") @db.Uuid
+  kind            String       @db.VarChar(32)
+  tokenId         String?      @unique @map("token_id") @db.Uuid
+  secretPurpose   String?      @map("secret_purpose") @db.VarChar(20)
+  encryptedSecret String?      @map("encrypted_secret")
+  status          String       @default("queued") @db.VarChar(16)
+  attempts        Int          @default(0) @db.SmallInt
+  reason          String?      @db.VarChar(40)
+  nextAttemptAt   DateTime     @default(dbgenerated("clock_timestamp()")) @map("next_attempt_at") @db.Timestamptz
+  createdAt       DateTime     @default(dbgenerated("clock_timestamp()")) @map("created_at") @db.Timestamptz
+  finishedAt      DateTime?    @map("finished_at") @db.Timestamptz
+  dedupeKey       String       @unique @map("dedupe_key") @db.VarChar(160)
+  user            UserAccount  @relation(fields: [userId], references: [id], onDelete: Restrict)
+  token           ActionToken? @relation(fields: [tokenId], references: [id], onDelete: Restrict)
 
-  @@map("security_mail")
-}
-
-model AccountNotification {
-  id            String      @id @default(uuid()) @db.Uuid
-  userId        String      @map("user_id") @db.Uuid
-  template      String      @db.VarChar(40)
-  attempts      Int         @default(0)
-  nextAttemptAt DateTime    @default(now()) @map("next_attempt_at") @db.Timestamptz
-  deliveredAt   DateTime?   @map("delivered_at") @db.Timestamptz
-  createdAt     DateTime    @default(dbgenerated("clock_timestamp()")) @map("created_at") @db.Timestamptz
-  user          UserAccount @relation(fields: [userId], references: [id], onDelete: Restrict)
-
-  @@index([nextAttemptAt], map: "account_notification_queue")
-  @@map("account_notification")
+  @@index([nextAttemptAt], map: "notification_queue")
+  @@index([finishedAt], map: "notification_retention")
+  @@index([userId, createdAt(sort: Desc), id], map: "notification_target")
+  @@map("notification")
 }
 
 model MfaChallenge {
@@ -212,8 +225,7 @@ model ActionToken {
   recoveryRequestId String?          @unique(map: "action_token_recovery_request") @map("recovery_request_id") @db.Uuid
   user              UserAccount      @relation(fields: [userId], references: [id], onDelete: Restrict)
   recoveryRequest   RecoveryRequest? @relation(fields: [recoveryRequestId], references: [id], onDelete: Restrict)
-  invitationMail    InvitationMail?
-  securityMail      SecurityMail?
+  notification      Notification?
 
   @@index([userId, purpose])
   @@map("action_token")
@@ -272,6 +284,7 @@ model PermissionOffering {
   relationships         PermissionRelationship[]
   resources             PermissionResource[]
   privateFiles          PrivateFile[]
+  materials             Material[]
   governanceDelegations GovernanceDelegation[]
   privilegeRequests     PrivilegeRequest[]
   announcements         Announcement[]
@@ -353,6 +366,7 @@ model Offering {
   orgUnit              OrgUnit            @relation(fields: [orgUnitId], references: [id], onDelete: Restrict, onUpdate: NoAction)
   enrollments          Enrollment[]
   teachingAssignments  TeachingAssignment[]
+  assignments          Assignment[]
 
   @@unique([courseId, termId, sectionCode])
   @@index([orgUnitId, status])
@@ -515,9 +529,71 @@ model Enrollment {
   offering       Offering               @relation(fields: [offeringId], references: [id], onDelete: Restrict, onUpdate: NoAction)
   account        UserAccount            @relation("EnrollmentAccount", fields: [userId, personId], references: [id, personId], onDelete: Restrict, onUpdate: NoAction)
   changedByUser  UserAccount            @relation("EnrollmentChangedBy", fields: [changedBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  extensions     Extension[]
 
+  @@unique([id, offeringId])
+  @@unique([id, personId, offeringId])
   @@index([offeringId, status])
   @@map("enrollment")
+}
+
+/// A scoped assignment of one term-specific offering.
+///
+/// This row is the shared serialization authority for every
+/// eligibility-affecting change: submission receipt (#17), grade drafting
+/// (#18) and publication (#19) all take `FOR UPDATE` on it, read
+/// `eligibility_version` / `results_published_at` / `max_score`, write, and
+/// advance `eligibility_version`. There is deliberately no second lock table.
+model Assignment {
+  id                  String      @id @db.Uuid
+  offeringId          String      @map("offering_id") @db.Uuid
+  title               String      @db.VarChar(200)
+  instructions        String      @default("") @map("instructions_plaintext") @db.VarChar(8000)
+  dueAt               DateTime    @map("due_at") @db.Timestamptz
+  dueTimeZone         String      @map("due_time_zone") @db.VarChar(64)
+  maxScore            Int         @map("max_score")
+  eligibilityVersion  Int         @default(0) @map("eligibility_version")
+  resultsPublishedAt  DateTime?   @map("results_published_at") @db.Timestamptz
+  version             Int         @default(0)
+  createdBy           String      @map("created_by") @db.Uuid
+  updatedBy           String      @map("updated_by") @db.Uuid
+  createdAt           DateTime    @default(dbgenerated("clock_timestamp()")) @map("created_at") @db.Timestamptz
+  updatedAt           DateTime    @default(dbgenerated("clock_timestamp()")) @map("updated_at") @db.Timestamptz
+  offering            Offering    @relation(fields: [offeringId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  author              UserAccount @relation("AssignmentAuthor", fields: [createdBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  editor              UserAccount @relation("AssignmentEditor", fields: [updatedBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  extensions          Extension[]
+
+  @@unique([id, offeringId])
+  @@index([offeringId, dueAt])
+  @@map("assignment")
+}
+
+/// A per-student extension. It replaces that one student's effective deadline
+/// and nothing else; the composite foreign keys bind the exact assignment of
+/// the exact offering and the exact enrollment of the same offering.
+model Extension {
+  id           String      @id @db.Uuid
+  assignmentId String      @map("assignment_id") @db.Uuid
+  enrollmentId String      @map("enrollment_id") @db.Uuid
+  offeringId   String      @map("offering_id") @db.Uuid
+  personId     String      @map("person_id") @db.Uuid
+  newDueAt     DateTime    @map("new_due_at") @db.Timestamptz
+  reason       String      @db.VarChar(500)
+  createdBy    String      @map("created_by") @db.Uuid
+  changedBy    String      @map("changed_by") @db.Uuid
+  version      Int         @default(0)
+  createdAt    DateTime    @default(dbgenerated("clock_timestamp()")) @map("created_at") @db.Timestamptz
+  updatedAt    DateTime    @default(dbgenerated("clock_timestamp()")) @map("updated_at") @db.Timestamptz
+  assignment   Assignment  @relation(fields: [assignmentId, offeringId], references: [id, offeringId], onDelete: Restrict, onUpdate: NoAction)
+  enrollment   Enrollment  @relation(fields: [enrollmentId, personId, offeringId], references: [id, personId, offeringId], onDelete: Restrict, onUpdate: NoAction)
+  author       UserAccount @relation("ExtensionAuthor", fields: [createdBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  editor       UserAccount @relation("ExtensionEditor", fields: [changedBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+  @@unique([assignmentId, enrollmentId])
+  @@index([assignmentId])
+  @@index([enrollmentId])
+  @@map("extension")
 }
 
 model TeachingAssignment {
@@ -599,17 +675,31 @@ model IdentityAttempt {
   @@map("identity_attempt")
 }
 
-model InvitationMail {
-  tokenId        String      @id @map("token_id") @db.Uuid
-  encryptedToken String?     @map("encrypted_token")
-  keyVersion     Int         @default(1) @map("key_version")
-  attempts       Int         @default(0)
-  nextAttemptAt  DateTime    @default(now()) @map("next_attempt_at") @db.Timestamptz
-  finishedAt     DateTime?   @map("finished_at") @db.Timestamptz
-  outcome        String?     @db.VarChar(20)
-  token          ActionToken @relation(fields: [tokenId], references: [id], onDelete: Restrict)
 
-  @@map("invitation_mail")
+model Material {
+  id          String         @id @db.Uuid
+  offeringId  String         @map("offering_id") @db.Uuid
+  fileId      String         @unique(map: "material_file_id_key") @map("file_id") @db.Uuid
+  title       String         @db.VarChar(200)
+  status      MaterialStatus @default(DRAFT)
+  createdBy   String         @map("created_by") @db.Uuid
+  publishedBy String?        @map("published_by") @db.Uuid
+  publishedAt DateTime?      @map("published_at") @db.Timestamptz
+  retiredBy   String?        @map("retired_by") @db.Uuid
+  retiredAt   DateTime?      @map("retired_at") @db.Timestamptz
+  version     Int            @default(0)
+  createdAt   DateTime       @default(dbgenerated("clock_timestamp()")) @map("created_at") @db.Timestamptz
+  updatedAt   DateTime       @default(dbgenerated("clock_timestamp()")) @map("updated_at") @db.Timestamptz
+  offering    PermissionOffering @relation(fields: [offeringId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  file        PrivateFile    @relation(fields: [fileId, offeringId], references: [id, offeringId], onDelete: Restrict, onUpdate: NoAction)
+  author      UserAccount    @relation("MaterialAuthor", fields: [createdBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  publisher   UserAccount?   @relation("MaterialPublisher", fields: [publishedBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  retirer     UserAccount?   @relation("MaterialRetirer", fields: [retiredBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+  @@index([status, publishedAt, id], map: "material_reader")
+  @@index([offeringId, status], map: "material_offering")
+  @@index([createdAt, id], map: "material_author")
+  @@map("material")
 }
 
 model PrivateFile {
@@ -632,8 +722,15 @@ model PrivateFile {
   deletedAt            DateTime?         @map("deleted_at") @db.Timestamptz
   offering             PermissionOffering @relation(fields: [offeringId], references: [id], onDelete: Restrict, onUpdate: NoAction)
   owner                Person            @relation(fields: [ownerPersonId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  // The database enforces "at most one material per receipt"
+  // (`material_file_id_key`); Prisma models the composite `(file_id,
+  // offering_id)` reference as the list side so the pair can be expressed at all.
+  materials            Material[]
 
   @@unique([storageKey], map: "private_file_storage_key")
+  // The composite target of `material`'s (file_id, offering_id) reference, so a
+  // material can only ever link a receipt of its own offering.
+  @@unique([id, offeringId], map: "private_file_id_offering_id_key")
   @@index([ownerPersonId, receivedAt(sort: Desc)], map: "private_file_owner")
   @@index([offeringId, status], map: "private_file_offering")
   @@index([status, receivedAt], map: "private_file_retention")

@@ -99,6 +99,47 @@ test('recovery and lifecycle workflows stay behind the fixed allowlist', async (
   assert.equal(forwarded.length, 9);
 });
 
+test('notification delivery status is a fixed, read-only proxy route', async () => {
+  const forwarded: string[] = [];
+  mockFetch(async (input) => {
+    forwarded.push(String(input));
+    return Response.json({ items: [], counts: {}, canRetry: false });
+  });
+  const read = await GET(
+    new Request(
+      'http://localhost:3000/api/security/notifications?limit=5&cursor=abc',
+    ),
+  );
+  assert.equal(read.status, 200);
+  assert.equal(read.headers.get('cache-control'), 'private, no-store');
+  // The only accepted method is GET: no send, retry, resend or reveal route
+  // exists to be forwarded even if a caller invents one.
+  for (const handler of [POST, PUT]) {
+    const response = await handler(
+      new Request('http://localhost:3000/api/security/notifications', {
+        method: handler === POST ? 'POST' : 'PUT',
+      }),
+    );
+    assert.equal(response.status, 405);
+    assert.equal(response.headers.get('allow'), 'GET');
+  }
+  for (const path of [
+    '/api/security/notifications/send',
+    '/api/security/notifications/retry',
+    '/api/security/notifications/10000000-0000-4000-8000-000000000001',
+    '/api/security/notifications/10000000-0000-4000-8000-000000000001/reveal',
+  ]) {
+    assert.equal(
+      (await GET(new Request(`http://localhost:3000${path}`))).status,
+      404,
+      path,
+    );
+  }
+  assert.deepEqual(forwarded, [
+    'http://127.0.0.1:3001/api/security/notifications?limit=5&cursor=abc',
+  ]);
+});
+
 test('preserves scoped filters and cursors rather than broadening upstream queries', async () => {
   const query =
     '?kind=grade&offeringId=10000000-0000-4000-8000-000000000001&limit=1&after=10000000-0000-4000-8000-000000000002';
@@ -429,6 +470,79 @@ test('forwards only the allowlisted membership routes and rejects others', async
   }
 });
 
+test('forwards only the allowlisted assignment and extension routes and rejects others', async () => {
+  const assignmentId = '10000000-0000-4000-8000-000000000001';
+  const extensionId = '10000000-0000-4000-8000-000000000002';
+  const seen: string[] = [];
+  mockFetch(async (input) => {
+    seen.push(String(input));
+    return Response.json({ status: 'accepted' }, { status: 201 });
+  });
+  const allowed: readonly (readonly [string, string])[] = [
+    ['GET', '/api/assignments'],
+    ['POST', '/api/assignments'],
+    ['GET', '/api/assignments/managed'],
+    ['GET', `/api/assignments/${assignmentId}`],
+    ['POST', `/api/assignments/${assignmentId}/update`],
+    ['POST', `/api/assignments/${assignmentId}/extensions`],
+    [
+      'POST',
+      `/api/assignments/${assignmentId}/extensions/${extensionId}/update`,
+    ],
+  ];
+  for (const [method, path] of allowed) {
+    const response =
+      method === 'GET'
+        ? await GET(new Request(`http://127.0.0.1:3000${path}`))
+        : await POST(
+            new Request(`http://127.0.0.1:3000${path}`, {
+              method,
+              body: '{}',
+            }),
+          );
+    assert.equal(response.status, 201, `${method} ${path}`);
+    assert.equal(response.headers.get('cache-control'), 'private, no-store');
+  }
+  assert.equal(seen.length, allowed.length);
+  assert.equal(
+    seen[3],
+    `http://127.0.0.1:3001/api/assignments/${assignmentId}`,
+  );
+  // There is no deletion, no direct publication or mark route, no bulk deadline
+  // change and no free-form extension sub-resource to leak through the proxy.
+  const rejected: readonly (readonly [string, string])[] = [
+    ['DELETE', `/api/assignments/${assignmentId}`],
+    ['POST', `/api/assignments/${assignmentId}/delete`],
+    ['POST', `/api/assignments/${assignmentId}/publish`],
+    ['POST', `/api/assignments/${assignmentId}/marks`],
+    ['POST', `/api/assignments/${assignmentId}/deadline`],
+    ['GET', `/api/assignments/${assignmentId}/extensions`],
+    ['DELETE', `/api/assignments/${assignmentId}/extensions/${extensionId}`],
+    [
+      'POST',
+      `/api/assignments/${assignmentId}/extensions/${extensionId}/delete`,
+    ],
+    ['GET', '/api/assignments/accounts'],
+    ['GET', '/api/assignments/lookup?email=synthetic%40example.invalid'],
+  ];
+  for (const [method, path] of rejected) {
+    const forwardedBefore = seen.length;
+    const response =
+      method === 'DELETE'
+        ? await PUT(new Request(`http://127.0.0.1:3000${path}`, { method }))
+        : method === 'GET'
+          ? await GET(new Request(`http://127.0.0.1:3000${path}`))
+          : await POST(
+              new Request(`http://127.0.0.1:3000${path}`, {
+                method,
+                body: '{}',
+              }),
+            );
+    assert.ok(response.status === 404 || response.status === 405, path);
+    assert.equal(seen.length, forwardedBefore, path);
+  }
+});
+
 test('preserves individual session Set-Cookie headers including logout expiry, not arbitrary response context', async () => {
   const cookies = [
     'aegis.local-session=rotated; Path=/; HttpOnly; SameSite=Lax',
@@ -567,6 +681,98 @@ test('forwards only the allowlisted private-file routes and bounds the multipart
     413,
   );
   assert.equal(seen.length, forwardedBefore);
+});
+
+test('forwards only the allowlisted material routes and bounds the multipart intake alone', async () => {
+  const materialId = '10000000-0000-4000-8000-0000000000ba';
+  const seen: string[] = [];
+  mockFetch(async (input, options) => {
+    seen.push(String(input));
+    const body = options.body as Uint8Array | undefined;
+    return Response.json(
+      { status: 'accepted', bytes: body?.byteLength ?? 0 },
+      { status: 201 },
+    );
+  });
+
+  for (const [method, path] of [
+    ['GET', '/api/materials'],
+    ['GET', '/api/materials/managed'],
+    ['GET', '/api/materials/uploads'],
+    ['GET', '/api/materials/limits'],
+    ['GET', `/api/materials/${materialId}`],
+    ['GET', `/api/materials/${materialId}/download`],
+    ['POST', '/api/materials'],
+    ['POST', '/api/materials/upload'],
+    ['POST', `/api/materials/${materialId}/update`],
+    ['POST', `/api/materials/${materialId}/publish`],
+    ['POST', `/api/materials/${materialId}/retire`],
+  ] as const) {
+    const response =
+      method === 'GET'
+        ? await GET(new Request(`http://127.0.0.1:3000${path}`))
+        : await POST(
+            new Request(`http://127.0.0.1:3000${path}`, {
+              method,
+              body: '--synthetic-boundary--',
+            }),
+          );
+    assert.equal(response.status, 201, `${method} ${path}`);
+    assert.equal(response.headers.get('cache-control'), 'private, no-store');
+  }
+  assert.equal(seen.length, 11);
+  assert.equal(seen[0], 'http://127.0.0.1:3001/api/materials');
+  assert.equal(seen[7], 'http://127.0.0.1:3001/api/materials/upload');
+
+  // Material intake is the only material route that may carry a multipart body.
+  const large = 'x'.repeat(64 * 1024);
+  const uploaded = await POST(
+    new Request('http://127.0.0.1:3000/api/materials/upload', {
+      method: 'POST',
+      body: large,
+    }),
+  );
+  assert.equal(uploaded.status, 201);
+  assert.equal((await uploaded.json()).bytes, large.length);
+  assert.equal(
+    (
+      await POST(
+        new Request(
+          `http://127.0.0.1:3000/api/materials/${materialId}/publish`,
+          {
+            method: 'POST',
+            body: large,
+          },
+        ),
+      )
+    ).status,
+    413,
+  );
+
+  const forwardedBefore = seen.length;
+  for (const [method, path] of [
+    ['POST', '/api/materials/arbitrary'],
+    ['POST', '/api/materials/limits'],
+    ['POST', `/api/materials/${materialId}`],
+    ['GET', `/api/materials/${materialId}/audit`],
+    ['GET', `/api/materials/${materialId}/download/extra`],
+    ['DELETE', `/api/materials/${materialId}`],
+    ['GET', '/api/materials/download'],
+  ] as const) {
+    const response =
+      method === 'DELETE'
+        ? await PUT(new Request(`http://127.0.0.1:3000${path}`, { method }))
+        : method === 'GET'
+          ? await GET(new Request(`http://127.0.0.1:3000${path}`))
+          : await POST(
+              new Request(`http://127.0.0.1:3000${path}`, {
+                method,
+                body: '{}',
+              }),
+            );
+    assert.ok(response.status === 404 || response.status === 405, path);
+    assert.equal(seen.length, forwardedBefore, path);
+  }
 });
 
 test('relays only the documented attachment dispositions and never other download headers', async () => {

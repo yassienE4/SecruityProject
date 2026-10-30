@@ -15,8 +15,11 @@ export default function HomePage() {
         <Link href="/sign-in">Sign in</Link>
         <Link href="/privileges">Privilege requests</Link>
         <Link href="/recovery">Account recovery</Link>
+        <Link href="/notifications">Delivery status</Link>
         <Link href="/announcements">Announcements</Link>
+        <Link href="/materials">Materials</Link>
         <Link href="/enrollment">Enrollment</Link>
+        <Link href="/assignments">Assignments</Link>
       </header>
       <section className="intro" aria-labelledby="title">
         <p className="eyebrow">KH6000CMD · SECURITY COURSEWORK</p>

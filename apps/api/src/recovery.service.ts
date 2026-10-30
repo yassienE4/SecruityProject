@@ -10,6 +10,7 @@ import { Prisma } from './generated/prisma/client';
 import { DatabaseService } from './database.service';
 import { createMfaChallenge, type AuthenticatedMfa } from './mfa.service';
 import { encryptMail, tokenDigest } from './mail-crypto';
+import { scheduleNotification, type NotificationKind } from './notification';
 import { isRoleActionAllowed } from './permission-catalog';
 import { hashPassword, passwordAllowed } from './passwords';
 import type {
@@ -278,10 +279,12 @@ export class RecoveryService {
       await transaction.$executeRaw`DELETE FROM totp_factor WHERE user_id = ${target.id}::uuid`;
     }
     if (options.tokens) {
-      await transaction.$executeRaw`UPDATE security_mail SET encrypted_token = NULL,
-        finished_at = COALESCE(finished_at, clock_timestamp()),
-        outcome = COALESCE(outcome, 'revoked')
-        WHERE finished_at IS NULL AND token_id IN
+      // Revocation erases the ciphertext and closes the row in one statement:
+      // a delayed job then finds a terminal row and cannot resurrect the link.
+      await transaction.$executeRaw`UPDATE notification SET encrypted_secret = NULL,
+        status = 'revoked', reason = COALESCE(reason, 'action-revoked'),
+        finished_at = COALESCE(finished_at, clock_timestamp())
+        WHERE status = 'queued' AND token_id IN
           (SELECT id FROM action_token WHERE user_id = ${target.id}::uuid AND consumed_at IS NULL)`;
       await transaction.$executeRaw`UPDATE action_token SET consumed_at = clock_timestamp()
         WHERE user_id = ${target.id}::uuid AND consumed_at IS NULL`;
@@ -345,14 +348,12 @@ export class RecoveryService {
   private async notify(
     transaction: Transaction,
     userId: string,
-    template:
-      | 'recovery-completed'
-      | 'account-suspended'
-      | 'account-closed'
-      | 'sessions-revoked',
+    template: Exclude<
+      NotificationKind,
+      'invitation-activation' | 'recovery-link'
+    >,
   ) {
-    await transaction.$executeRaw`INSERT INTO account_notification(id, user_id, template)
-      VALUES (${randomUUID()}::uuid, ${userId}::uuid, ${template})`;
+    await scheduleNotification(transaction, { userId, kind: template });
   }
 
   private async load(
@@ -452,8 +453,13 @@ export class RecoveryService {
       expires_at, recovery_request_id)
       VALUES (${tokenId}::uuid, ${target.id}::uuid, 'ASSISTED_RECOVERY',
       ${tokenDigest(token)}, clock_timestamp() + interval '60 minutes', ${requestId}::uuid)`;
-    await transaction.$executeRaw`INSERT INTO security_mail(token_id, encrypted_token)
-      VALUES (${tokenId}::uuid, ${encryptMail('recovery', tokenId, token)})`;
+    await scheduleNotification(transaction, {
+      userId: target.id,
+      kind: 'recovery-link',
+      tokenId,
+      secretPurpose: 'recovery',
+      encryptedSecret: encryptMail('recovery', tokenId, token),
+    });
   }
 
   /** Mark lapsed requests so the queue never advertises a dead approval. */
@@ -605,9 +611,9 @@ export class RecoveryService {
         auth_version = auth_version + 1 WHERE id = ${target.id}::uuid`;
       await transaction.$executeRaw`UPDATE recovery_request SET status = 'COMPLETED',
         completed_at = clock_timestamp(), version = 2 WHERE id = ${candidate.requestId}::uuid`;
-      await transaction.$executeRaw`UPDATE security_mail SET encrypted_token = NULL,
-        finished_at = clock_timestamp(), outcome = COALESCE(outcome, 'delivered')
-        WHERE token_id = ${candidate.id}::uuid`;
+      await transaction.$executeRaw`UPDATE notification SET status = 'sent',
+        finished_at = clock_timestamp(), encrypted_secret = NULL
+        WHERE token_id = ${candidate.id}::uuid AND status = 'queued'`;
       await this.notify(transaction, target.id, 'recovery-completed');
       await this.audit(
         transaction,
