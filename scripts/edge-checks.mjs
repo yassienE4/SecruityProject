@@ -385,10 +385,13 @@ async function authenticatedActor(pool, label) {
      VALUES ($1,$2,(SELECT id FROM role WHERE code='student'),'OFFERING',$3,clock_timestamp()-interval '1 minute')`,
     [assignment, userId, offering],
   );
+  // Submission-attempt actions all project to the one `attempt` resource kind
+  // (see `attemptResourceKind`), so this fixture grants exactly what the
+  // intake predicate reads instead of the older `private_file` kind.
   for (const action of ['attempt.upload', 'submission.download'])
     await pool.query(
       'INSERT INTO permission_grant(id,assignment_id,action,resource_kind) VALUES ($1,$2,$3,$4)',
-      [randomUUID(), assignment, action, 'private_file'],
+      [randomUUID(), assignment, action, 'attempt'],
     );
 
   return { userId, personId, offering, jar, csrf, post, password };
