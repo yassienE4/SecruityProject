@@ -292,7 +292,11 @@ test('an instructor drafts and signs off a mark while a teaching assistant may o
         name: 'Start a draft for Synthetic Graded Student',
       })
       .click();
-    const feedbackText = '<script>alert(1)</script> & "quoted" evidence';
+    // Feedback that a marker could plausibly paste and that must be stored and
+    // shown as characters. It survives the edge WAF, which is the point: the
+    // application-layer inertness has to hold for content that is actually
+    // stored.
+    const feedbackText = '<b>bold</b></div><u>under</u> & "quoted" evidence';
     await article.getByLabel('Score (0 to 100)').fill('72');
     await article
       .getByLabel('Feedback (plain text, shown as written)')
@@ -306,15 +310,43 @@ test('an instructor drafts and signs off a mark while a teaching assistant may o
     );
     await expect(article).toContainText('Draft score: 72 of 100');
 
-    // The feedback is literal text. It appears in the document, is never promoted
-    // to markup, and no injected element exists.
+    // The feedback is literal text. It appears in the document as characters and
+    // is never promoted to markup, so the pasted `<b>`/`<u>` never become elements.
     await expect(article.getByRole('blockquote')).toContainText(feedbackText);
     await expect(
-      instructorPage.locator('script', { hasText: 'alert(1)' }),
+      article.locator('blockquote b, blockquote u, blockquote script'),
     ).toHaveCount(0);
-    await expect(
-      instructorPage.locator('b', { hasText: 'quoted' }),
-    ).toHaveCount(0);
+
+    // An *active* payload never reaches the route at all: since #24 the pinned edge
+    // WAF refuses it before the application sees the body. Both properties are
+    // proven, at the layer that owns them.
+    const instructorRoster = await (
+      await instructorContext.request.get(
+        `/api/grades/assignments/${assignmentId}`,
+      )
+    ).json();
+    const gradedRow = instructorRoster.students.find(
+      (row: { displayName: string }) =>
+        row.displayName === 'Synthetic Graded Student',
+    );
+    expect(
+      (
+        await post(instructorContext, '/api/grades/drafts', {
+          assignmentId,
+          enrollmentId: gradedRow.enrollmentId,
+          attemptId: gradedRow.eligibleAttemptId,
+          score: 10,
+          feedback: '<img src=x onerror=alert(1)><script>alert(1)</script>',
+          expectedEligibilityVersion: 0,
+          expectedMaximumScore: 100,
+        })
+      ).status(),
+    ).toBe(403);
+    // ...and nothing was written for it.
+    expect(
+      (await pool.query('SELECT count(*)::int AS total FROM grade_draft'))
+        .rows[0].total,
+    ).toBe(1);
 
     // The instructor holds the reviewed sign-off action, so the button is live and
     // signing off records it over this exact content.

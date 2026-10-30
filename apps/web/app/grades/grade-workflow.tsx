@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { AccountFeedback, type Feedback } from '../account-feedback';
 import { accountRequest } from '../account-request';
+import { useHydrated } from '../use-hydrated';
 
 type ScanState = 'PENDING' | 'CLEAN' | 'REJECTED' | 'ERROR';
 
@@ -162,6 +163,7 @@ function DraftSummary({ draft }: { draft: DraftView }) {
 export function GradeWorkflow() {
   const [marking, setMarking] = useState<Marking | null>(null);
   const [loading, setLoading] = useState(true);
+  const hydrated = useHydrated();
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<Feedback>(null);
   const [draftingFor, setDraftingFor] = useState<string | null>(null);
@@ -418,8 +420,9 @@ export function GradeWorkflow() {
                                       draft,
                                     )
                                   }
+                                  method="post"
                                 >
-                                  <fieldset disabled={busy}>
+                                  <fieldset disabled={!hydrated || busy}>
                                     <legend>
                                       Edit the draft for {student.displayName}
                                     </legend>
@@ -473,7 +476,9 @@ export function GradeWorkflow() {
                                   <button
                                     type="button"
                                     disabled={
-                                      busy || assignment.resultsPublished
+                                      !hydrated ||
+                                      busy ||
+                                      assignment.resultsPublished
                                     }
                                     onClick={() => setEditingDraft(draft.id)}
                                   >
@@ -485,6 +490,7 @@ export function GradeWorkflow() {
                                 <button
                                   type="button"
                                   disabled={
+                                    !hydrated ||
                                     busy ||
                                     assignment.resultsPublished ||
                                     !draft.canConfirm ||
@@ -513,6 +519,7 @@ export function GradeWorkflow() {
                                   <button
                                     type="button"
                                     disabled={
+                                      !hydrated ||
                                       busy ||
                                       assignment.resultsPublished ||
                                       !student.eligibleAttemptId
@@ -530,8 +537,9 @@ export function GradeWorkflow() {
                                   onSubmit={(event) =>
                                     submitCreate(event, assignment, student)
                                   }
+                                  method="post"
                                 >
-                                  <fieldset disabled={busy}>
+                                  <fieldset disabled={!hydrated || busy}>
                                     <legend>
                                       Draft a score for {student.displayName}
                                     </legend>
