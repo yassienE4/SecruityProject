@@ -27,6 +27,25 @@ export const environmentSchema = z
     NODE_ENV: z.enum(['development', 'test']),
     API_PORT: z.coerce.number().int().min(1024).max(65535),
     APP_ORIGIN: z.enum(['http://127.0.0.1:3000', 'http://localhost:3000']),
+    /**
+     * The only peers allowed to assert a client address. Empty by default, so
+     * a direct connection to the API can never smuggle a forwarded header. The
+     * local edge sets exactly one literal address here.
+     */
+    TRUSTED_PROXY_ADDRESSES: z
+      .string()
+      .regex(/^\s*((\d{1,3}\.){3}\d{1,3}|[0-9a-fA-F:]+)(\s*,\s*((\d{1,3}\.){3}\d{1,3}|[0-9a-fA-F:]+))*\s*$/)
+      .optional(),
+    /**
+     * Shared secret proving a request really came through the local edge. On
+     * this machine the edge and any local process share `127.0.0.1`, so the
+     * address alone cannot distinguish them. Absent means "trust no attestation
+     * at all", never "trust everyone".
+     */
+    AEGIS_EDGE_TOKEN: z
+      .string()
+      .regex(/^[a-f0-9]{64}$/)
+      .optional(),
     DATABASE_URL: localDatabaseUrl,
     WORKER_DATABASE_URL: localDatabaseUrl,
     MIGRATION_DATABASE_URL: localDatabaseUrl,

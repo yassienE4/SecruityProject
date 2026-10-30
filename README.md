@@ -34,8 +34,11 @@ pnpm local:up
 pnpm db:generate
 pnpm db:migrate
 pnpm db:seed
+pnpm edge:build
 pnpm dev
 ```
+
+`pnpm edge:build` builds the pinned Caddy + Coraza + OWASP CRS image; repeat it after changing anything under `infra/edge/`. `pnpm dev` starts that edge container and the application trio behind it.
 
 For local synthetic invitations, open `/invitations` and use the owner-readable capability saved by `db:seed` in `.local/operator-credential`. It authorizes only synthetic invitations, not learning or general administration. Mailpit at `http://127.0.0.1:8025` captures activation links. Open a link in a separate browser to choose a password; success creates only a restricted, ten-minute MFA-enrollment session. Follow **Continue to MFA enrollment**, choose **Set up authenticator**, and enter the manual secret into a TOTP authenticator on a clock-synchronized device. Verify its six-digit code, then save the ten recovery codes privately: they are shown only once. Later visits use `/sign-in`, password, and TOTP or one unused recovery code. Seed reruns rotate the invitation capability and invalidate older invitation-operator sessions. Do not share the capability or use real addresses; only `@example.invalid` recipients are accepted.
 
@@ -43,7 +46,9 @@ MFA guards ordinary Nest controllers by default. `/api/learning` is only an auth
 
 Run `pnpm local:setup` again on existing local setups to add the separate mail-encryption key, then apply migrations. Keep `MAIL_KEY` outside Git; drain/expire transient mail before rotation. See [invitation evidence](docs/security/invitation-evidence.md) and the [candidate password policy and corpus provenance](docs/security/invitation-password-policy.md), whose institutional approval remains open. Integration/browser tests use disposable PostgreSQL and Mailpit instances on ports 55433/58025 and remove both afterward. The test seed overwrites `.local/operator-credential`; reseed the development database before returning to its UI.
 
-Open `http://127.0.0.1:3000`. The page verifies an anonymous session/CSRF request, not login. Local mail capture is at `http://127.0.0.1:8025`; no real mail provider is configured. `pnpm local:down` stops local services without deleting the database volume. See the local-foundation guide before running tests or changing credentials.
+Open `http://127.0.0.1:3000`. **That port is the pinned Caddy/Coraza edge, not Next.js:** the edge proxies to Next on `127.0.0.1:3100`, which forwards a controlled session to Nest on `127.0.0.1:3001`. Opening `:3100` or `:3001` directly bypasses the WAF and is a debugging shortcut, never the intended topology. The page verifies an anonymous session/CSRF request, not login. Local mail capture is at `http://127.0.0.1:8025`; no real mail provider is configured. `pnpm local:down` stops local services without deleting the database volume. See the local-foundation guide before running tests or changing credentials.
+
+The edge trusts a client address only when both the TCP peer is the configured literal edge address **and** the request presents the per-deployment `AEGIS_EDGE_TOKEN`; otherwise every forwarded/client-address header is discarded before a controller sees it. `local:setup` generates both values, and an older `.env` gets them appended — regenerate the token if it was ever shared. `pnpm check:edge` drives the real application through the edge and asserts the trusted-proxy boundary, singular CSP/HSTS, the 21 MiB request envelope with a measured full-size upload, attack probes and asset serving; see [edge integration evidence](docs/security/edge-integration-evidence.md). External IPv4/IPv6 exposure and public TLS remain separate authorized-host acceptance.
 
 Run `pnpm test:integration` and then `pnpm test:e2e` for isolated PostgreSQL and browser checks. Each command creates, migrates, seeds and removes its own disposable database; neither uses the normal development database. Browser checks need Chromium installed through `pnpm exec playwright install chromium`. Existing database volumes created before the separate bootstrap role are not automatically upgraded; follow the [local-foundation guidance](docs/local-foundation.md) rather than treating them as least-privilege evidence.
 

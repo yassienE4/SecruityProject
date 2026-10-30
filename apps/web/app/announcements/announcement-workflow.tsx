@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { AccountFeedback, type Feedback } from '../account-feedback';
 import { accountRequest } from '../account-request';
+import { useHydrated } from '../use-hydrated';
 
 type Announcement = {
   id: string;
@@ -40,6 +41,7 @@ function instant(value: string) {
  * script-bearing attribute is used anywhere on this page.
  */
 export function AnnouncementWorkflow() {
+  const hydrated = useHydrated();
   const [page, setPage] = useState<Page | null>(null);
   const [managed, setManaged] = useState<AuthorPage | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -299,8 +301,8 @@ export function AnnouncementWorkflow() {
           currently author in.
         </p>
       )}
-      <form onSubmit={submitDraft}>
-        <fieldset disabled={busy}>
+      <form method="post" onSubmit={submitDraft}>
+        <fieldset disabled={!hydrated || busy}>
           <legend>Write a new announcement draft</legend>
           <label htmlFor="announcement-offering">Offering</label>
           <select

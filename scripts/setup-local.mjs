@@ -43,6 +43,14 @@ if (existsSync(target)) {
     AEGIS_CLAMD_HOST: '127.0.0.1',
     AEGIS_CLAMD_PORT: '58312',
     AEGIS_CLAMD_MAX_SIGNATURE_AGE_HOURS: '48',
+    // Trusted-proxy boundary for the local edge. The value is a literal edge
+    // address plus a per-deployment secret; without both, every forwarded
+    // client-address header is discarded. The peer is Next.js on loopback
+    // because the chain is edge (container) → Next.js :3100 → NestJS :3001;
+    // the token, not the address, is what separates Next from a local client
+    // that would otherwise share the same source address.
+    TRUSTED_PROXY_ADDRESSES: '127.0.0.1',
+    AEGIS_EDGE_TOKEN: randomBytes(32).toString('hex'),
   };
   writeFileSync(
     target,
@@ -111,6 +119,20 @@ for (const path of [target, testTarget]) {
     );
     console.log(
       'Added the ClamAV endpoint; private files stay pending until that scanner is running.',
+    );
+  }
+  // Configurations created before the edge slice lack the trusted-proxy
+  // boundary. Add it explicitly so an older `.env` does not silently trust
+  // every forwarded header.
+  if (!/^TRUSTED_PROXY_ADDRESSES=/m.test(readFileSync(path, 'utf8'))) {
+    appendFileSync(
+      path,
+      '\nTRUSTED_PROXY_ADDRESSES=127.0.0.1\nAEGIS_EDGE_TOKEN=' +
+        randomBytes(32).toString('hex') +
+        '\n',
+    );
+    console.log(
+      'Added the trusted-proxy boundary; regenerate the token if it was ever shared.',
     );
   }
   if (!/^BOOTSTRAP_DB_PASSWORD=/m.test(readFileSync(path, 'utf8'))) {

@@ -3,8 +3,10 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { AccountFeedback, type Feedback } from '../account-feedback';
 import { accountRequest, hasStatus } from '../account-request';
+import { useHydrated } from '../use-hydrated';
 
 export function InvitationForm() {
+  const hydrated = useHydrated();
   const [operatorReady, setOperatorReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<Feedback>(null);
@@ -67,9 +69,13 @@ export function InvitationForm() {
           ? 'Use synthetic @example.invalid details only. Invitations are delivered to local mail; existing accounts receive the same response.'
           : 'Enter the seed-generated local operator capability. This grants invitation authority only, not learning access.'}
       </p>
-      <form onSubmit={(event) => void submit(event)} aria-busy={busy}>
+      <form
+        method="post"
+        onSubmit={(event) => void submit(event)}
+        aria-busy={busy}
+      >
         <fieldset
-          disabled={busy}
+          disabled={!hydrated || busy}
           aria-describedby={
             feedback?.kind === 'error'
               ? 'invitation-help account-feedback'

@@ -1,0 +1,41 @@
+services:
+  # The local intended browser origin. Nothing else publishes :3000, so a
+  # browser can only reach the application through the tuple (Caddy → Next →
+  # Nest). The container name is fixed so a crashed run is unambiguously
+  # identifiable and the runner can refuse to start over a stale instance or
+  # remove it on every exit path.
+  edge:
+    image: ${AEGIS_EDGE_IMAGE:-aegis-edge-integrated:local}
+    container_name: ${AEGIS_EDGE_CONTAINER:-aegis-issue24-edge}
+    profiles: ['edge']
+    read_only: true
+    cap_drop: ['ALL']
+    security_opt:
+      - no-new-privileges:true
+    user: '65534:65534'
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,noexec,size=128m
+    mem_limit: 512m
+    pids_limit: 64
+    cpus: 1
+    environment:
+      XDG_DATA_HOME: /tmp/data
+      XDG_CONFIG_HOME: /tmp/config
+      # The attestation secret the API requires before it will believe a
+      # client address. Passed by name from the runner's environment so it
+      # never appears in an image layer or a committed file.
+      AEGIS_EDGE_TOKEN: ${AEGIS_EDGE_TOKEN:?Run local:setup}
+      # The upstream is the Next.js server on the host, not a container: the
+      # edge must traverse the real application path, not a synthetic
+      # responder.
+      AEGIS_UPSTREAM: ${AEGIS_EDGE_UPSTREAM:-host.docker.internal:3100}
+    volumes:
+      - ./infra/edge/Caddyfile:/etc/caddy/Caddyfile:ro
+    ports:
+      # Loopback only. External IPv4/IPv6 exposure is separate authorized-host
+      # acceptance and is deliberately not exercised here.
+      - '127.0.0.1:3000:8080'
+      - '127.0.0.1:3443:8443'
+      - '127.0.0.1:3081:8081'
+    extra_hosts:
+      - 'host.docker.internal:host-gateway'

@@ -15,6 +15,7 @@ import { checkOrigin, csrfSynchronisedProtection } from './security';
 import { sessionCookie } from './session-policy';
 import { InvitationService } from './invitation.service';
 import { assertStartupStorage } from './environment';
+import { trustedClientAddress, trustedProxyList } from './client-address';
 import { readKeyring, sessionSecrets } from './keyring';
 
 export async function createApplication() {
@@ -59,6 +60,14 @@ export async function createApplication() {
     application.disable('x-powered-by');
     application.setGlobalPrefix('api');
     application.useGlobalFilters(new SafeErrorFilter());
+    // Before helmet, session and the throttles: the client address must be
+    // settled once, from the edge's attestation only.
+    application.use(
+      trustedClientAddress({
+        addresses: trustedProxyList(environment.TRUSTED_PROXY_ADDRESSES),
+        token: environment.AEGIS_EDGE_TOKEN,
+      }),
+    );
     application.use(helmet({ strictTransportSecurity: false }));
     application.use(
       (

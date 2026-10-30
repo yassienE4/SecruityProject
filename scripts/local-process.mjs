@@ -88,6 +88,11 @@ export function webEnvironment(environment = process.env) {
     'LC_ALL',
     'TERM',
     'CI',
+    // The edge attestation secret. Next uses it only to verify that an incoming
+    // request really came through the configured edge before relaying the client
+    // address to Nest; it is never sent to a browser and never used to
+    // authorize anything.
+    'AEGIS_EDGE_TOKEN',
   ];
   return {
     ...Object.fromEntries(

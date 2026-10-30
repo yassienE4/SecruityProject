@@ -19,8 +19,18 @@ const apiRequire = createRequire(resolve('apps/api/package.json'));
 const { Pool } = apiRequire('pg');
 const origin = 'http://127.0.0.1:3000';
 const password = 'river lantern cotton orbit 472!';
-// The payload a hostile author would submit. It must reach the DOM as characters
-// and never as an element or a handler.
+/**
+ * Markup a user could legitimately paste and that must be stored and shown as
+ * characters, never as elements. It survives the WAF (which is the point: the
+ * application-layer inertness has to hold for content that is actually stored).
+ */
+const STORED_MARKUP = '<b>bold</b></div><u>under</u> & <i>italic</i>';
+/**
+ * An active payload. Since #24 puts the pinned WAF in front of the real
+ * application, this is now refused at the edge before the route is reached —
+ * asserted explicitly below — so it is no longer the payload used to prove
+ * rendering inertness. Both properties are proven, at the layer that owns them.
+ */
 const HOSTILE =
   '<img src=x onerror=alert(1)></div><script>window.__announcement=1</script>';
 
@@ -210,7 +220,7 @@ test('a publisher and a reader see scoped announcements in isolated contexts and
     await expect(page.getByRole('status')).toHaveCount(0);
     await page.getByLabel('Offering').selectOption(offering);
     await page.getByLabel('Title').fill('Synthetic hostile announcement');
-    await page.getByLabel('Announcement text').fill(HOSTILE);
+    await page.getByLabel('Announcement text').fill(STORED_MARKUP);
     await page
       .getByRole('button', { name: 'Create draft', exact: true })
       .click();
@@ -251,8 +261,11 @@ test('a publisher and a reader see scoped announcements in isolated contexts and
       })
       .click();
     const body = published.locator('.announcement-body');
-    await expect(body).toHaveText(HOSTILE);
-    // The stored payload never became an element, an attribute or a handler.
+    await expect(body).toHaveText(STORED_MARKUP);
+    // The stored payload never became an element.
+    await expect(published.locator('b')).toHaveCount(0);
+    await expect(published.locator('u')).toHaveCount(0);
+    await expect(published.locator('i')).toHaveCount(0);
     await expect(published.locator('img')).toHaveCount(0);
     await expect(published.locator('script')).toHaveCount(0);
     expect(
@@ -260,9 +273,26 @@ test('a publisher and a reader see scoped announcements in isolated contexts and
     ).toBe(false);
     // It is emitted as literal source text, not decoded into markup.
     const html = await published.innerHTML();
-    expect(html).toContain('&lt;img src=x onerror=alert(1)&gt;');
-    expect(html).not.toContain('<img');
+    expect(html).toContain('&lt;b&gt;bold&lt;/b&gt;');
+    expect(html).not.toContain('<b>');
+    expect(html).not.toContain('<u>');
     expect(html).not.toContain('<script>');
+
+    // The active payload is refused by the edge before the application sees it.
+    // This used to be the rendering-inertness probe; now that the WAF is in the
+    // path, the correct assertion is that it never reaches storage at all, and
+    // that no announcement was created for it.
+    const refused = await post(context, '/api/announcements', {
+      offeringId: offering,
+      title: 'Synthetic rejected announcement',
+      body: HOSTILE,
+    });
+    expect(refused.status()).toBe(403);
+    const rejected = await pool.query(
+      'SELECT id FROM announcement WHERE title=$1',
+      ['Synthetic rejected announcement'],
+    );
+    expect(rejected.rowCount).toBe(0);
 
     // The foreign announcement is absent from the listing and unreachable by id.
     await expect(
@@ -330,7 +360,7 @@ test('a publisher and a reader see scoped announcements in isolated contexts and
     );
     expect(retained.rows[0]).toMatchObject({
       status: 'RETIRED',
-      body_plaintext: HOSTILE,
+      body_plaintext: STORED_MARKUP,
     });
 
     // Revoking membership removes reader access on the very next request.
