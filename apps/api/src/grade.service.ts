@@ -1,0 +1,1070 @@
+import { randomUUID } from 'node:crypto';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Inject,
+  Injectable,
+} from '@nestjs/common';
+import { Prisma } from './generated/prisma/client';
+import { DatabaseService } from './database.service';
+import type { AuthenticatedMfa } from './mfa.service';
+import { formatInstant } from './assignment-policy';
+import { lockAssignment } from './eligibility';
+import {
+  academicStaffReaderPredicate,
+  constraintMessage,
+  type Actor,
+  type GrantPair,
+  type SessionActor,
+} from './scoped-authority';
+import { assessAttempts, type ScanState } from './submission-policy';
+import {
+  GRADE_KIND,
+  draftScoreInRange,
+  draftStaleness,
+  staleDraftDescription,
+  type DraftStaleness,
+} from './grade-policy';
+
+type Transaction = Prisma.TransactionClient;
+
+/**
+ * The grants that make the marking surface meaningful. A TA holds `grade.draft`
+ * and not `grade.publish`, so both arms are admitted here while sign-off is a
+ * separate, narrower check. Each arm still carries its own reviewed catalog role
+ * check inside `authorityFor`, so this is a union of narrow grants rather than a
+ * widening of any one of them.
+ */
+const gradeReaderPairs: readonly GrantPair[] = [
+  { action: 'grade.draft', kind: GRADE_KIND },
+  { action: 'grade.read', kind: GRADE_KIND },
+];
+
+const publishPairs: readonly GrantPair[] = [
+  { action: 'grade.publish', kind: GRADE_KIND },
+];
+
+/**
+ * Grades reuse the submission-attempt slice's scan vocabulary. Only a `CLEAN`
+ * receipt is gradable, and an erased receipt is no longer a usable scan state
+ * even though the attempt row is retained as immutable history.
+ */
+type AttemptRow = {
+  id: string;
+  assignmentId: string;
+  personId: string;
+  enrollmentId: string;
+  attemptNumber: number;
+  receivedAt: Date;
+  scanState: ScanState;
+  available: boolean;
+  displayName: string;
+};
+
+type AssignmentRow = {
+  id: string;
+  offeringId: string;
+  courseCode: string;
+  sectionCode: string;
+  termCode: string;
+  title: string;
+  instructions: string;
+  dueAt: Date;
+  dueTimeZone: string;
+  maxScore: number;
+  eligibilityVersion: number;
+  resultsPublishedAt: Date | null;
+};
+
+type DraftRow = {
+  id: string;
+  gradeId: string;
+  assignmentId: string;
+  enrollmentId: string;
+  offeringId: string;
+  personId: string;
+  attemptId: string;
+  attemptNumber: number | null;
+  score: number;
+  feedback: string;
+  eligibilityVersion: number;
+  maximumScore: number;
+  version: number;
+  createdBy: string;
+  confirmedBy: string | null;
+  confirmedAt: Date | null;
+};
+
+/** The values a draft is bound to, as read under the assignment row lock. */
+type CurrentBinding = {
+  eligibilityVersion: number;
+  maximumScore: number;
+  resultsPublished: boolean;
+};
+
+const assignmentColumns = Prisma.sql`course_assignment.id,
+  course_assignment.offering_id AS "offeringId", course.code AS "courseCode",
+  course_offering.section_code AS "sectionCode", term.code AS "termCode",
+  course_assignment.title,
+  course_assignment.instructions_plaintext AS instructions,
+  course_assignment.due_at AS "dueAt",
+  course_assignment.due_time_zone AS "dueTimeZone",
+  course_assignment.max_score AS "maxScore",
+  course_assignment.eligibility_version AS "eligibilityVersion",
+  course_assignment.results_published_at AS "resultsPublishedAt"`;
+
+const draftColumns = Prisma.sql`draft.id, draft.grade_id AS "gradeId",
+  draft.assignment_id AS "assignmentId", draft.enrollment_id AS "enrollmentId",
+  draft.offering_id AS "offeringId", draft.person_id AS "personId",
+  draft.attempt_id AS "attemptId", draft.score,
+  draft.feedback_plaintext AS feedback,
+  draft.eligibility_version AS "eligibilityVersion",
+  draft.maximum_score AS "maximumScore", draft.version,
+  draft.created_by AS "createdBy", draft.confirmed_by AS "confirmedBy",
+  draft.confirmed_at AS "confirmedAt"`;
+
+@Injectable()
+export class GradeService {
+  constructor(
+    @Inject(DatabaseService) private readonly database: DatabaseService,
+  ) {}
+
+  private transaction<Result>(
+    operation: (transaction: Transaction) => Promise<Result>,
+  ) {
+    return this.database.$transaction(operation, {
+      isolationLevel: 'ReadCommitted',
+      timeout: 15000,
+    });
+  }
+
+  private sessionActor(session: AuthenticatedMfa): SessionActor {
+    return {
+      userId: session.userId,
+      authVersion: session.authVersion,
+      challengeId: session.challengeId,
+    };
+  }
+
+  private async actor(
+    transaction: Transaction,
+    session: AuthenticatedMfa,
+  ): Promise<Actor> {
+    const rows = await transaction.$queryRaw<{ personId: string }[]>`
+      SELECT account.person_id AS "personId" FROM user_account account
+      JOIN mfa_challenge challenge ON challenge.user_id = account.id
+      JOIN totp_factor factor ON factor.user_id = account.id
+      WHERE account.id = ${session.userId}::uuid AND account.status = 'ACTIVE'
+      AND account.disabled_at IS NULL AND account.auth_version = ${session.authVersion}
+      AND challenge.id = ${session.challengeId}::uuid
+      AND challenge.auth_version = account.auth_version AND challenge.revoked_at IS NULL
+      AND factor.verified_at IS NOT NULL
+      AND challenge.consumed_at > statement_timestamp() - interval '12 hours'
+      AND challenge.last_activity_at > statement_timestamp() - interval '30 minutes'
+      AND challenge.authenticated_until > statement_timestamp()`;
+    if (!rows[0]) throw new ForbiddenException();
+    return { userId: session.userId, personId: rows[0].personId };
+  }
+
+  /**
+   * Denials are recorded outside the refused transaction so the row survives the
+   * rollback. Only safe identifiers are copied: no score, feedback, name or title
+   * is ever written to a denial row.
+   */
+  private async deny(
+    action: string,
+    actorId?: string,
+    targetId?: string,
+  ): Promise<never> {
+    await this.database.auditEvent.create({
+      data: {
+        action,
+        actorId: actorId ?? null,
+        targetId: targetId ?? null,
+        correlationId: randomUUID(),
+        outcome: 'denied',
+      },
+    });
+    throw new ForbiddenException();
+  }
+
+  private async success(
+    transaction: Transaction,
+    action: string,
+    actorId: string,
+    targetId: string,
+  ) {
+    await transaction.auditEvent.create({
+      data: {
+        action,
+        actorId,
+        targetId,
+        correlationId: randomUUID(),
+        outcome: 'success',
+      },
+    });
+  }
+
+  /**
+   * The marking/authoring predicate: a live narrow grade grant in a covering
+   * scope, a live teaching duty in the exact delivery, **and** no enrollment of
+   * the acting person there. The conflict term is what stops a TA who is also
+   * taking the module from marking their own work, and it is applied per person,
+   * so a second account for the same person is refused on the same ground.
+   */
+  private staffPredicate(
+    session: AuthenticatedMfa,
+    actor: Actor,
+    offeringExpression: Prisma.Sql,
+    pairs: readonly GrantPair[] = gradeReaderPairs,
+  ) {
+    return academicStaffReaderPredicate(
+      this.sessionActor(session),
+      actor,
+      pairs,
+      offeringExpression,
+    );
+  }
+
+  /** Whether the caller may sign a draft off in this exact offering. */
+  private async canPublish(
+    transaction: Transaction,
+    session: AuthenticatedMfa,
+    actor: Actor,
+    offeringId: string,
+  ) {
+    const rows = await transaction.$queryRaw<{ allowed: boolean }[]>(
+      Prisma.sql`SELECT EXISTS (
+        SELECT 1 FROM offering course_offering
+        WHERE course_offering.id = ${offeringId}::uuid
+        AND ${this.staffPredicate(session, actor, Prisma.sql`course_offering.id`, publishPairs)}
+      ) AS allowed`,
+    );
+    return rows[0]?.allowed === true;
+  }
+
+  /** The offerings among `offeringIds` in which the caller may sign off. */
+  private async publishableOfferings(
+    transaction: Transaction,
+    session: AuthenticatedMfa,
+    actor: Actor,
+    offeringIds: readonly string[],
+  ) {
+    if (!offeringIds.length) return new Set<string>();
+    const rows = await transaction.$queryRaw<{ id: string }[]>(
+      Prisma.sql`SELECT course_offering.id FROM offering course_offering
+        WHERE course_offering.id IN (${Prisma.join(
+          offeringIds.map((id) => Prisma.sql`${id}::uuid`),
+        )})
+        AND ${this.staffPredicate(session, actor, Prisma.sql`course_offering.id`, publishPairs)}`,
+    );
+    return new Set(rows.map((row) => row.id));
+  }
+
+  /**
+   * Every attempt of the listed assignments, restricted to a live enrollment so a
+   * withdrawn student's attempts are not treated as gradable work.
+   */
+  private async attemptsFor(
+    transaction: Transaction,
+    assignmentIds: readonly string[],
+  ) {
+    if (!assignmentIds.length) return [];
+    return transaction.$queryRaw<AttemptRow[]>(
+      Prisma.sql`SELECT attempt.id, attempt.assignment_id AS "assignmentId",
+          attempt.person_id AS "personId",
+          attempt.enrollment_id AS "enrollmentId",
+          attempt.attempt_number AS "attemptNumber",
+          attempt.received_at AS "receivedAt",
+          CASE WHEN file.deleted_at IS NULL THEN file.status::text ELSE 'ERROR' END AS "scanState",
+          (file.deleted_at IS NULL) AS available,
+          person.display_name AS "displayName"
+        FROM submission_attempt attempt
+        JOIN private_file file ON file.id = attempt.private_file_id
+        JOIN person ON person.id = attempt.person_id
+        JOIN enrollment enrollment ON enrollment.id = attempt.enrollment_id
+          AND enrollment.status = 'ENROLLED'
+        WHERE attempt.assignment_id IN (${Prisma.join(
+          assignmentIds.map((id) => Prisma.sql`${id}::uuid`),
+        )})
+        ORDER BY attempt.assignment_id, person.display_name, attempt.person_id,
+          attempt.attempt_number`,
+    );
+  }
+
+  private async draftsFor(
+    transaction: Transaction,
+    assignmentIds: readonly string[],
+  ) {
+    if (!assignmentIds.length) return [];
+    return transaction.$queryRaw<DraftRow[]>(
+      Prisma.sql`SELECT ${draftColumns},
+          attempt.attempt_number AS "attemptNumber"
+        FROM grade_draft draft
+        LEFT JOIN submission_attempt attempt ON attempt.id = draft.attempt_id
+        WHERE draft.assignment_id IN (${Prisma.join(
+          assignmentIds.map((id) => Prisma.sql`${id}::uuid`),
+        )})
+        ORDER BY draft.assignment_id, draft.person_id`,
+    );
+  }
+
+  private async draftById(transaction: Transaction, draftId: string) {
+    const rows = await transaction.$queryRaw<DraftRow[]>(
+      Prisma.sql`SELECT ${draftColumns},
+          attempt.attempt_number AS "attemptNumber"
+        FROM grade_draft draft
+        LEFT JOIN submission_attempt attempt ON attempt.id = draft.attempt_id
+        WHERE draft.id = ${draftId}::uuid`,
+    );
+    return rows[0];
+  }
+
+  /**
+   * The derived view of one draft. Staleness is computed here from the stored
+   * binding against the assignment's *current* values, never read from a flag, so
+   * a write that bypassed the protocol cannot make a stale draft look fresh.
+   */
+  private presentDraft(
+    row: DraftRow,
+    current: CurrentBinding,
+    actor: Actor,
+    mayPublish: boolean,
+  ) {
+    const staleness: DraftStaleness = draftStaleness(
+      {
+        eligibilityVersion: row.eligibilityVersion,
+        maximumScore: row.maximumScore,
+      },
+      {
+        eligibilityVersion: current.eligibilityVersion,
+        maximumScore: current.maximumScore,
+      },
+    );
+    const scoreWithinCurrentMaximum = draftScoreInRange(
+      row.score,
+      current.maximumScore,
+    );
+    return {
+      id: row.id,
+      personId: row.personId,
+      enrollmentId: row.enrollmentId,
+      attemptId: row.attemptId,
+      attemptNumber: row.attemptNumber,
+      score: row.score,
+      // Feedback is returned verbatim as text. It is never escaped into markup
+      // and never interpreted, so what a marker typed is exactly what a reader
+      // receives.
+      feedback: row.feedback,
+      maximumScore: row.maximumScore,
+      eligibilityVersion: row.eligibilityVersion,
+      version: row.version,
+      confirmedAt: row.confirmedAt,
+      confirmedByMe: row.confirmedBy === actor.userId,
+      authoredByMe: row.createdBy === actor.userId,
+      stale: staleness !== null,
+      staleReason: staleness,
+      scoreWithinCurrentMaximum,
+      // Only an actor who actually holds the reviewed sign-off action, on a draft
+      // that is still true, may confirm. A drafting TA therefore sees `false`
+      // here even before the route refuses them.
+      canConfirm:
+        mayPublish &&
+        staleness === null &&
+        scoreWithinCurrentMaximum &&
+        !current.resultsPublished,
+      description: staleDraftDescription(staleness),
+    };
+  }
+
+  private effectiveDue(row: AssignmentRow, extended: Date | null) {
+    return extended ?? row.dueAt;
+  }
+
+  private presentStudent(
+    row: AssignmentRow,
+    personId: string,
+    attempts: readonly AttemptRow[],
+    extended: Date | null,
+    draft: DraftRow | undefined,
+    actor: Actor,
+    mayPublish: boolean,
+  ) {
+    const due = this.effectiveDue(row, extended);
+    const assessment = assessAttempts(
+      attempts.map((attempt) => ({
+        id: attempt.id,
+        attemptNumber: attempt.attemptNumber,
+        personId: attempt.personId,
+        receivedAt: attempt.receivedAt,
+        scanState: attempt.available ? attempt.scanState : ('ERROR' as const),
+      })),
+      due,
+    );
+    const current: CurrentBinding = {
+      eligibilityVersion: row.eligibilityVersion,
+      maximumScore: row.maxScore,
+      resultsPublished: row.resultsPublishedAt !== null,
+    };
+    return {
+      personId,
+      displayName: attempts[0]?.displayName ?? 'Enrolled student',
+      enrollmentId: attempts[0]?.enrollmentId ?? null,
+      effectiveDueAt: due,
+      effectiveDueDisplay: formatInstant(due, row.dueTimeZone),
+      deadlineSource: extended ? 'EXTENSION' : 'ASSIGNMENT',
+      eligibleAttemptId: assessment.eligibleAttemptId,
+      eligibleAttemptNumber: assessment.eligibleAttemptNumber,
+      publicationHeld: assessment.publicationHeld,
+      heldBy: assessment.heldBy,
+      lateAttempts: assessment.lateAttempts,
+      aLaterAttemptIsNotEligible: assessment.aLaterAttemptIsNotEligible,
+      draft: draft
+        ? this.presentDraft(draft, current, actor, mayPublish)
+        : null,
+      attempts: attempts.map((attempt) => {
+        const timely = attempt.receivedAt.getTime() <= due.getTime();
+        return {
+          id: attempt.id,
+          attemptNumber: attempt.attemptNumber,
+          receivedAt: attempt.receivedAt,
+          receivedDisplay: formatInstant(attempt.receivedAt, row.dueTimeZone),
+          scanState: attempt.scanState,
+          available: attempt.available,
+          timely,
+        };
+      }),
+    };
+  }
+
+  /**
+   * The marking surface: assignments the caller may grade in, with each enrolled
+   * student's eligible attempt and — for staff only — the draft in progress.
+   *
+   * A student holds `grade.read` but no teaching duty, so the same predicate
+   * yields an empty, un-manageable view for them: there is no path by which a
+   * student could see a draft before #19 publishes a result.
+   */
+  async marking(
+    session: AuthenticatedMfa,
+    query: { assignmentId?: string; offeringId?: string; limit: number },
+  ) {
+    return this.transaction(async (transaction) => {
+      const actor = await this.actor(transaction, session);
+      const assignments = await transaction.$queryRaw<AssignmentRow[]>(
+        Prisma.sql`SELECT ${assignmentColumns}
+          FROM assignment course_assignment
+          JOIN offering course_offering ON course_offering.id = course_assignment.offering_id
+          JOIN course ON course.id = course_offering.course_id
+          JOIN academic_term term ON term.id = course_offering.term_id
+          WHERE course_offering.status <> 'ARCHIVED'
+          AND ${this.staffPredicate(session, actor, Prisma.sql`course_assignment.offering_id`)}
+          ${query.assignmentId ? Prisma.sql`AND course_assignment.id = ${query.assignmentId}::uuid` : Prisma.empty}
+          ${query.offeringId ? Prisma.sql`AND course_assignment.offering_id = ${query.offeringId}::uuid` : Prisma.empty}
+          ORDER BY course_offering.id, course_assignment.due_at, course_assignment.id
+          LIMIT ${query.limit}`,
+      );
+      const offerings = await transaction.$queryRaw<
+        {
+          id: string;
+          courseCode: string;
+          sectionCode: string;
+          termCode: string;
+          status: string;
+        }[]
+      >(
+        Prisma.sql`SELECT course_offering.id, course.code AS "courseCode",
+            course_offering.section_code AS "sectionCode", term.code AS "termCode",
+            course_offering.status::text AS status
+          FROM offering course_offering
+          JOIN course ON course.id = course_offering.course_id
+          JOIN academic_term term ON term.id = course_offering.term_id
+          WHERE course_offering.status <> 'ARCHIVED'
+          AND ${this.staffPredicate(session, actor, Prisma.sql`course_offering.id`)}
+          ORDER BY course.code, course_offering.section_code LIMIT 50`,
+      );
+      const assignmentIds = assignments.map((row) => row.id);
+      // Sequential on purpose: an interactive transaction owns one connection, so
+      // parallel statements would only queue behind each other while obscuring
+      // the order the predicate reads them in.
+      const attempts = await this.attemptsFor(transaction, assignmentIds);
+      const drafts = await this.draftsFor(transaction, assignmentIds);
+      const publishable = await this.publishableOfferings(
+        transaction,
+        session,
+        actor,
+        [...new Set(assignments.map((row) => row.offeringId))],
+      );
+      // Each student's own extension, joined on the exact enrollment, so the
+      // derived timeliness uses the correct effective deadline per person.
+      const extensions = assignmentIds.length
+        ? await transaction.$queryRaw<
+            { assignmentId: string; personId: string; newDueAt: Date }[]
+          >(
+            Prisma.sql`SELECT extension.assignment_id AS "assignmentId",
+                extension.person_id AS "personId",
+                extension.new_due_at AS "newDueAt"
+              FROM extension
+              WHERE extension.assignment_id IN (${Prisma.join(
+                assignmentIds.map((id) => Prisma.sql`${id}::uuid`),
+              )})`,
+          )
+        : [];
+      return {
+        syntheticOnly: true,
+        draftingRequirement:
+          'Drafting requires a live grade.draft grant, a live teaching duty in the same offering and no enrollment of the acting person in it. A draft binds the exact attempt and the eligibility revision and maximum score read under the shared assignment lock; it is not a published result.',
+        manageable: offerings.length > 0,
+        items: assignments.map((row) => {
+          const rows = attempts.filter(
+            (attempt) => attempt.assignmentId === row.id,
+          );
+          const persons = [...new Set(rows.map((attempt) => attempt.personId))];
+          const mayPublish = publishable.has(row.offeringId);
+          return {
+            ...row,
+            dueDisplay: formatInstant(row.dueAt, row.dueTimeZone),
+            resultsPublished: row.resultsPublishedAt !== null,
+            students: persons.map((personId) =>
+              this.presentStudent(
+                row,
+                personId,
+                rows.filter((attempt) => attempt.personId === personId),
+                extensions.find(
+                  (extension) =>
+                    extension.assignmentId === row.id &&
+                    extension.personId === personId,
+                )?.newDueAt ?? null,
+                drafts.find(
+                  (draft) =>
+                    draft.assignmentId === row.id &&
+                    draft.personId === personId,
+                ),
+                actor,
+                mayPublish,
+              ),
+            ),
+          };
+        }),
+        offerings,
+        truncated: assignments.length === query.limit,
+      };
+    });
+  }
+
+  /** One assignment's marking detail; a guessed or foreign identifier denies. */
+  async detail(session: AuthenticatedMfa, assignmentId: string) {
+    const result = await this.marking(session, {
+      assignmentId,
+      limit: 1,
+    });
+    const item = result.items[0];
+    if (!item) {
+      const actor = await this.transaction((transaction) =>
+        this.actor(transaction, session),
+      );
+      await this.deny('grade.read.denied', actor.userId, assignmentId);
+    }
+    return item;
+  }
+
+  /**
+   * Resolves the assignment's offering and refuses a caller who may not draft in
+   * it. A missing assignment and an unauthorized one are the same denial, so the
+   * route is not an existence oracle.
+   */
+  private async draftable(
+    transaction: Transaction,
+    session: AuthenticatedMfa,
+    assignmentId: string,
+    action = 'grade.draft',
+  ) {
+    const actor = await this.actor(transaction, session);
+    const target = (
+      await transaction.$queryRaw<{ offeringId: string; status: string }[]>`
+        SELECT course_assignment.offering_id AS "offeringId",
+          course_offering.status::text AS status
+        FROM assignment course_assignment
+        JOIN offering course_offering ON course_offering.id = course_assignment.offering_id
+        WHERE course_assignment.id = ${assignmentId}::uuid`
+    )[0];
+    if (!target) await this.deny('grade.draft.denied', actor.userId);
+    if (target!.status === 'ARCHIVED')
+      throw new ConflictException(
+        'This offering is archived and does not accept grade drafts',
+      );
+    const allowed = (
+      await transaction.$queryRaw<{ allowed: boolean }[]>(
+        Prisma.sql`SELECT EXISTS (
+          SELECT 1 FROM offering course_offering
+          WHERE course_offering.id = ${target!.offeringId}::uuid
+          AND ${this.staffPredicate(
+            session,
+            actor,
+            Prisma.sql`course_offering.id`,
+            [{ action, kind: GRADE_KIND }],
+          )}
+        ) AS allowed`,
+      )
+    )[0];
+    if (!allowed?.allowed)
+      await this.deny(`${action}.denied`, actor.userId, assignmentId);
+    return { actor, offeringId: target!.offeringId };
+  }
+
+  /**
+   * The attempt a draft may bind. The identifier must name an attempt of this
+   * exact assignment, enrollment and person, and that attempt must be the one the
+   * selection rule currently chooses — the latest timely clean one. A wrong
+   * student or a wrong assignment is a uniform denial; an attempt that is merely
+   * not eligible (pending, rejected, late, or superseded) is a conflict, because
+   * the caller is authorized but the binding is no longer true.
+   */
+  private async bindableAttempt(
+    transaction: Transaction,
+    assignment:
+      AssignmentRow | { id: string; dueTimeZone: string; dueAt: Date },
+    enrollment: { id: string; personId: string },
+    attemptId: string,
+    extendedDueAt: Date | null,
+    actorId: string,
+  ) {
+    const attempts = await transaction.$queryRaw<AttemptRow[]>(
+      Prisma.sql`SELECT attempt.id, attempt.assignment_id AS "assignmentId",
+          attempt.person_id AS "personId",
+          attempt.enrollment_id AS "enrollmentId",
+          attempt.attempt_number AS "attemptNumber",
+          attempt.received_at AS "receivedAt",
+          CASE WHEN file.deleted_at IS NULL THEN file.status::text ELSE 'ERROR' END AS "scanState",
+          (file.deleted_at IS NULL) AS available,
+          person.display_name AS "displayName"
+        FROM submission_attempt attempt
+        JOIN private_file file ON file.id = attempt.private_file_id
+        JOIN person ON person.id = attempt.person_id
+        WHERE attempt.assignment_id = ${assignment.id}::uuid
+        AND attempt.person_id = ${enrollment.personId}::uuid
+        AND attempt.enrollment_id = ${enrollment.id}::uuid
+        ORDER BY attempt.attempt_number`,
+    );
+    const found = attempts.find((attempt) => attempt.id === attemptId);
+    // A name that is not an attempt of this student, this enrollment and this
+    // assignment is not a "not yet" answer; it is not this caller's record at all.
+    if (!found) await this.deny('grade.draft.denied', actorId, attemptId);
+    const named = found!;
+    const assessment = assessAttempts(
+      attempts.map((attempt) => ({
+        id: attempt.id,
+        attemptNumber: attempt.attemptNumber,
+        personId: attempt.personId,
+        receivedAt: attempt.receivedAt,
+        scanState: attempt.available ? attempt.scanState : ('ERROR' as const),
+      })),
+      extendedDueAt ?? assignment.dueAt,
+    );
+    if (assessment.eligibleAttemptId !== attemptId) {
+      const state = named.scanState;
+      throw new ConflictException(
+        state !== 'CLEAN'
+          ? 'A grade draft requires a clean submission attempt; this one is not usable for assessment'
+          : 'That attempt is no longer the selected attempt for this student; recheck the eligibility revision before grading',
+      );
+    }
+    return { attempts, named };
+  }
+
+  /** The exact enrollment named by the caller, in this delivery and still live. */
+  private async liveEnrollment(
+    transaction: Transaction,
+    offeringId: string,
+    enrollmentId: string,
+    actorId: string,
+  ) {
+    const rows = await transaction.$queryRaw<
+      { id: string; personId: string }[]
+    >`SELECT enrollment.id, enrollment.person_id AS "personId"
+      FROM enrollment
+      WHERE enrollment.id = ${enrollmentId}::uuid
+      AND enrollment.offering_id = ${offeringId}::uuid
+      AND enrollment.status = 'ENROLLED'`;
+    if (!rows[0]) await this.deny('grade.draft.denied', actorId, enrollmentId);
+    return rows[0]!;
+  }
+
+  private async extensionFor(
+    transaction: Transaction,
+    assignmentId: string,
+    personId: string,
+  ) {
+    const rows = await transaction.$queryRaw<{ newDueAt: Date }[]>`
+      SELECT new_due_at AS "newDueAt" FROM extension
+      WHERE assignment_id = ${assignmentId}::uuid
+      AND person_id = ${personId}::uuid`;
+    return rows[0]?.newDueAt ?? null;
+  }
+
+  /**
+   * Saves a draft for the exact attempt, score and plain-text feedback.
+   *
+   * Order of operations is the contract:
+   *   1. resolve the owning offering and check `grade.draft` with a live teaching
+   *      duty and no conflict of interest, before any state is read;
+   *   2. take the shared assignment row lock;
+   *   3. read the revision, maximum and publication marker under it, and refuse a
+   *      caller that is not binding to the current ones (`409`, never a silent
+   *      reinterpretation);
+   *   4. validate the named attempt against the selection rule and the score
+   *      against the current maximum;
+   *   5. write the container, the draft and the audit row in one transaction.
+   */
+  async createDraft(
+    session: AuthenticatedMfa,
+    input: {
+      assignmentId: string;
+      enrollmentId: string;
+      attemptId: string;
+      score: number;
+      feedback: string;
+      expectedEligibilityVersion: number;
+      expectedMaximumScore: number;
+    },
+  ) {
+    return this.transaction(async (transaction) => {
+      const { actor, offeringId } = await this.draftable(
+        transaction,
+        session,
+        input.assignmentId,
+      );
+      const state = await lockAssignment(transaction, input.assignmentId);
+      if (!state) await this.deny('grade.draft.denied', actor.userId);
+      if (state!.resultsPublishedAt !== null)
+        throw new ConflictException(
+          'A result has been published for this assignment; ordinary grading is closed',
+        );
+      if (state!.eligibilityVersion !== input.expectedEligibilityVersion)
+        throw new ConflictException(
+          'Stale eligibility revision: recheck the attempt selection before saving a draft',
+        );
+      if (state!.maxScore !== input.expectedMaximumScore)
+        throw new ConflictException(
+          'Stale maximum score: recheck the denominator before saving a draft',
+        );
+      const enrollment = await this.liveEnrollment(
+        transaction,
+        offeringId,
+        input.enrollmentId,
+        actor.userId,
+      );
+      const extended = await this.extensionFor(
+        transaction,
+        input.assignmentId,
+        enrollment.personId,
+      );
+      const { named } = await this.bindableAttempt(
+        transaction,
+        state!,
+        enrollment,
+        input.attemptId,
+        extended,
+        actor.userId,
+      );
+      // Range checks are against the maximum read under the lock, so a score can
+      // never be authored against a denominator that is not current.
+      if (!draftScoreInRange(input.score, state!.maxScore))
+        throw new BadRequestException(
+          `The score must be an integer between 0 and ${state!.maxScore}`,
+        );
+      const existing = (
+        await transaction.$queryRaw<{ id: string }[]>`
+          SELECT draft.id FROM grade_draft draft
+          WHERE draft.assignment_id = ${input.assignmentId}::uuid
+          AND draft.enrollment_id = ${input.enrollmentId}::uuid`
+      )[0];
+      if (existing)
+        throw new ConflictException(
+          'A draft already exists for this student on this assignment; edit that draft instead',
+        );
+      // The container is stable per (assignment, enrollment): a pre-existing row
+      // (for example one created by an earlier failed attempt in the same
+      // transaction history) is reused rather than duplicated.
+      await transaction.$executeRaw`
+        INSERT INTO grade(id, assignment_id, enrollment_id, offering_id, person_id)
+        VALUES (${randomUUID()}::uuid, ${input.assignmentId}::uuid,
+          ${enrollment.id}::uuid, ${offeringId}::uuid,
+          ${enrollment.personId}::uuid)
+        ON CONFLICT (assignment_id, enrollment_id) DO NOTHING`;
+      const grade = (
+        await transaction.$queryRaw<{ id: string }[]>`
+          SELECT grade.id FROM grade
+          WHERE grade.assignment_id = ${input.assignmentId}::uuid
+          AND grade.enrollment_id = ${enrollment.id}::uuid`
+      )[0]!;
+      const draftId = randomUUID();
+      try {
+        await transaction.$executeRaw`
+          INSERT INTO grade_draft(
+            id, grade_id, assignment_id, enrollment_id, offering_id, person_id,
+            attempt_id, score, feedback_plaintext, eligibility_version,
+            maximum_score, created_by
+          ) VALUES (
+            ${draftId}::uuid, ${grade.id}::uuid, ${input.assignmentId}::uuid,
+            ${enrollment.id}::uuid, ${offeringId}::uuid,
+            ${enrollment.personId}::uuid, ${input.attemptId}::uuid,
+            ${input.score}, ${input.feedback}, ${state!.eligibilityVersion},
+            ${state!.maxScore}, ${actor.userId}::uuid
+          )`;
+      } catch (error) {
+        this.mapConstraint(error);
+      }
+      await this.success(
+        transaction,
+        'grade.draft.created',
+        actor.userId,
+        draftId,
+      );
+      const row = await this.draftById(transaction, draftId);
+      return this.presentDraft(
+        row!,
+        {
+          eligibilityVersion: state!.eligibilityVersion,
+          maximumScore: state!.maxScore,
+          resultsPublished: false,
+        },
+        actor,
+        await this.canPublish(transaction, session, actor, offeringId),
+      );
+    });
+  }
+
+  /**
+   * Maps the SQL-boundary refusals onto the same HTTP answers the service would
+   * give, so a direct writer and the API cannot disagree about what a conflict is.
+   */
+  private mapConstraint(error: unknown): never {
+    const message = constraintMessage(error);
+    if (/outside the maximum score|integer between/i.test(message))
+      throw new BadRequestException();
+    if (/already exists|duplicate key/i.test(message))
+      throw new ConflictException(
+        'A draft already exists for this student on this assignment',
+      );
+    if (
+      /eligibility revision|maximum score|published|clean submission attempt|live submission attempt|own assignment attempt|version 0|invalid input/i.test(
+        message,
+      )
+    )
+      throw new ConflictException();
+    throw error;
+  }
+
+  /**
+   * Rewrites a draft. The caller must send the revision, maximum and draft version
+   * it saw; any mismatch is `409`. Withdrawal of a reviewer sign-off is not the
+   * service's choice to make — the row guard clears it whenever the content or the
+   * binding actually changes, so this route cannot preserve a stale confirmation.
+   */
+  async updateDraft(
+    session: AuthenticatedMfa,
+    draftId: string,
+    input: {
+      attemptId?: string;
+      score?: number;
+      feedback?: string;
+      expectedEligibilityVersion: number;
+      expectedMaximumScore: number;
+      expectedVersion: number;
+    },
+  ) {
+    return this.transaction(async (transaction) => {
+      const actor = await this.actor(transaction, session);
+      const existing = await this.draftById(transaction, draftId);
+      if (!existing) throw new ForbiddenException();
+      const allowed = (
+        await transaction.$queryRaw<{ allowed: boolean }[]>(
+          Prisma.sql`SELECT EXISTS (
+            SELECT 1 FROM offering course_offering
+            WHERE course_offering.id = ${existing.offeringId}::uuid
+            AND ${this.staffPredicate(session, actor, Prisma.sql`course_offering.id`)}
+          ) AS allowed`,
+        )
+      )[0];
+      if (!allowed?.allowed)
+        await this.deny('grade.draft.denied', actor.userId, draftId);
+      const state = await lockAssignment(transaction, existing.assignmentId);
+      if (!state) throw new ForbiddenException();
+      if (state.resultsPublishedAt !== null)
+        throw new ConflictException(
+          'A result has been published for this assignment; ordinary grading is closed',
+        );
+      if (state.eligibilityVersion !== input.expectedEligibilityVersion)
+        throw new ConflictException(
+          'Stale eligibility revision: recheck the attempt selection before saving this draft',
+        );
+      if (state.maxScore !== input.expectedMaximumScore)
+        throw new ConflictException(
+          'Stale maximum score: recheck the denominator before saving this draft',
+        );
+      if (existing.version !== input.expectedVersion)
+        throw new ConflictException();
+      const enrollment = {
+        id: existing.enrollmentId,
+        personId: existing.personId,
+      };
+      const extended = await this.extensionFor(
+        transaction,
+        existing.assignmentId,
+        existing.personId,
+      );
+      // The attempt that will be stored must be the one the selection rule
+      // currently chooses. Naming the superseded attempt is a conflict, not a
+      // silent rebind.
+      const attemptId = input.attemptId ?? existing.attemptId;
+      await this.bindableAttempt(
+        transaction,
+        state,
+        enrollment,
+        attemptId,
+        extended,
+        actor.userId,
+      );
+      const score = input.score ?? existing.score;
+      if (!draftScoreInRange(score, state.maxScore))
+        throw new BadRequestException(
+          `The score must be an integer between 0 and ${state.maxScore}`,
+        );
+      try {
+        const updated = await transaction.$executeRaw`
+          UPDATE grade_draft SET
+            attempt_id = ${attemptId}::uuid,
+            score = ${score},
+            feedback_plaintext = ${input.feedback ?? existing.feedback},
+            eligibility_version = ${state.eligibilityVersion},
+            maximum_score = ${state.maxScore}
+          WHERE id = ${draftId}::uuid AND version = ${input.expectedVersion}`;
+        if (!updated) throw new ConflictException();
+      } catch (error) {
+        if (error instanceof ConflictException) throw error;
+        this.mapConstraint(error);
+      }
+      await this.success(
+        transaction,
+        'grade.draft.updated',
+        actor.userId,
+        draftId,
+      );
+      const row = await this.draftById(transaction, draftId);
+      return this.presentDraft(
+        row!,
+        {
+          eligibilityVersion: state.eligibilityVersion,
+          maximumScore: state.maxScore,
+          resultsPublished: false,
+        },
+        actor,
+        await this.canPublish(transaction, session, actor, existing.offeringId),
+      );
+    });
+  }
+
+  /**
+   * Reviewer sign-off over the exact stored draft.
+   *
+   * The action is `grade.publish`, which the reviewed catalog grants to an
+   * instructor and not to a teaching assistant. Planting a `grade.publish` grant
+   * on a TA role therefore authorizes nothing: the catalog, not the grant row,
+   * decides which roles may hold it. This is not publication — #19 publishes an
+   * immutable revision — but it is the reviewed distinction between drafting and
+   * signing off.
+   */
+  async confirmDraft(
+    session: AuthenticatedMfa,
+    draftId: string,
+    input: {
+      expectedEligibilityVersion: number;
+      expectedMaximumScore: number;
+      expectedVersion: number;
+    },
+  ) {
+    return this.transaction(async (transaction) => {
+      const actor = await this.actor(transaction, session);
+      const existing = await this.draftById(transaction, draftId);
+      if (!existing) throw new ForbiddenException();
+      const allowed = (
+        await transaction.$queryRaw<{ allowed: boolean }[]>(
+          Prisma.sql`SELECT EXISTS (
+            SELECT 1 FROM offering course_offering
+            WHERE course_offering.id = ${existing.offeringId}::uuid
+            AND ${this.staffPredicate(session, actor, Prisma.sql`course_offering.id`, publishPairs)}
+          ) AS allowed`,
+        )
+      )[0];
+      if (!allowed?.allowed)
+        await this.deny('grade.publish.denied', actor.userId, draftId);
+      const state = await lockAssignment(transaction, existing.assignmentId);
+      if (!state) throw new ForbiddenException();
+      if (state.resultsPublishedAt !== null)
+        throw new ConflictException(
+          'A result has been published for this assignment; ordinary grading is closed',
+        );
+      if (state.eligibilityVersion !== input.expectedEligibilityVersion)
+        throw new ConflictException(
+          'Stale eligibility revision: the draft must be rechecked before it can be signed off',
+        );
+      if (state.maxScore !== input.expectedMaximumScore)
+        throw new ConflictException(
+          'Stale maximum score: the draft must be rechecked before it can be signed off',
+        );
+      if (existing.version !== input.expectedVersion)
+        throw new ConflictException();
+      // The *stored* binding must also still be the current one: passing the
+      // current values is not the same as having revalidated the draft against
+      // them.
+      if (
+        draftStaleness(
+          {
+            eligibilityVersion: existing.eligibilityVersion,
+            maximumScore: existing.maximumScore,
+          },
+          {
+            eligibilityVersion: state.eligibilityVersion,
+            maximumScore: state.maxScore,
+          },
+        ) !== null
+      )
+        throw new ConflictException(
+          'This draft is stale; recheck the attempt selection and the score range first',
+        );
+      if (!draftScoreInRange(existing.score, state.maxScore))
+        throw new ConflictException(
+          'This draft score is outside the current maximum; recheck it first',
+        );
+      try {
+        const updated = await transaction.$executeRaw`
+          UPDATE grade_draft SET confirmed_by = ${actor.userId}::uuid,
+            confirmed_at = clock_timestamp()
+          WHERE id = ${draftId}::uuid AND version = ${input.expectedVersion}`;
+        if (!updated) throw new ConflictException();
+      } catch (error) {
+        if (error instanceof ConflictException) throw error;
+        this.mapConstraint(error);
+      }
+      await this.success(
+        transaction,
+        'grade.draft.confirmed',
+        actor.userId,
+        draftId,
+      );
+      const row = await this.draftById(transaction, draftId);
+      return this.presentDraft(
+        row!,
+        {
+          eligibilityVersion: state.eligibilityVersion,
+          maximumScore: state.maxScore,
+          resultsPublished: false,
+        },
+        actor,
+        true,
+      );
+    });
+  }
+}

@@ -118,6 +118,8 @@ model UserAccount {
   authoredExtensions    Extension[]            @relation("ExtensionAuthor")
   editedExtensions      Extension[]            @relation("ExtensionEditor")
   submissionAttempts    SubmissionAttempt[]    @relation("SubmissionAttemptAuthor")
+  authoredGradeDrafts   GradeDraft[]           @relation("GradeDraftAuthor")
+  confirmedGradeDrafts  GradeDraft[]           @relation("GradeDraftConfirmer")
 
   @@unique([id, personId])
   @@index([personId])
@@ -532,6 +534,7 @@ model Enrollment {
   changedByUser  UserAccount            @relation("EnrollmentChangedBy", fields: [changedBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
   extensions     Extension[]
   attempts       SubmissionAttempt[]
+  grades         Grade[]
 
   @@unique([id, offeringId])
   @@unique([id, personId, offeringId])
@@ -566,6 +569,7 @@ model Assignment {
   editor              UserAccount @relation("AssignmentEditor", fields: [updatedBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
   extensions          Extension[]
   attempts            SubmissionAttempt[]
+  grades              Grade[]
 
   @@unique([id, offeringId])
   @@index([offeringId, dueAt])
@@ -775,10 +779,84 @@ model SubmissionAttempt {
   enrollment    Enrollment  @relation(fields: [enrollmentId, personId, offeringId], references: [id, personId, offeringId], onDelete: Restrict, onUpdate: NoAction)
   privateFile   PrivateFile @relation(fields: [privateFileId, offeringId, personId], references: [id, offeringId, ownerPersonId], onDelete: Restrict, onUpdate: NoAction)
   author        UserAccount @relation("SubmissionAttemptAuthor", fields: [createdBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  gradeDrafts   GradeDraft[]
 
   @@unique([privateFileId])
   @@unique([assignmentId, attemptNumber])
+  // Key target for `grade_draft`'s composite reference: a draft can only point at
+  // an attempt of the very same assignment, enrollment and person.
+  @@unique([id, assignmentId, enrollmentId, personId], map: "submission_attempt_grade_identity")
   @@index([assignmentId, attemptNumber(sort: Desc)], map: "submission_attempt_assignment")
   @@index([assignmentId, personId, attemptNumber(sort: Desc)], map: "submission_attempt_student")
   @@map("submission_attempt")
+}
+
+/// The stable assessment container for exactly one exact student and one exact
+/// assignment. It carries no score and no feedback: the mutable authored state is
+/// `grade_draft`, and the immutable published revision is #19's table. The two
+/// composite foreign keys bind the container to its own assignment and to the
+/// exact enrollment of the exact person, so a same-offering wrong-student write
+/// fails relationally rather than only in a service comparison.
+model Grade {
+  id           String       @id @db.Uuid
+  assignmentId String       @map("assignment_id") @db.Uuid
+  enrollmentId String       @map("enrollment_id") @db.Uuid
+  offeringId   String       @map("offering_id") @db.Uuid
+  personId     String       @map("person_id") @db.Uuid
+  version      Int          @default(0)
+  createdAt    DateTime     @default(dbgenerated("clock_timestamp()")) @map("created_at") @db.Timestamptz
+  updatedAt    DateTime     @default(dbgenerated("clock_timestamp()")) @map("updated_at") @db.Timestamptz
+  assignment   Assignment   @relation(fields: [assignmentId, offeringId], references: [id, offeringId], onDelete: Restrict, onUpdate: NoAction)
+  enrollment   Enrollment   @relation(fields: [enrollmentId, personId, offeringId], references: [id, personId, offeringId], onDelete: Restrict, onUpdate: NoAction)
+  draft        GradeDraft?
+
+  @@unique([assignmentId, enrollmentId])
+  // Key target for the draft's composite reference to its own container.
+  @@unique([id, assignmentId, enrollmentId, personId])
+  @@index([assignmentId, personId], map: "grade_assignment")
+  @@index([enrollmentId], map: "grade_enrollment")
+  @@map("grade")
+}
+
+/// The mutable draft a member of staff authors for one grade container.
+///
+/// `eligibility_version` and `maximum_score` are the values the author read under
+/// the shared assignment row lock, never values re-derived afterwards: staleness
+/// is derived by comparing them with the assignment's *current* values, so a
+/// newly eligible attempt or a pre-publication maximum-score change makes the
+/// draft visibly stale and unpublishable until it is explicitly revalidated.
+/// Nothing here is published, and no student route reads this table.
+model GradeDraft {
+  id                String         @id @db.Uuid
+  gradeId           String         @unique @map("grade_id") @db.Uuid
+  assignmentId      String         @map("assignment_id") @db.Uuid
+  enrollmentId      String         @map("enrollment_id") @db.Uuid
+  offeringId        String         @map("offering_id") @db.Uuid
+  personId          String         @map("person_id") @db.Uuid
+  attemptId         String         @map("attempt_id") @db.Uuid
+  score             Int
+  feedbackPlaintext String         @default("") @map("feedback_plaintext") @db.VarChar(4000)
+  eligibilityVersion Int           @map("eligibility_version")
+  maximumScore      Int            @map("maximum_score")
+  /// Reviewer sign-off over this exact content and binding. It is not publication
+  /// (#19 owns that); it is the narrow action a TA does not hold, and the guard
+  /// withdraws it whenever score, feedback, attempt or bound revisions change.
+  confirmedBy       String?        @map("confirmed_by") @db.Uuid
+  confirmedAt       DateTime?      @map("confirmed_at") @db.Timestamptz
+  version           Int            @default(0)
+  createdBy         String         @map("created_by") @db.Uuid
+  createdAt         DateTime       @default(dbgenerated("clock_timestamp()")) @map("created_at") @db.Timestamptz
+  updatedAt         DateTime       @default(dbgenerated("clock_timestamp()")) @map("updated_at") @db.Timestamptz
+  grade             Grade          @relation(fields: [gradeId, assignmentId, enrollmentId, personId], references: [id, assignmentId, enrollmentId, personId], onDelete: Restrict, onUpdate: NoAction)
+  attempt           SubmissionAttempt @relation(fields: [attemptId, assignmentId, enrollmentId, personId], references: [id, assignmentId, enrollmentId, personId], onDelete: Restrict, onUpdate: NoAction)
+  author            UserAccount    @relation("GradeDraftAuthor", fields: [createdBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  confirmer         UserAccount?   @relation("GradeDraftConfirmer", fields: [confirmedBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+  // `grade_id` is already unique (one draft per container). This wider key exists
+  // because the composite reference above needs a matching unique target.
+  @@unique([gradeId, assignmentId, enrollmentId, personId])
+  @@index([assignmentId, personId], map: "grade_draft_assignment")
+  @@index([createdBy], map: "grade_draft_author")
+  @@index([attemptId], map: "grade_draft_attempt")
+  @@map("grade_draft")
 }

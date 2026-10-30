@@ -855,6 +855,76 @@ test('forwards only the allowlisted submission routes and bounds the assignment 
   assert.equal(seen.length, forwardedBefore);
 });
 
+test('forwards only the allowlisted grade-draft routes and nothing that could publish', async () => {
+  const assignmentId = '10000000-0000-4000-8000-0000000000ad';
+  const draftId = '10000000-0000-4000-8000-0000000000ae';
+  const seen: string[] = [];
+  mockFetch(async (input) => {
+    seen.push(String(input));
+    return Response.json({ status: 'accepted' }, { status: 201 });
+  });
+
+  for (const path of [
+    `/api/grades/drafts/${draftId}/update`,
+    `/api/grades/drafts/${draftId}/confirm`,
+    '/api/grades/drafts',
+  ]) {
+    const response = await POST(
+      new Request(`http://127.0.0.1:3000${path}`, {
+        method: 'POST',
+        body: '{}',
+      }),
+    );
+    assert.equal(response.status, 201, path);
+    assert.equal(response.headers.get('cache-control'), 'private, no-store');
+  }
+  assert.equal(seen.length, 3);
+  const marking = await GET(
+    new Request('http://127.0.0.1:3000/api/grades/assignments'),
+  );
+  assert.equal(marking.status, 201);
+  const detail = await GET(
+    new Request(`http://127.0.0.1:3000/api/grades/assignments/${assignmentId}`),
+  );
+  assert.equal(detail.status, 201);
+  assert.equal(seen.length, 5);
+
+  // A JSON-only route keeps the small cap: a body over 16 KiB is refused before
+  // the backend sees it, because a grade body is a short score and a note.
+  const forwardedBefore = seen.length;
+  const oversized = await POST(
+    new Request('http://127.0.0.1:3000/api/grades/drafts', {
+      method: 'POST',
+      headers: { 'content-length': String(17 * 1024) },
+      body: 'x'.repeat(17 * 1024),
+    }),
+  );
+  assert.equal(oversized.status, 413);
+  assert.equal(seen.length, forwardedBefore);
+
+  // There is no proxy route that could publish, delete or read a draft list.
+  for (const [method, path] of [
+    ['GET', '/api/grades/drafts'],
+    ['POST', `/api/grades/assignments/${assignmentId}`],
+    ['POST', `/api/grades/drafts/${draftId}`],
+    ['POST', `/api/grades/drafts/${draftId}/publish`],
+    ['DELETE', `/api/grades/drafts/${draftId}`],
+    ['GET', `/api/grades/assignments/${assignmentId}/${draftId}`],
+  ] as const) {
+    const response =
+      method === 'DELETE'
+        ? await PUT(new Request(`http://127.0.0.1:3000${path}`, { method }))
+        : method === 'GET'
+          ? await GET(new Request(`http://127.0.0.1:3000${path}`))
+          : await POST(new Request(`http://127.0.0.1:3000${path}`, { method }));
+    assert.ok(
+      response.status === 404 || response.status === 405,
+      `${method} ${path} => ${response.status}`,
+    );
+  }
+  assert.equal(seen.length, forwardedBefore);
+});
+
 test('relays only the documented attachment dispositions and never other download headers', async () => {
   const fileId = '10000000-0000-4000-8000-0000000000ab';
   const approved =

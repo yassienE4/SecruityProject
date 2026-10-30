@@ -1,6 +1,6 @@
 export async function accountRequest(
   path: string,
-  body: Record<string, string>,
+  body: Record<string, string | number>,
 ): Promise<unknown> {
   const options = {
     cache: 'no-store' as const,

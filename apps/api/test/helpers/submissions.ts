@@ -28,7 +28,13 @@ export async function resetSubmissions(database: Database) {
   // `private_file`, so every dependent history table is truncated in the same
   // statement. Truncating `private_file` alone is refused by those keys. Only
   // the migration identity may issue this, never a runtime role.
-  await database.query('TRUNCATE private_file, submission_attempt, material');
+  //
+  // `grade_draft` also references `submission_attempt` (a draft names the exact
+  // attempt it grades) and `grade` in turn, so the whole dependent chain is
+  // cleared together; a subset is refused by PostgreSQL.
+  await database.query(
+    'TRUNCATE grade_draft, grade, private_file, submission_attempt, material',
+  );
 }
 
 /**

@@ -44,6 +44,8 @@ const routes = new Map([
   ['/api/materials/upload', 'POST'],
   ['/api/submissions', 'GET, POST'],
   ['/api/submissions/marking', 'GET'],
+  ['/api/grades/assignments', 'GET'],
+  ['/api/grades/drafts', 'POST'],
 ]);
 
 /**
@@ -257,6 +259,14 @@ async function proxy(request: Request) {
       : undefined) ??
     (/^\/api\/submissions\/[0-9a-f-]{36}$/.test(url.pathname)
       ? 'GET'
+      : undefined) ??
+    (/^\/api\/grades\/assignments\/[0-9a-f-]{36}$/.test(url.pathname)
+      ? 'GET'
+      : undefined) ??
+    (/^\/api\/grades\/drafts\/[0-9a-f-]{36}\/(update|confirm)$/.test(
+      url.pathname,
+    )
+      ? 'POST'
       : undefined) ??
     (/^\/api\/assignments\/[0-9a-f-]{36}$/.test(url.pathname)
       ? 'GET'

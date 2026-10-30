@@ -21,6 +21,7 @@ export default function HomePage() {
         <Link href="/enrollment">Enrollment</Link>
         <Link href="/assignments">Assignments</Link>
         <Link href="/submissions">Submissions</Link>
+        <Link href="/grades">Grade drafts</Link>
       </header>
       <section className="intro" aria-labelledby="title">
         <p className="eyebrow">KH6000CMD · SECURITY COURSEWORK</p>
