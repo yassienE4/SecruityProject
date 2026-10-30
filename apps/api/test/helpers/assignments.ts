@@ -104,8 +104,13 @@ export async function seedTeachingDuty(
 ) {
   disposable();
   const id = randomUUID();
+  // The row always starts live: `teaching_assignment_guard` refuses an INSERT
+  // that already carries a revocation, because a duty is revoked by the
+  // transition, not by being born ended. An already-ended duty is therefore
+  // written the way the guard itself writes it — insert live, then revoke in a
+  // second statement so the membership projection is revoked too.
   await database.query(
-    'INSERT INTO teaching_assignment(id,relationship_id,offering_id,user_id,person_id,duty,changed_by,revoked_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
+    'INSERT INTO teaching_assignment(id,relationship_id,offering_id,user_id,person_id,duty,changed_by) VALUES ($1,$2,$3,$4,$5,$6,$7)',
     [
       id,
       randomUUID(),
@@ -114,7 +119,6 @@ export async function seedTeachingDuty(
       input.personId,
       input.duty ?? 'INSTRUCTOR',
       input.changedBy,
-      input.revokedAt ?? null,
     ],
   );
   if (input.revokedAt)

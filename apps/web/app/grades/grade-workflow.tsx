@@ -57,6 +57,13 @@ type StudentRow = {
   publicationHeld: boolean;
   lateAttempts: number;
   aLaterAttemptIsNotEligible: boolean;
+  publication: {
+    ready: boolean;
+    blockers: string[];
+    description: string;
+    canPublish: boolean;
+    publishedAt: string | null;
+  };
   draft: DraftView | null;
   attempts: AttemptView[];
 };
@@ -157,6 +164,88 @@ function DraftSummary({ draft }: { draft: DraftView }) {
       </p>
       <FeedbackText text={draft.feedback} />
     </>
+  );
+}
+
+/**
+ * The publication decision for one student's draft.
+ *
+ * Every word here comes from the server's own readiness decision: the blockers,
+ * the plain-language description and the single `canPublish` flag. Nothing is
+ * disabled by a client-side guess about the deadline, the scans or the role, and
+ * the form carries `method="post"` so a pre-hydration submit can never put the
+ * expectations in a URL.
+ */
+function PublicationPanel({
+  assignment,
+  student,
+  draft,
+  hydrated,
+  busy,
+  onPublish,
+}: {
+  assignment: AssignmentRow;
+  student: StudentRow;
+  draft: DraftView;
+  hydrated: boolean;
+  busy: boolean;
+  onPublish: () => void;
+}) {
+  const publication = student.publication;
+  return (
+    <section aria-label={`Publication for ${student.displayName}`}>
+      <h5>Publication</h5>
+      {publication.publishedAt ? (
+        <p role="status">
+          A result has been released for this student. The published revision is
+          immutable and the assignment&apos;s denominator is frozen.
+        </p>
+      ) : (
+        <>
+          <p>{publication.description}</p>
+          {publication.blockers.length > 0 && (
+            <p role="status">
+              Release is blocked: {publication.blockers.join(', ')}. A blocked
+              release is never forced, and no result is written while any of
+              these holds.
+            </p>
+          )}
+          {student.publicationHeld && (
+            <p>
+              A relevant timely attempt is still waiting for its scan. A pending
+              scan is never skipped to release a result early.
+            </p>
+          )}
+          <form
+            method="post"
+            onSubmit={(event) => {
+              event.preventDefault();
+              onPublish();
+            }}
+          >
+            <fieldset
+              disabled={
+                !hydrated ||
+                busy ||
+                !publication.canPublish ||
+                draft.confirmedAt === null ||
+                publication.publishedAt !== null
+              }
+            >
+              <button type="submit">
+                Publish this result to {student.displayName}
+              </button>
+            </fieldset>
+          </form>
+          <p>
+            Publishing needs the reviewed instructor action, a signed-off draft
+            bound to the current revision, the passed effective deadline with no
+            unresolved scan, and an assignment whose denominator is still{' '}
+            {assignment.maxScore}.
+          </p>
+        </>
+      )}
+    </section>
   );
 }
 
@@ -299,6 +388,27 @@ export function GradeWorkflow() {
           expectedVersion: draft.version,
         }),
       'Draft signed off over this exact content and binding. This is not publication: releasing a result is a separate, later step.',
+    );
+  }
+
+  /**
+   * Release the student's confirmed draft.
+   *
+   * The three expectations are the ones the marker is looking at, sent back
+   * explicitly: the eligibility revision, the denominator and the draft version.
+   * The route re-reads them under the shared assignment lock and refuses a
+   * mismatch rather than reinterpreting it, so a stale screen can never release a
+   * value it did not show.
+   */
+  function submitPublish(assignment: AssignmentRow, draft: DraftView) {
+    void act(
+      () =>
+        accountRequest(`/api/grades/drafts/${draft.id}/publish`, {
+          expectedEligibilityVersion: assignment.eligibilityVersion,
+          expectedMaximumScore: assignment.maxScore,
+          expectedVersion: draft.version,
+        }),
+      'Result released to that one student. The denominator is now frozen, ordinary grading for this assignment is closed, and the published revision is immutable.',
     );
   }
 
@@ -511,6 +621,16 @@ export function GradeWorkflow() {
                                   assistant may draft but never sign off.
                                 </p>
                               )}
+                              <PublicationPanel
+                                assignment={assignment}
+                                student={student}
+                                draft={draft}
+                                hydrated={hydrated}
+                                busy={busy}
+                                onPublish={() =>
+                                  submitPublish(assignment, draft)
+                                }
+                              />
                             </>
                           ) : (
                             <>

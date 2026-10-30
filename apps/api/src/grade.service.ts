@@ -540,7 +540,10 @@ export class GradeService {
         // Only a holder of the reviewed sign-off action is ever told `true`, so a
         // drafting TA's row says `false` before the route refuses them.
         canPublish: mayPublish && readiness.ready,
-        publishedAt: row.resultsPublishedAt,
+        // *This student's* release instant, not the assignment's marker: one
+        // student's publication must never make a classmate's row read as
+        // released.
+        publishedAt: published[published.length - 1]?.publishedAt ?? null,
       },
       results: published.map((entry) => this.presentPublished(entry)),
       attempts: attempts.map((attempt) => {

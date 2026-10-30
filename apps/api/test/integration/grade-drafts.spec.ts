@@ -521,7 +521,8 @@ describe('grade drafts and feedback through HTTP and real PostgreSQL', () => {
     expect(
       (
         await admin.query(
-          "SELECT count(*)::int AS total FROM audit_event WHERE action='grade.draft.created' AND outcome='success'",
+          "SELECT count(*)::int AS total FROM audit_event WHERE action='grade.draft.created' AND outcome='success' AND target_id=$1",
+          [created.body.id],
         )
       ).rows[0].total,
     ).toBe(1);
