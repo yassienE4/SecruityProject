@@ -34,7 +34,9 @@ export const environmentSchema = z
      */
     TRUSTED_PROXY_ADDRESSES: z
       .string()
-      .regex(/^\s*((\d{1,3}\.){3}\d{1,3}|[0-9a-fA-F:]+)(\s*,\s*((\d{1,3}\.){3}\d{1,3}|[0-9a-fA-F:]+))*\s*$/)
+      .regex(
+        /^\s*((\d{1,3}\.){3}\d{1,3}|[0-9a-fA-F:]+)(\s*,\s*((\d{1,3}\.){3}\d{1,3}|[0-9a-fA-F:]+))*\s*$/,
+      )
       .optional(),
     /**
      * Shared secret proving a request really came through the local edge. On

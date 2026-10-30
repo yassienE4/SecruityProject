@@ -1,8 +1,4 @@
-import {
-  signalTree,
-  startProcess,
-  webEnvironment,
-} from './local-process.mjs';
+import { signalTree, startProcess, webEnvironment } from './local-process.mjs';
 import {
   edgeContainer,
   edgeExists,
