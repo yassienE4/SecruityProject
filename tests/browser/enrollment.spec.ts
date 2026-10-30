@@ -11,6 +11,7 @@ import {
   seedMembershipOffering,
   seedTeachingRole,
 } from '../../apps/api/test/helpers/membership';
+import { resetAttemptLedger } from '../../apps/api/test/helpers/attempts';
 
 const apiRequire = createRequire(resolve('apps/api/package.json'));
 const { Pool } = apiRequire('pg');
@@ -58,6 +59,13 @@ test('a delegated registrar enrolls and withdraws a student through the real Nex
     connectionString: process.env.MIGRATION_DATABASE_URL,
   });
   try {
+    // The browser suite shares one database and one loopback client address with
+    // the activation throttle ledger, so clear it before creating actors. Without
+    // this the spec is order-dependent: earlier journeys spend the shared 30/15min
+    // bucket and a later activation is refused with 403 for reasons unrelated to
+    // what this case is proving. The limiter itself is unchanged and is asserted
+    // directly in the invitation and MFA specs.
+    await resetAttemptLedger(pool);
     const registrarId = randomUUID();
     const registrarPerson = randomUUID();
     const registrarToken = randomBytes(32).toString('base64url');
@@ -347,6 +355,13 @@ test('a delegated registrar cannot grant a teaching title but can staff a review
     connectionString: process.env.MIGRATION_DATABASE_URL,
   });
   try {
+    // The browser suite shares one database and one loopback client address with
+    // the activation throttle ledger, so clear it before creating actors. Without
+    // this the spec is order-dependent: earlier journeys spend the shared 30/15min
+    // bucket and a later activation is refused with 403 for reasons unrelated to
+    // what this case is proving. The limiter itself is unchanged and is asserted
+    // directly in the invitation and MFA specs.
+    await resetAttemptLedger(pool);
     const registrarId = randomUUID();
     const registrarPerson = randomUUID();
     const registrarToken = randomBytes(32).toString('base64url');
