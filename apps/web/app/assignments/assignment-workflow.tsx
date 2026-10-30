@@ -163,14 +163,18 @@ export function AssignmentWorkflow() {
   const [offering, setOffering] = useState('');
   const [editing, setEditing] = useState<ManagedRow | null>(null);
   const [extensionFor, setExtensionFor] = useState<ManagedRow | null>(null);
-  const [editingExtension, setEditingExtension] =
-    useState<ExtensionRow | null>(null);
+  const [editingExtension, setEditingExtension] = useState<ExtensionRow | null>(
+    null,
+  );
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<Feedback>(null);
   const submitting = useRef(false);
 
-  async function read<T>(path: string, signal?: AbortSignal): Promise<T | null> {
+  async function read<T>(
+    path: string,
+    signal?: AbortSignal,
+  ): Promise<T | null> {
     const response = await fetch(path, {
       cache: 'no-store',
       credentials: 'same-origin',
@@ -244,11 +248,7 @@ export function AssignmentWorkflow() {
     }
   }
 
-  function instantFrom(
-    fields: FormData,
-    dueField: string,
-    zoneField: string,
-  ) {
+  function instantFrom(fields: FormData, dueField: string, zoneField: string) {
     const wallClock = String(fields.get(dueField) ?? '').trim();
     const timeZone = String(fields.get(zoneField) ?? '').trim();
     if (!wallClock || !timeZone) return null;
@@ -459,9 +459,9 @@ export function AssignmentWorkflow() {
 
       {managed && !managed.manageable && (
         <p>
-          No offering is manageable from your current authority. Assignment setup,
-          editing and per-student extensions need the exact assignment grant and a
-          live teaching duty in the same delivery.
+          No offering is manageable from your current authority. Assignment
+          setup, editing and per-student extensions need the exact assignment
+          grant and a live teaching duty in the same delivery.
         </p>
       )}
 
@@ -469,9 +469,9 @@ export function AssignmentWorkflow() {
         <>
           <h2>Assignments you may manage</h2>
           <p>
-            These are the offerings where you currently hold a live teaching duty
-            and the exact assignment grant. An offering-scoped grant never widens
-            to a sibling offering.
+            These are the offerings where you currently hold a live teaching
+            duty and the exact assignment grant. An offering-scoped grant never
+            widens to a sibling offering.
           </p>
           {managed.offerings.length > 0 && (
             <>
@@ -517,8 +517,8 @@ export function AssignmentWorkflow() {
                     </p>
                     <p>
                       <strong>Eligibility version:</strong>{' '}
-                      {row.eligibilityVersion} ·{' '}
-                      <strong>Version:</strong> {row.version}
+                      {row.eligibilityVersion} · <strong>Version:</strong>{' '}
+                      {row.version}
                     </p>
                     <p>
                       {row.resultsPublished
@@ -547,7 +547,6 @@ export function AssignmentWorkflow() {
                     >
                       Extend one student on {row.title}
                     </button>
-
                     <h4>Individual extensions</h4>
                     {!row.extensions.length && (
                       <p>No student-specific extension on this assignment.</p>
@@ -571,7 +570,8 @@ export function AssignmentWorkflow() {
                               setExtensionFor(null);
                             }}
                           >
-                            Edit extension for {extension.displayName ?? 'student'}
+                            Edit extension for{' '}
+                            {extension.displayName ?? 'student'}
                           </button>
                         </li>
                       ))}
@@ -632,8 +632,8 @@ export function AssignmentWorkflow() {
                   aria-describedby="assignment-edit-due-help"
                 />
                 <p id="assignment-edit-due-help">
-                  The instant is stored in UTC; this zone is only how it is shown.
-                  A fixed offset such as +02:00 is refused.
+                  The instant is stored in UTC; this zone is only how it is
+                  shown. A fixed offset such as +02:00 is refused.
                 </p>
                 <label htmlFor="assignment-edit-score">Maximum score</label>
                 <input
@@ -649,8 +649,8 @@ export function AssignmentWorkflow() {
                   aria-describedby="assignment-edit-score-help"
                 />
                 <p id="assignment-edit-score-help">
-                  A whole number between 1 and 10000. It is frozen after the first
-                  publication.
+                  A whole number between 1 and 10000. It is frozen after the
+                  first publication.
                 </p>
                 <button type="submit">Save assignment</button>{' '}
                 <button type="button" onClick={() => setEditing(null)}>
@@ -665,10 +665,10 @@ export function AssignmentWorkflow() {
               <fieldset disabled={busy}>
                 <legend>Record one student&apos;s extension</legend>
                 <p>
-                  Only a student currently enrolled in{' '}
-                  {extensionFor.courseCode} {extensionFor.sectionCode} can be
-                  chosen. The new deadline must fall after the assignment
-                  deadline and within one year of it.
+                  Only a student currently enrolled in {extensionFor.courseCode}{' '}
+                  {extensionFor.sectionCode} can be chosen. The new deadline
+                  must fall after the assignment deadline and within one year of
+                  it.
                 </p>
                 <label htmlFor="assignment-extension-student">Student</label>
                 <select
@@ -688,7 +688,8 @@ export function AssignmentWorkflow() {
                   ))}
                 </select>
                 <p id="assignment-extension-student-help">
-                  The list contains only live enrollments of this exact offering.
+                  The list contains only live enrollments of this exact
+                  offering.
                 </p>
                 <label htmlFor="assignment-extension-due">
                   New deadline, wall clock in the zone below

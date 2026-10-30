@@ -82,7 +82,9 @@ export async function advanceEligibilityVersion(
   assignmentId: string,
   fromVersion: number,
 ): Promise<number> {
-  const advanced = await transaction.$queryRaw<{ eligibilityVersion: number }[]>`
+  const advanced = await transaction.$queryRaw<
+    { eligibilityVersion: number }[]
+  >`
     UPDATE assignment
     SET eligibility_version = eligibility_version + 1
     WHERE id = ${assignmentId}::uuid AND eligibility_version = ${fromVersion}

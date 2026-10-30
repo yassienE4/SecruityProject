@@ -38,6 +38,15 @@ export const environmentSchema = z
       .optional(),
     AEGIS_DATA_ROOT: z.string().startsWith('/').optional(),
     AEGIS_KEYRING_FILE: z.string().startsWith('/').optional(),
+    AEGIS_PRIVATE_FILES_DIR: z.string().startsWith('/').optional(),
+    AEGIS_CLAMD_HOST: z.enum(['127.0.0.1', 'localhost']).optional(),
+    AEGIS_CLAMD_PORT: z.coerce.number().int().min(1024).max(65535).optional(),
+    AEGIS_CLAMD_MAX_SIGNATURE_AGE_HOURS: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(168)
+      .optional(),
     AEGIS_DISPOSABLE_TEST_DATABASE: z.literal('1').optional(),
   })
   .superRefine((environment, context) => {
@@ -49,6 +58,60 @@ export const environmentSchema = z
         code: 'custom',
         path: ['AEGIS_DATA_ROOT'],
         message: 'Verifying the encrypted data mount requires an absolute path',
+      });
+    }
+    // Private files follow the same guard as PostgreSQL. Every plaintext path —
+    // the explicit label and the disposable test marker alike — must name the
+    // directory, so no code path can default to a directory inside the
+    // repository.
+    if (
+      effectiveStorageGuardMode({
+        AEGIS_STORAGE_GUARD: environment.AEGIS_STORAGE_GUARD,
+        AEGIS_DISPOSABLE_TEST_DATABASE:
+          environment.AEGIS_DISPOSABLE_TEST_DATABASE,
+        NODE_ENV: environment.NODE_ENV,
+      }) === 'local-plaintext-exception'
+    ) {
+      if (!environment.AEGIS_PRIVATE_FILES_DIR) {
+        context.addIssue({
+          code: 'custom',
+          path: ['AEGIS_PRIVATE_FILES_DIR'],
+          message:
+            'The labelled plaintext exception requires an explicit private-file directory',
+        });
+      }
+      if (
+        environment.AEGIS_PRIVATE_FILES_DIR &&
+        !environment.AEGIS_PRIVATE_FILES_DIR.startsWith('/tmp/') &&
+        !environment.AEGIS_PRIVATE_FILES_DIR.startsWith('/private/')
+      ) {
+        context.addIssue({
+          code: 'custom',
+          path: ['AEGIS_PRIVATE_FILES_DIR'],
+          message:
+            'The plaintext exception may only use an ephemeral temporary directory',
+        });
+      }
+    }
+    if (
+      environment.AEGIS_CLAMD_HOST !== undefined &&
+      environment.NODE_ENV !== 'test' &&
+      environment.AEGIS_CLAMD_HOST !== '127.0.0.1'
+    ) {
+      context.addIssue({
+        code: 'custom',
+        path: ['AEGIS_CLAMD_HOST'],
+        message: 'The scanner must stay on loopback in local synthetic mode',
+      });
+    }
+    if (
+      environment.AEGIS_CLAMD_HOST !== undefined &&
+      environment.AEGIS_CLAMD_PORT === undefined
+    ) {
+      context.addIssue({
+        code: 'custom',
+        path: ['AEGIS_CLAMD_PORT'],
+        message: 'A scanner host requires its loopback port',
       });
     }
     if (

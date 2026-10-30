@@ -7,6 +7,7 @@ import { createApplication } from '../../src/create-app';
 import { readEnvironment } from '../../src/environment';
 import { tokenDigest } from '../../src/invitation-crypto';
 import { roleActions } from '../../src/permission-catalog';
+import { resetAttemptLedger } from '../helpers/attempts';
 
 describe('scoped permissions through HTTP and real PostgreSQL', () => {
   let runtime: Awaited<ReturnType<typeof createApplication>>;
@@ -25,6 +26,9 @@ describe('scoped permissions through HTTP and real PostgreSQL', () => {
       throw new Error('Disposable database required');
     admin = new Pool({ connectionString: environment.MIGRATION_DATABASE_URL });
     runtime = await createApplication();
+    // Every spec's synthetic actors come from the same loopback address, so the
+    // per-address activation throttle would otherwise leak between specs.
+    await resetAttemptLedger(admin);
     student = await actor();
     teacher = await actor();
   });

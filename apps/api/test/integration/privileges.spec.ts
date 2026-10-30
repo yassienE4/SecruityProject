@@ -13,6 +13,7 @@ import { createApplication } from '../../src/create-app';
 import { readEnvironment } from '../../src/environment';
 import { tokenDigest } from '../../src/invitation-crypto';
 import { seedGovernanceDelegation } from '../helpers/privileges';
+import { resetAttemptLedger } from '../helpers/attempts';
 import { bootstrapGovernance } from '../../src/governance-bootstrap';
 
 describe('independent privilege governance through HTTP and PostgreSQL', () => {
@@ -35,6 +36,7 @@ describe('independent privilege governance through HTTP and PostgreSQL', () => {
       throw new Error('Disposable database required');
     admin = new Pool({ connectionString: environment.MIGRATION_DATABASE_URL });
     runtime = await createApplication();
+    await resetAttemptLedger(admin);
     requester = await actor();
     reviewer = await actor();
     recipient = await actor();

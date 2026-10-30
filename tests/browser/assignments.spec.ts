@@ -108,7 +108,10 @@ test('an instructor sets a deadline and one student-specific extension through t
     // fixture work; the throttle itself is covered by the integration suite and
     // is not what this journey is testing.
     await pool.query('DELETE FROM identity_attempt');
-    const instructor = await account(context, 'Synthetic Assignment Instructor');
+    const instructor = await account(
+      context,
+      'Synthetic Assignment Instructor',
+    );
     const enrolled = await account(student, 'Synthetic Assignment Student');
     const unaffected = await account(
       otherStudent,
@@ -248,7 +251,9 @@ test('an instructor sets a deadline and one student-specific extension through t
       studentPage.getByRole('list', { name: 'My assignments' }),
     ).toContainText('23:59');
     await expect(
-      studentPage.getByText('This is the assignment deadline, in the time zone'),
+      studentPage.getByText(
+        'This is the assignment deadline, in the time zone',
+      ),
     ).toBeVisible();
     await expect(
       studentPage.getByRole('heading', { name: 'Assignments you may manage' }),
@@ -293,11 +298,9 @@ test('an instructor sets a deadline and one student-specific extension through t
       name: "Record one student's extension",
       exact: true,
     });
-    await extensionForm
-      .getByLabel('Student', { exact: true })
-      .selectOption({
-        label: 'Synthetic Assignment Student',
-      });
+    await extensionForm.getByLabel('Student', { exact: true }).selectOption({
+      label: 'Synthetic Assignment Student',
+    });
     await extensionForm
       .getByLabel('New deadline, wall clock in the zone below')
       .fill('2027-07-07T23:59');
@@ -331,9 +334,7 @@ test('an instructor sets a deadline and one student-specific extension through t
       version: 0,
     });
     expect(
-      (
-        await context.request.get(`/api/assignments/${assignment.id}`)
-      ).status(),
+      (await context.request.get(`/api/assignments/${assignment.id}`)).status(),
     ).toBe(200);
 
     // The extended student sees the later effective deadline, and the base
@@ -357,7 +358,9 @@ test('an instructor sets a deadline and one student-specific extension through t
       unaffectedPage.getByRole('list', { name: 'My assignments' }),
     ).toContainText('30 Jun 2027');
     await expect(
-      unaffectedPage.getByText('This is the assignment deadline, in the time zone'),
+      unaffectedPage.getByText(
+        'This is the assignment deadline, in the time zone',
+      ),
     ).toBeVisible();
     await expect(
       unaffectedPage.getByText('This is your individually extended deadline.'),
@@ -421,7 +424,9 @@ test('an instructor sets a deadline and one student-specific extension through t
       page.getByText('A result has been published: the maximum score'),
     ).toBeVisible();
     await expect(
-      page.getByRole('button', { name: 'Extend one student on Synthetic essay 1' }),
+      page.getByRole('button', {
+        name: 'Extend one student on Synthetic essay 1',
+      }),
     ).toBeDisabled();
   } finally {
     await pool.query('DELETE FROM identity_attempt').catch(() => undefined);

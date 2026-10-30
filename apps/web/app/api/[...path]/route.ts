@@ -34,7 +34,41 @@ const routes = new Map([
   ['/api/assignments', 'GET, POST'],
   ['/api/assignments/managed', 'GET'],
   ['/api/memberships', 'GET'],
+  ['/api/private-files', 'GET, POST'],
+  ['/api/private-files/limits', 'GET'],
 ]);
+
+/**
+ * The single route allowed to carry a request body larger than the default
+ * JSON cap. It is a documented bound shared with the parser and the controller,
+ * not an escape hatch: 20 MiB of file plus 1 MiB of multipart framing. Nothing
+ * else in this proxy may opt into it.
+ */
+const multipartRoute = '/api/private-files';
+const multipartLimit = 21 * 1024 * 1024;
+const jsonLimit = 16 * 1024;
+
+/**
+ * The only download disposition forms this proxy will relay.
+ *
+ * The backend is trusted, but relaying an upstream header verbatim is still an
+ * authority transfer: a header shaped by upload metadata could otherwise pin a
+ * name or add a second `filename*` the browser prefers. Both accepted forms are
+ * `attachment` with a sanitized ASCII name, and the RFC 5987 form is only
+ * accepted for that same ASCII fallback plus the percent-encoded UTF-8 variant.
+ */
+function allowedDisposition(disposition: string) {
+  if (/[\r\n]/.test(disposition)) return false;
+  if (disposition === 'attachment; filename="synthetic-resource.txt"')
+    return true;
+  // The RFC 5987 form is bound to exactly one value made of percent-encoded
+  // octets and attr-chars. Excluding `;` and `"` is what stops a second
+  // parameter (and therefore a second, browser-preferred filename) from riding
+  // along inside an otherwise acceptable header.
+  return /^attachment; filename="[A-Za-z0-9._ ()-]{1,120}\.pdf"; filename\*=UTF-8''[A-Za-z0-9%._~!$&'()*+,=:@/-]{1,600}$/.test(
+    disposition,
+  );
+}
 
 function privateHeaders() {
   return new Headers({
@@ -84,7 +118,23 @@ function allowedSetCookie(cookie: string, name: string) {
   );
 }
 
-async function mutationBody(request: Request) {
+/**
+ * Read a mutation body with a hard ceiling.
+ *
+ * The ceiling is chosen by route, not by the caller: only the multipart upload
+ * route may exceed the JSON cap, and only up to the documented multipart bound.
+ * A body that would exceed it is drained and refused before any byte reaches
+ * the backend.
+ */
+async function mutationBody(request: Request, limit: number) {
+  const declared = request.headers.get('content-length');
+  if (declared !== null) {
+    const length = Number(declared);
+    if (!Number.isSafeInteger(length) || length < 0 || length > limit) {
+      await request.body?.cancel();
+      return null;
+    }
+  }
   const reader = request.body?.getReader();
   if (!reader) return new Uint8Array();
   const chunks: Uint8Array[] = [];
@@ -94,7 +144,7 @@ async function mutationBody(request: Request) {
       const chunk = await reader.read();
       if (chunk.done) break;
       length += chunk.value.byteLength;
-      if (length > 16 * 1024) {
+      if (length > limit) {
         await reader.cancel();
         return null;
       }
@@ -117,6 +167,9 @@ async function proxy(request: Request) {
   const headers = privateHeaders();
   const methods =
     routes.get(url.pathname) ??
+    (/^\/api\/private-files\/[0-9a-f-]{36}(\/download)?$/.test(url.pathname)
+      ? 'GET'
+      : undefined) ??
     (/^\/api\/permission-probe\/resources\/[0-9a-f-]{36}(\/download)?$/.test(
       url.pathname,
     )
@@ -220,7 +273,13 @@ async function proxy(request: Request) {
   if (cookies[0]) forwarded.set('Cookie', cookies[0]);
 
   try {
-    const body = method === 'POST' ? await mutationBody(request) : undefined;
+    const body =
+      method === 'POST'
+        ? await mutationBody(
+            request,
+            url.pathname === multipartRoute ? multipartLimit : jsonLimit,
+          )
+        : undefined;
     if (body === null)
       return Response.json(
         { status: 'request-rejected' },
@@ -245,8 +304,10 @@ async function proxy(request: Request) {
     const contentType = upstream.headers.get('content-type');
     if (contentType) headers.set('Content-Type', contentType);
     const disposition = upstream.headers.get('content-disposition');
-    if (disposition === 'attachment; filename="synthetic-resource.txt"')
+    if (disposition && allowedDisposition(disposition))
       headers.set('Content-Disposition', disposition);
+    if (upstream.headers.get('x-content-type-options') === 'nosniff')
+      headers.set('X-Content-Type-Options', 'nosniff');
     for (const cookie of upstream.headers.getSetCookie()) {
       if (allowedSetCookie(cookie, cookieName))
         headers.append('Set-Cookie', cookie);

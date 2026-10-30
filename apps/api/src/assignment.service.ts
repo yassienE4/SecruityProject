@@ -20,7 +20,11 @@ import { advanceEligibilityVersion, lockAssignment } from './eligibility';
 
 type Transaction = Prisma.TransactionClient;
 type Actor = { userId: string; personId: string };
-type SessionActor = { userId: string; authVersion: number; challengeId: string };
+type SessionActor = {
+  userId: string;
+  authVersion: number;
+  challengeId: string;
+};
 
 /**
  * Assignments are their own reviewed resource kind. A grant for another academic
@@ -802,11 +806,7 @@ export class AssignmentService {
         action,
       ))
     )
-      await this.deny(
-        `${action.split('.')[0]}.denied`,
-        actor.userId,
-        id,
-      );
+      await this.deny(`${action.split('.')[0]}.denied`, actor.userId, id);
     return { actor, current };
   }
 
@@ -838,12 +838,16 @@ export class AssignmentService {
       // The one shared serialization point. Everything below is read under it.
       const state = await lockAssignment(transaction, id);
       if (!state) throw new ForbiddenException();
-      if (state.version !== input.expectedVersion) throw new ConflictException();
+      if (state.version !== input.expectedVersion)
+        throw new ConflictException();
       if (!assignmentMutationAllowed(current.status, 'edit'))
         throw new ConflictException(
           'This offering does not accept assignment edits',
         );
-      if (input.maxScore !== undefined && maximumFrozen(state.resultsPublishedAt))
+      if (
+        input.maxScore !== undefined &&
+        maximumFrozen(state.resultsPublishedAt)
+      )
         throw new ConflictException(
           'The maximum score is frozen after the first publication',
         );
@@ -940,7 +944,11 @@ export class AssignmentService {
           AND status = 'ENROLLED' FOR UPDATE`
       )[0];
       if (!target || target.personId === actor.personId) {
-        await this.deny('extension.recorded.denied', actor.userId, assignmentId);
+        await this.deny(
+          'extension.recorded.denied',
+          actor.userId,
+          assignmentId,
+        );
         throw new ForbiddenException();
       }
       const id = randomUUID();

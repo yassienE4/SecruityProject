@@ -132,7 +132,8 @@ export function assignmentMutationAllowed(
   mutation: 'create' | 'edit' | 'extend',
 ) {
   if (offeringStatus === 'ARCHIVED') return false;
-  if (mutation === 'create') return offeringStatus === 'DRAFT' || offeringStatus === 'OPEN';
+  if (mutation === 'create')
+    return offeringStatus === 'DRAFT' || offeringStatus === 'OPEN';
   return offeringStatus === 'DRAFT' || offeringStatus === 'OPEN';
 }
 
@@ -194,4 +195,3 @@ export function formatInstant(instant: Date, timeZone: string) {
     timeZoneName: 'short',
   }).format(instant);
 }
-

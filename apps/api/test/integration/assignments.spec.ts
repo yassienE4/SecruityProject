@@ -6,7 +6,12 @@ import { generateSync } from 'otplib';
 import { createApplication } from '../../src/create-app';
 import { readEnvironment } from '../../src/environment';
 import { tokenDigest } from '../../src/invitation-crypto';
-import { seedAcademicTerm, seedCourse, seedOffering, seedOrgUnit } from '../helpers/catalog';
+import {
+  seedAcademicTerm,
+  seedCourse,
+  seedOffering,
+  seedOrgUnit,
+} from '../helpers/catalog';
 import {
   eligibilityVersion,
   markPublished,
@@ -536,14 +541,57 @@ describe('assignments and per-student extensions through HTTP and real PostgreSQ
       .expect(403);
 
     for (const body of [
-      { offeringId, title: 'x', dueAt, dueTimeZone: 'Europe/Berlin', maxScore: 10, eligibilityVersion: 3 },
-      { offeringId, title: '', dueAt, dueTimeZone: 'Europe/Berlin', maxScore: 10 },
-      { offeringId, title: 'x', dueAt: '2027-01-15 23:59', dueTimeZone: 'Europe/Berlin', maxScore: 10 },
+      {
+        offeringId,
+        title: 'x',
+        dueAt,
+        dueTimeZone: 'Europe/Berlin',
+        maxScore: 10,
+        eligibilityVersion: 3,
+      },
+      {
+        offeringId,
+        title: '',
+        dueAt,
+        dueTimeZone: 'Europe/Berlin',
+        maxScore: 10,
+      },
+      {
+        offeringId,
+        title: 'x',
+        dueAt: '2027-01-15 23:59',
+        dueTimeZone: 'Europe/Berlin',
+        maxScore: 10,
+      },
       { offeringId, title: 'x', dueAt, dueTimeZone: '+02:00', maxScore: 10 },
-      { offeringId, title: 'x', dueAt, dueTimeZone: 'Europe/Berlin', maxScore: 12.5 },
-      { offeringId, title: 'x', dueAt, dueTimeZone: 'Europe/Berlin', maxScore: 0 },
-      { offeringId, title: 'x', dueAt, dueTimeZone: 'Europe/Berlin', maxScore: 10_001 },
-      { offeringId: 'offering', title: 'x', dueAt, dueTimeZone: 'Europe/Berlin', maxScore: 10 },
+      {
+        offeringId,
+        title: 'x',
+        dueAt,
+        dueTimeZone: 'Europe/Berlin',
+        maxScore: 12.5,
+      },
+      {
+        offeringId,
+        title: 'x',
+        dueAt,
+        dueTimeZone: 'Europe/Berlin',
+        maxScore: 0,
+      },
+      {
+        offeringId,
+        title: 'x',
+        dueAt,
+        dueTimeZone: 'Europe/Berlin',
+        maxScore: 10_001,
+      },
+      {
+        offeringId: 'offering',
+        title: 'x',
+        dueAt,
+        dueTimeZone: 'Europe/Berlin',
+        maxScore: 10,
+      },
       { title: 'x', dueAt, dueTimeZone: 'Europe/Berlin', maxScore: 10 },
     ])
       expect((await instructor.post(root, body)).status).toBe(400);
@@ -552,17 +600,17 @@ describe('assignments and per-student extensions through HTTP and real PostgreSQ
       { expectedVersion: 0 },
       { title: 'x' },
       { title: 'x', expectedVersion: 0, offeringId },
-      { title: 'x', expectedVersion: 0, resultsPublishedAt: '2027-02-01T00:00:00.000Z' },
+      {
+        title: 'x',
+        expectedVersion: 0,
+        resultsPublishedAt: '2027-02-01T00:00:00.000Z',
+      },
       { title: 'x', expectedVersion: -1 },
       { title: 'x', expectedVersion: 0, maxScore: 2.5 },
     ])
       expect(
-        (
-          await instructor.post(
-            `${root}/${created.body.id}/update`,
-            body,
-          )
-        ).status,
+        (await instructor.post(`${root}/${created.body.id}/update`, body))
+          .status,
       ).toBe(400);
     expect(
       (
@@ -576,21 +624,35 @@ describe('assignments and per-student extensions through HTTP and real PostgreSQ
     for (const body of [
       { enrollmentId: studentEnrollmentId, newDueAt: laterDueAt },
       { enrollmentId: studentEnrollmentId, newDueAt: laterDueAt, reason: '' },
-      { enrollmentId: studentEnrollmentId, newDueAt: laterDueAt, reason: 'x'.repeat(501) },
-      { enrollmentId: studentEnrollmentId, newDueAt: 'next Friday', reason: 'x' },
+      {
+        enrollmentId: studentEnrollmentId,
+        newDueAt: laterDueAt,
+        reason: 'x'.repeat(501),
+      },
+      {
+        enrollmentId: studentEnrollmentId,
+        newDueAt: 'next Friday',
+        reason: 'x',
+      },
       { enrollmentId: 'student', newDueAt: laterDueAt, reason: 'x' },
-      { enrollmentId: studentEnrollmentId, newDueAt: laterDueAt, reason: 'x', version: 2 },
+      {
+        enrollmentId: studentEnrollmentId,
+        newDueAt: laterDueAt,
+        reason: 'x',
+        version: 2,
+      },
     ])
       expect(
-        (
-          await instructor.post(
-            `${root}/${created.body.id}/extensions`,
-            body,
-          )
-        ).status,
+        (await instructor.post(`${root}/${created.body.id}/extensions`, body))
+          .status,
       ).toBe(400);
 
-    for (const query of ['limit=0', 'limit=1000', 'after=cursor', 'offeringId=nope'])
+    for (const query of [
+      'limit=0',
+      'limit=1000',
+      'after=cursor',
+      'offeringId=nope',
+    ])
       await instructor.browser.get(`${root}/managed?${query}`).expect(400);
     await student.browser.get(`${root}?limit=0`).expect(400);
     await student.browser.get(`${root}/not-a-uuid`).expect(400);
@@ -644,9 +706,10 @@ describe('assignments and per-student extensions through HTTP and real PostgreSQ
       ).status,
     ).toBe(403);
     expect(
-      await count('SELECT count(*)::int AS count FROM extension WHERE assignment_id=$1', [
-        id,
-      ]),
+      await count(
+        'SELECT count(*)::int AS count FROM extension WHERE assignment_id=$1',
+        [id],
+      ),
     ).toBe(0);
     expect(await eligibilityVersion(admin, id)).toBe(0);
     // Nor may the student widen the maximum score or the deadline by another route.
@@ -660,9 +723,10 @@ describe('assignments and per-student extensions through HTTP and real PostgreSQ
     ).toBe(403);
     expect(
       (
-        await admin.query('SELECT max_score,due_at FROM assignment WHERE id=$1', [
-          id,
-        ])
+        await admin.query(
+          'SELECT max_score,due_at FROM assignment WHERE id=$1',
+          [id],
+        )
       ).rows[0],
     ).toMatchObject({ max_score: 100, due_at: new Date(dueAt) });
 
@@ -691,9 +755,9 @@ describe('assignments and per-student extensions through HTTP and real PostgreSQ
       .expect(200);
     expect(siblingView.body.items).toEqual([]);
     expect(siblingView.body.manageable).toBe(true);
-    expect(siblingView.body.offerings.map((row: { id: string }) => row.id)).toEqual([
-      siblingOfferingId,
-    ]);
+    expect(
+      siblingView.body.offerings.map((row: { id: string }) => row.id),
+    ).toEqual([siblingOfferingId]);
 
     // A grant whose resource kind is not `assignment` authorizes nothing, even
     // for the exact action and the exact role.
@@ -739,10 +803,9 @@ describe('assignments and per-student extensions through HTTP and real PostgreSQ
     ).toBe(403);
 
     // A withdrawn student loses the reading path and the effective deadline with it.
-    await admin.query(
-      "UPDATE enrollment SET status='WITHDRAWN' WHERE id=$1",
-      [studentEnrollmentId],
-    );
+    await admin.query("UPDATE enrollment SET status='WITHDRAWN' WHERE id=$1", [
+      studentEnrollmentId,
+    ]);
     await student.browser.get(`${root}/${created.body.id}`).expect(403);
     const mine = await student.browser.get(root).expect(200);
     expect(
@@ -835,9 +898,10 @@ describe('assignments and per-student extensions through HTTP and real PostgreSQ
     });
     expect(response.status).toBe(403);
     expect(
-      await count('SELECT count(*)::int AS count FROM extension WHERE assignment_id=$1', [
-        id,
-      ]),
+      await count(
+        'SELECT count(*)::int AS count FROM extension WHERE assignment_id=$1',
+        [id],
+      ),
     ).toBe(0);
 
     // History is append-only and identity is immutable.
@@ -889,18 +953,20 @@ describe('assignments and per-student extensions through HTTP and real PostgreSQ
     expect((await attempt(dueAt)).status).toBe(400);
     expect((await attempt('2028-02-01T00:00:00.000Z')).status).toBe(400);
     expect(
-      await count('SELECT count(*)::int AS count FROM extension WHERE assignment_id=$1', [
-        id,
-      ]),
+      await count(
+        'SELECT count(*)::int AS count FROM extension WHERE assignment_id=$1',
+        [id],
+      ),
     ).toBe(0);
 
     // One second past the deadline is inside the rule.
     const accepted = await attempt('2027-01-15T23:59:01.000Z');
     expect(accepted.status).toBe(201);
     expect(
-      await count('SELECT count(*)::int AS count FROM extension WHERE assignment_id=$1', [
-        id,
-      ]),
+      await count(
+        'SELECT count(*)::int AS count FROM extension WHERE assignment_id=$1',
+        [id],
+      ),
     ).toBe(1);
     // The reviewed bound is inclusive at due_at + 366 days, and refused one
     // second beyond it.
@@ -955,7 +1021,11 @@ describe('assignments and per-student extensions through HTTP and real PostgreSQ
     ).toBe(400);
 
     // A withdrawn enrollment cannot receive or keep an extension.
-    const withdrawn = await enroll(otherStudent, siblingOfferingId, 'WITHDRAWN');
+    const withdrawn = await enroll(
+      otherStudent,
+      siblingOfferingId,
+      'WITHDRAWN',
+    );
     expect(
       (
         await instructor.post(`${root}/${id}/extensions`, {
@@ -1002,9 +1072,10 @@ describe('assignments and per-student extensions through HTTP and real PostgreSQ
       201, 409,
     ]);
     expect(
-      await count('SELECT count(*)::int AS count FROM extension WHERE assignment_id=$1', [
-        id,
-      ]),
+      await count(
+        'SELECT count(*)::int AS count FROM extension WHERE assignment_id=$1',
+        [id],
+      ),
     ).toBe(1);
     expect(
       await count(
@@ -1029,9 +1100,10 @@ describe('assignments and per-student extensions through HTTP and real PostgreSQ
     expect(edits.map((response) => response.status).sort()).toEqual([201, 409]);
     // Exactly one value won; the loser did not silently overwrite it.
     const stored = (
-      await admin.query('SELECT new_due_at,version FROM extension WHERE id=$1', [
-        winner.body.id,
-      ])
+      await admin.query(
+        'SELECT new_due_at,version FROM extension WHERE id=$1',
+        [winner.body.id],
+      )
     ).rows[0];
     expect(stored.version).toBe(1);
     const accepted = edits.find((response) => response.status === 201)!;
@@ -1046,11 +1118,14 @@ describe('assignments and per-student extensions through HTTP and real PostgreSQ
     // A stale expected version is refused rather than reinterpreted.
     expect(
       (
-        await instructor.post(`${root}/${id}/extensions/${winner.body.id}/update`, {
-          newDueAt: '2027-01-28T23:59:00.000Z',
-          reason: 'Stale version.',
-          expectedVersion: 0,
-        })
+        await instructor.post(
+          `${root}/${id}/extensions/${winner.body.id}/update`,
+          {
+            newDueAt: '2027-01-28T23:59:00.000Z',
+            reason: 'Stale version.',
+            expectedVersion: 0,
+          },
+        )
       ).status,
     ).toBe(409);
   });
@@ -1109,11 +1184,14 @@ describe('assignments and per-student extensions through HTTP and real PostgreSQ
     ).toBe(409);
     expect(
       (
-        await instructor.post(`${root}/${id}/extensions/${recorded.body.id}/update`, {
-          newDueAt: '2027-02-01T23:59:00.000Z',
-          reason: 'Post-publication extension edit.',
-          expectedVersion: 0,
-        })
+        await instructor.post(
+          `${root}/${id}/extensions/${recorded.body.id}/update`,
+          {
+            newDueAt: '2027-02-01T23:59:00.000Z',
+            reason: 'Post-publication extension edit.',
+            expectedVersion: 0,
+          },
+        )
       ).status,
     ).toBe(409);
     // Presentation-only edits remain available.
@@ -1137,15 +1215,17 @@ describe('assignments and per-student extensions through HTTP and real PostgreSQ
       admin.query('UPDATE assignment SET max_score=50 WHERE id=$1', [id]),
     ).rejects.toThrow(/frozen after the first publication/);
     await expect(
-      admin.query("UPDATE assignment SET due_at=due_at + interval '1 day' WHERE id=$1", [
-        id,
-      ]),
+      admin.query(
+        "UPDATE assignment SET due_at=due_at + interval '1 day' WHERE id=$1",
+        [id],
+      ),
     ).rejects.toThrow(/cannot be reinterpreted/);
     // The marker is append-only: it cannot be cleared to unfreeze the row.
     await expect(
-      admin.query('UPDATE assignment SET results_published_at=NULL WHERE id=$1', [
-        id,
-      ]),
+      admin.query(
+        'UPDATE assignment SET results_published_at=NULL WHERE id=$1',
+        [id],
+      ),
     ).rejects.toThrow(/immutable/);
     // Eligibility revisions never move backwards, whatever the writer.
     await expect(
@@ -1166,7 +1246,7 @@ describe('assignments and per-student extensions through HTTP and real PostgreSQ
     expect(unpublished.status).toBe(201);
     await expect(
       admin.query(
-        "UPDATE assignment SET results_published_at=clock_timestamp(), max_score=50 WHERE id=$1",
+        'UPDATE assignment SET results_published_at=clock_timestamp(), max_score=50 WHERE id=$1',
         [unpublished.body.id],
       ),
     ).rejects.toThrow(/frozen after the first publication/);
@@ -1193,15 +1273,14 @@ describe('assignments and per-student extensions through HTTP and real PostgreSQ
     try {
       expect((await create()).status).toBe(500);
       expect(
-        await count('SELECT count(*)::int AS count FROM assignment WHERE offering_id=$1', [
-          offeringId,
-        ]),
+        await count(
+          'SELECT count(*)::int AS count FROM assignment WHERE offering_id=$1',
+          [offeringId],
+        ),
       ).toBe(0);
 
       // Create one outside the failure window so the extension path can be probed.
-      await admin.query(
-        'DROP TRIGGER assignment_test_failure ON audit_event',
-      );
+      await admin.query('DROP TRIGGER assignment_test_failure ON audit_event');
       const created = await create();
       expect(created.status).toBe(201);
       assignmentId = created.body.id;
@@ -1226,21 +1305,24 @@ describe('assignments and per-student extensions through HTTP and real PostgreSQ
     }
     // No extension and no eligibility advance survived the failed audit.
     expect(
-      await count('SELECT count(*)::int AS count FROM extension WHERE assignment_id=$1', [
-        assignmentId!,
-      ]),
+      await count(
+        'SELECT count(*)::int AS count FROM extension WHERE assignment_id=$1',
+        [assignmentId!],
+      ),
     ).toBe(0);
     expect(await eligibilityVersion(admin, assignmentId!)).toBe(0);
     expect(
-      (
-        await instructor.browser.get(`${root}/${assignmentId!}`).expect(200)
-      ).body,
+      (await instructor.browser.get(`${root}/${assignmentId!}`).expect(200))
+        .body,
     ).toMatchObject({ maxScore: 100, eligibilityVersion: 0 });
   });
 
   it('keeps archived and closed offerings read-only for assignment state', async () => {
     const draft = await seedOffering(admin, {
-      courseId: await seedCourse(admin, { departmentId: department, code: `CRS-${short()}` }),
+      courseId: await seedCourse(admin, {
+        departmentId: department,
+        code: `CRS-${short()}`,
+      }),
       termId: term,
       orgUnitId: department,
       sectionCode: 'D',
@@ -1265,7 +1347,9 @@ describe('assignments and per-student extensions through HTTP and real PostgreSQ
     );
     expect(recorded.status).toBe(201);
 
-    await admin.query("UPDATE offering SET status='CLOSED' WHERE id=$1", [closed]);
+    await admin.query("UPDATE offering SET status='CLOSED' WHERE id=$1", [
+      closed,
+    ]);
     expect(
       (
         await instructor.post(`${root}/${created.body.id}/update`, {

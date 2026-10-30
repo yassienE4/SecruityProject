@@ -81,9 +81,9 @@ describe('assignment and extension policy', () => {
       assignmentUpdateSchema.safeParse({ title: 'Renamed', expectedVersion: 2 })
         .success,
     ).toBe(true);
-    expect(
-      assignmentUpdateSchema.safeParse({ title: 'Renamed' }).success,
-    ).toBe(false);
+    expect(assignmentUpdateSchema.safeParse({ title: 'Renamed' }).success).toBe(
+      false,
+    );
     expect(
       assignmentUpdateSchema.safeParse({
         title: 'Renamed',

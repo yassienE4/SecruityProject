@@ -191,7 +191,8 @@ export async function seedAssignment(
       input.createdBy,
     ],
   );
-  if (input.resultsPublishedAt) await markPublished(database, id, input.resultsPublishedAt);
+  if (input.resultsPublishedAt)
+    await markPublished(database, id, input.resultsPublishedAt);
   return id;
 }
 

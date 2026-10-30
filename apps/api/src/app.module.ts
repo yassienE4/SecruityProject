@@ -27,6 +27,8 @@ import { AnnouncementController } from './announcement.controller';
 import { AnnouncementService } from './announcement.service';
 import { AssignmentController } from './assignment.controller';
 import { AssignmentService } from './assignment.service';
+import { PrivateFileController } from './private-file.controller';
+import { PrivateFileService } from './private-file.service';
 
 @Module({
   controllers: [
@@ -44,6 +46,7 @@ import { AssignmentService } from './assignment.service';
     LifecycleController,
     AnnouncementController,
     AssignmentController,
+    PrivateFileController,
   ],
   providers: [
     DatabaseService,
@@ -57,6 +60,7 @@ import { AssignmentService } from './assignment.service';
     RecoveryService,
     AnnouncementService,
     AssignmentService,
+    PrivateFileService,
     { provide: APP_GUARD, useClass: MfaGuard },
   ],
 })

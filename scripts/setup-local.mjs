@@ -33,6 +33,16 @@ if (existsSync(target)) {
     // an explicit, labelled exception; the guard's default remains `verify` and
     // a Linux host sets AEGIS_DATA_ROOT instead of this value.
     AEGIS_STORAGE_GUARD: 'local-plaintext-exception',
+    // The private-file volume. In the labelled plaintext exception the root must
+    // be an explicit absolute path outside the repository; a Linux host uses
+    // `dataDirectory(guard, 'private-files')` under AEGIS_DATA_ROOT instead.
+    AEGIS_PRIVATE_FILES_DIR: '/private/tmp/aegis-private-files',
+    // Real ClamAV from the `test` compose profile. The development stack does not
+    // ship a scanner, so an unset host is a closed gate: every scan fails closed
+    // and no private file becomes downloadable.
+    AEGIS_CLAMD_HOST: '127.0.0.1',
+    AEGIS_CLAMD_PORT: '58312',
+    AEGIS_CLAMD_MAX_SIGNATURE_AGE_HOURS: '48',
   };
   writeFileSync(
     target,
@@ -50,6 +60,12 @@ const testTarget = resolve('.env.test');
 if (!existsSync(testTarget)) {
   const values = readFileSync(target, 'utf8')
     .replaceAll('127.0.0.1:55432/', '127.0.0.1:55433/')
+    // A separate intake directory keeps disposable test artifacts from mixing
+    // with whatever the development stack has stored.
+    .replace(
+      'AEGIS_PRIVATE_FILES_DIR=/private/tmp/aegis-private-files',
+      'AEGIS_PRIVATE_FILES_DIR=/private/tmp/aegis-private-files-test',
+    )
     .replace('NODE_ENV=development', 'NODE_ENV=test');
   writeFileSync(testTarget, values + 'AEGIS_DISPOSABLE_TEST_DATABASE=1\n', {
     mode: 0o600,
@@ -74,6 +90,28 @@ for (const path of [target, testTarget]) {
   }
   if (!/^MAIL_KEY=/m.test(readFileSync(path, 'utf8'))) {
     appendFileSync(path, `\nMAIL_KEY=${randomBytes(32).toString('hex')}\n`);
+  }
+  // Configurations created before the private-file slice lack the intake volume
+  // and scanner settings. The volume path must exist for the store to resolve in
+  // the labelled plaintext exception, and the scanner is a real ClamAV instance
+  // the operator starts explicitly; leaving it unset keeps every scan closed.
+  if (!/^AEGIS_PRIVATE_FILES_DIR=/m.test(readFileSync(path, 'utf8'))) {
+    appendFileSync(
+      path,
+      `\nAEGIS_PRIVATE_FILES_DIR=${path === testTarget ? '/private/tmp/aegis-private-files-test' : '/private/tmp/aegis-private-files'}\n`,
+    );
+    console.log(
+      'Added the private-file volume path; a Linux host must use the encrypted data root instead.',
+    );
+  }
+  if (!/^AEGIS_CLAMD_HOST=/m.test(readFileSync(path, 'utf8'))) {
+    appendFileSync(
+      path,
+      `\nAEGIS_CLAMD_HOST=127.0.0.1\nAEGIS_CLAMD_PORT=58312\nAEGIS_CLAMD_MAX_SIGNATURE_AGE_HOURS=48\n`,
+    );
+    console.log(
+      'Added the ClamAV endpoint; private files stay pending until that scanner is running.',
+    );
   }
   if (!/^BOOTSTRAP_DB_PASSWORD=/m.test(readFileSync(path, 'utf8'))) {
     appendFileSync(
