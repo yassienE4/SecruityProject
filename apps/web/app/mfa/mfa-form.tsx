@@ -230,8 +230,18 @@ export function MfaForm() {
                 : 'Use authenticator instead'}
             </button>
           )}
+          {/*
+            `pending` is only true after the session probe resolves in an
+            effect, so this form never exists in the server-rendered HTML and a
+            pre-hydration submit cannot happen today. `method="post"` is still
+            required by the credential-form convention: it costs nothing, and it
+            keeps the invariant true if this markup is ever moved into the
+            initial render, where a native submit would become a GET and put the
+            one-time code in the URL, history and Referer.
+          */}
           <form
             key={method}
+            method="post"
             onSubmit={(event) => void verify(event)}
             aria-busy={busy}
           >

@@ -134,13 +134,21 @@ test('a submit before hydration cannot leak a secret into the URL', async ({
       '/invitations',
       '/announcements',
       '/privacy',
+      // Credential forms that are already in the server HTML with their
+      // controls disabled until the effect that owns the handler runs.
+      '/activate',
+      '/recovery/complete',
+      // Not in the server HTML today (the session probe decides first), so this
+      // asserts the invariant for the markup rather than observing a live leak:
+      // if the form is ever hoisted into the initial render it must still post.
+      '/mfa',
     ]) {
       await page.goto(route);
       const forms = await page.locator('form').evaluateAll((nodes) =>
         nodes.map((form) => ({
           method: (form.getAttribute('method') ?? 'get').toUpperCase(),
           sensitive: [...form.querySelectorAll('input')].some((input) =>
-            ['email', 'password', 'credential'].includes(
+            ['email', 'password', 'credential', 'code'].includes(
               input.getAttribute('name') ?? '',
             ),
           ),
