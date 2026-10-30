@@ -1,5 +1,10 @@
 pnpm-lock.yaml
 apps/api/src/generated/
+# Next.js regenerates this file on `dev` and on `build` with different import
+# quoting, and the file itself says it must not be edited. Checking its
+# formatting made `build` then `format:check` fail for reasons unrelated to the
+# change under test, so every slice had to reformat it by hand.
+apps/web/next-env.d.ts
 docs/architecture-review.html
 .local/
 .next/
