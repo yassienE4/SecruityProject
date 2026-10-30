@@ -22,10 +22,17 @@ function disposable() {
  * row trigger, and only the migration identity (which the application roles are
  * not granted) may issue it. This helper therefore resets a synthetic database
  * without relaxing the production control.
+ *
+ * `CASCADE` is required, not incidental: a receipt is referenced by the
+ * `material` composite foreign key, so PostgreSQL refuses to truncate the
+ * receipts while a material row survives from an earlier suite in the same
+ * disposable database. Cascading keeps the undeletable-row guards intact —
+ * `TRUNCATE` bypasses row triggers entirely — and the only dependants are other
+ * synthetic history tables.
  */
 export async function resetPrivateFiles(database: Database, root?: string) {
   disposable();
-  await database.query('TRUNCATE private_file');
+  await database.query('TRUNCATE private_file CASCADE');
   if (!root) return;
   const { readdirSync, rmSync } = await import('node:fs');
   const { join } = await import('node:path');

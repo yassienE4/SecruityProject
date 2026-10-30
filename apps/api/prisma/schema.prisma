@@ -62,6 +62,12 @@ enum PrivateFileStatus {
   ERROR
 }
 
+enum MaterialStatus {
+  DRAFT
+  PUBLISHED
+  RETIRED
+}
+
 model Person {
   id                      String                   @id @default(uuid()) @db.Uuid
   displayName             String                   @map("display_name") @db.VarChar(120)
@@ -100,6 +106,9 @@ model UserAccount {
   authoredAnnouncements Announcement[]         @relation("AnnouncementAuthor")
   publishedAnnouncements Announcement[]        @relation("AnnouncementPublisher")
   retiredAnnouncements  Announcement[]         @relation("AnnouncementRetirer")
+  authoredMaterials     Material[]             @relation("MaterialAuthor")
+  publishedMaterials    Material[]             @relation("MaterialPublisher")
+  retiredMaterials      Material[]             @relation("MaterialRetirer")
   enrollments           Enrollment[]           @relation("EnrollmentAccount")
   enrollmentsChanged    Enrollment[]           @relation("EnrollmentChangedBy")
   teachingAssignments   TeachingAssignment[]   @relation("TeachingAccount")
@@ -272,6 +281,7 @@ model PermissionOffering {
   relationships         PermissionRelationship[]
   resources             PermissionResource[]
   privateFiles          PrivateFile[]
+  materials             Material[]
   governanceDelegations GovernanceDelegation[]
   privilegeRequests     PrivilegeRequest[]
   announcements         Announcement[]
@@ -612,6 +622,32 @@ model InvitationMail {
   @@map("invitation_mail")
 }
 
+model Material {
+  id          String         @id @db.Uuid
+  offeringId  String         @map("offering_id") @db.Uuid
+  fileId      String         @unique(map: "material_file_id_key") @map("file_id") @db.Uuid
+  title       String         @db.VarChar(200)
+  status      MaterialStatus @default(DRAFT)
+  createdBy   String         @map("created_by") @db.Uuid
+  publishedBy String?        @map("published_by") @db.Uuid
+  publishedAt DateTime?      @map("published_at") @db.Timestamptz
+  retiredBy   String?        @map("retired_by") @db.Uuid
+  retiredAt   DateTime?      @map("retired_at") @db.Timestamptz
+  version     Int            @default(0)
+  createdAt   DateTime       @default(dbgenerated("clock_timestamp()")) @map("created_at") @db.Timestamptz
+  updatedAt   DateTime       @default(dbgenerated("clock_timestamp()")) @map("updated_at") @db.Timestamptz
+  offering    PermissionOffering @relation(fields: [offeringId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  file        PrivateFile    @relation(fields: [fileId, offeringId], references: [id, offeringId], onDelete: Restrict, onUpdate: NoAction)
+  author      UserAccount    @relation("MaterialAuthor", fields: [createdBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  publisher   UserAccount?   @relation("MaterialPublisher", fields: [publishedBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  retirer     UserAccount?   @relation("MaterialRetirer", fields: [retiredBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+  @@index([status, publishedAt, id], map: "material_reader")
+  @@index([offeringId, status], map: "material_offering")
+  @@index([createdAt, id], map: "material_author")
+  @@map("material")
+}
+
 model PrivateFile {
   id                   String            @id @db.Uuid
   offeringId           String            @map("offering_id") @db.Uuid
@@ -632,8 +668,15 @@ model PrivateFile {
   deletedAt            DateTime?         @map("deleted_at") @db.Timestamptz
   offering             PermissionOffering @relation(fields: [offeringId], references: [id], onDelete: Restrict, onUpdate: NoAction)
   owner                Person            @relation(fields: [ownerPersonId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  // The database enforces "at most one material per receipt"
+  // (`material_file_id_key`); Prisma models the composite `(file_id,
+  // offering_id)` reference as the list side so the pair can be expressed at all.
+  materials            Material[]
 
   @@unique([storageKey], map: "private_file_storage_key")
+  // The composite target of `material`'s (file_id, offering_id) reference, so a
+  // material can only ever link a receipt of its own offering.
+  @@unique([id, offeringId], map: "private_file_id_offering_id_key")
   @@index([ownerPersonId, receivedAt(sort: Desc)], map: "private_file_owner")
   @@index([offeringId, status], map: "private_file_offering")
   @@index([status, receivedAt], map: "private_file_retention")

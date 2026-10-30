@@ -27,6 +27,8 @@ import { AnnouncementController } from './announcement.controller';
 import { AnnouncementService } from './announcement.service';
 import { PrivateFileController } from './private-file.controller';
 import { PrivateFileService } from './private-file.service';
+import { MaterialController } from './material.controller';
+import { MaterialService } from './material.service';
 
 @Module({
   controllers: [
@@ -44,6 +46,7 @@ import { PrivateFileService } from './private-file.service';
     LifecycleController,
     AnnouncementController,
     PrivateFileController,
+    MaterialController,
   ],
   providers: [
     DatabaseService,
@@ -57,6 +60,7 @@ import { PrivateFileService } from './private-file.service';
     RecoveryService,
     AnnouncementService,
     PrivateFileService,
+    MaterialService,
     { provide: APP_GUARD, useClass: MfaGuard },
   ],
 })

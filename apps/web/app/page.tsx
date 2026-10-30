@@ -16,6 +16,7 @@ export default function HomePage() {
         <Link href="/privileges">Privilege requests</Link>
         <Link href="/recovery">Account recovery</Link>
         <Link href="/announcements">Announcements</Link>
+        <Link href="/materials">Materials</Link>
         <Link href="/enrollment">Enrollment</Link>
       </header>
       <section className="intro" aria-labelledby="title">

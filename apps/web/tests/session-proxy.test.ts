@@ -569,6 +569,98 @@ test('forwards only the allowlisted private-file routes and bounds the multipart
   assert.equal(seen.length, forwardedBefore);
 });
 
+test('forwards only the allowlisted material routes and bounds the multipart intake alone', async () => {
+  const materialId = '10000000-0000-4000-8000-0000000000ba';
+  const seen: string[] = [];
+  mockFetch(async (input, options) => {
+    seen.push(String(input));
+    const body = options.body as Uint8Array | undefined;
+    return Response.json(
+      { status: 'accepted', bytes: body?.byteLength ?? 0 },
+      { status: 201 },
+    );
+  });
+
+  for (const [method, path] of [
+    ['GET', '/api/materials'],
+    ['GET', '/api/materials/managed'],
+    ['GET', '/api/materials/uploads'],
+    ['GET', '/api/materials/limits'],
+    ['GET', `/api/materials/${materialId}`],
+    ['GET', `/api/materials/${materialId}/download`],
+    ['POST', '/api/materials'],
+    ['POST', '/api/materials/upload'],
+    ['POST', `/api/materials/${materialId}/update`],
+    ['POST', `/api/materials/${materialId}/publish`],
+    ['POST', `/api/materials/${materialId}/retire`],
+  ] as const) {
+    const response =
+      method === 'GET'
+        ? await GET(new Request(`http://127.0.0.1:3000${path}`))
+        : await POST(
+            new Request(`http://127.0.0.1:3000${path}`, {
+              method,
+              body: '--synthetic-boundary--',
+            }),
+          );
+    assert.equal(response.status, 201, `${method} ${path}`);
+    assert.equal(response.headers.get('cache-control'), 'private, no-store');
+  }
+  assert.equal(seen.length, 11);
+  assert.equal(seen[0], 'http://127.0.0.1:3001/api/materials');
+  assert.equal(seen[7], 'http://127.0.0.1:3001/api/materials/upload');
+
+  // Material intake is the only material route that may carry a multipart body.
+  const large = 'x'.repeat(64 * 1024);
+  const uploaded = await POST(
+    new Request('http://127.0.0.1:3000/api/materials/upload', {
+      method: 'POST',
+      body: large,
+    }),
+  );
+  assert.equal(uploaded.status, 201);
+  assert.equal((await uploaded.json()).bytes, large.length);
+  assert.equal(
+    (
+      await POST(
+        new Request(
+          `http://127.0.0.1:3000/api/materials/${materialId}/publish`,
+          {
+            method: 'POST',
+            body: large,
+          },
+        ),
+      )
+    ).status,
+    413,
+  );
+
+  const forwardedBefore = seen.length;
+  for (const [method, path] of [
+    ['POST', '/api/materials/arbitrary'],
+    ['POST', '/api/materials/limits'],
+    ['POST', `/api/materials/${materialId}`],
+    ['GET', `/api/materials/${materialId}/audit`],
+    ['GET', `/api/materials/${materialId}/download/extra`],
+    ['DELETE', `/api/materials/${materialId}`],
+    ['GET', '/api/materials/download'],
+  ] as const) {
+    const response =
+      method === 'DELETE'
+        ? await PUT(new Request(`http://127.0.0.1:3000${path}`, { method }))
+        : method === 'GET'
+          ? await GET(new Request(`http://127.0.0.1:3000${path}`))
+          : await POST(
+              new Request(`http://127.0.0.1:3000${path}`, {
+                method,
+                body: '{}',
+              }),
+            );
+    assert.ok(response.status === 404 || response.status === 405, path);
+    assert.equal(seen.length, forwardedBefore, path);
+  }
+});
+
 test('relays only the documented attachment dispositions and never other download headers', async () => {
   const fileId = '10000000-0000-4000-8000-0000000000ab';
   const approved =
