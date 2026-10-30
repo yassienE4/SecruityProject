@@ -292,6 +292,46 @@ export function academicStaffReaderPredicate(
     AND ${conflictFree(actor, Prisma.sql`${offeringExpression}`)})`;
 }
 
+/**
+ * The predicate for "this session may report on this offering through exactly
+ * this action".
+ *
+ * Reporting is not teaching. An academic manager with a delegated organization or
+ * university scope holds oversight *because of the delegation*, and requiring a
+ * teaching duty in every delivery would make the action unusable for the role the
+ * catalog grants it to. A teacher, by contrast, only reports on a delivery they
+ * actually teach. Both arms therefore check the same grant/scope/catalog rule and
+ * differ only in the relationship they require:
+ *
+ *   * the acting person has a live teaching duty in the exact delivery, **or**
+ *   * the matched grant sits on an `academic_manager` assignment, where the
+ *     delegated scope itself is the authority.
+ *
+ * The conflict term applies to both: a person assessed in a delivery must not use
+ * an oversight grant to read their own cohort, exactly as the staff reader rule
+ * already says for marking and amendment review.
+ */
+export function reportingPredicate(
+  session: SessionActor,
+  actor: Actor,
+  pairs: readonly GrantPair[],
+  offeringExpression: Prisma.Sql,
+) {
+  return Prisma.sql`EXISTS (
+    SELECT 1 FROM user_account account
+    JOIN mfa_challenge challenge ON challenge.user_id = account.id
+    JOIN totp_factor factor ON factor.user_id = account.id
+    JOIN role_assignment role_assignment ON role_assignment.user_id = account.id
+    JOIN role ON role.id = role_assignment.role_id
+    JOIN permission_grant permission ON permission.assignment_id = role_assignment.id
+    JOIN permission_offering offering ON offering.id = ${offeringExpression}
+    WHERE ${authorityFor(session, pairs)}
+    AND ${scopeBranches()}
+    AND (${membership(actor, roleKind(teachingKind))} OR role.code = 'academic_manager')
+    AND ${conflictFree(actor, Prisma.sql`offering.id`)}
+  )`;
+}
+
 /** A safe, bounded extraction of a database constraint message. */
 export function constraintMessage(error: unknown) {
   if (typeof error !== 'object' || error === null) return '';

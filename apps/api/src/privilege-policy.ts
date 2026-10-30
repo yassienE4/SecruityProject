@@ -37,6 +37,11 @@ export function privilegePermissionKind(action: string) {
   // falling through to `governance`. A grant minted here therefore cannot be read
   // by any predicate that expects a governance action, and vice versa.
   if (action.startsWith('amendment.')) return 'grade';
+  // Reporting is its own reviewed kind. A report grant is read only by the report
+  // predicates, so an `aggregate`, `identifiable` or `export` grant cannot be
+  // satisfied by a governance/grade/attempt grant that was authorized for a
+  // different purpose — and vice versa.
+  if (action.startsWith('report.')) return 'report';
   if (action === 'learning.read') return 'learning';
   if (/^(organization|catalog|term|offering)\./.test(action)) return 'catalog';
   if (/^(enrollment|teaching)\./.test(action)) return 'membership';
