@@ -296,6 +296,140 @@ test('HTTPS response cookies require Secure and host-only scope', async () => {
   assert.deepEqual(response.headers.getSetCookie(), [valid]);
 });
 
+test('forwards only the allowlisted private-file routes and bounds the multipart route alone', async () => {
+  const fileId = '10000000-0000-4000-8000-0000000000aa';
+  const seen: string[] = [];
+  mockFetch(async (input, options) => {
+    seen.push(String(input));
+    // Only the upload route may exceed the JSON cap, and the body must arrive
+    // byte-for-byte so the multipart boundary survives the proxy.
+    const body = options.body as Uint8Array | undefined;
+    return Response.json(
+      { status: 'received', bytes: body?.byteLength ?? 0 },
+      { status: 201 },
+    );
+  });
+
+  for (const [method, path] of [
+    ['GET', '/api/private-files'],
+    ['GET', '/api/private-files/limits'],
+    ['GET', `/api/private-files/${fileId}`],
+    ['GET', `/api/private-files/${fileId}/download`],
+    ['POST', '/api/private-files'],
+  ] as const) {
+    const response =
+      method === 'GET'
+        ? await GET(new Request(`http://127.0.0.1:3000${path}`))
+        : await POST(
+            new Request(`http://127.0.0.1:3000${path}`, {
+              method,
+              body: '--synthetic-boundary--',
+            }),
+          );
+    assert.equal(response.status, 201, `${method} ${path}`);
+    assert.equal(response.headers.get('cache-control'), 'private, no-store');
+  }
+  assert.equal(seen.length, 5);
+
+  // A body of 64 KiB is far above the JSON cap but inside the multipart bound,
+  // and only the documented upload route accepts it.
+  const large = 'x'.repeat(64 * 1024);
+  const uploaded = await POST(
+    new Request('http://127.0.0.1:3000/api/private-files', {
+      method: 'POST',
+      body: large,
+    }),
+  );
+  assert.equal(uploaded.status, 201);
+  assert.equal((await uploaded.json()).bytes, large.length);
+
+  // None of these is routable, so nothing extra reaches the backend.
+  const forwardedBefore = seen.length;
+  for (const [method, path, body] of [
+    ['POST', '/api/auth/password', large],
+    ['POST', `/api/private-files/${fileId}`, '{}'],
+    ['POST', '/api/private-files/limits', '{}'],
+    ['POST', '/api/private-files/arbitrary', '{}'],
+    ['DELETE', `/api/private-files/${fileId}`, undefined],
+  ] as const) {
+    const response =
+      method === 'DELETE'
+        ? await PUT(new Request(`http://127.0.0.1:3000${path}`, { method }))
+        : await POST(
+            new Request(`http://127.0.0.1:3000${path}`, {
+              method,
+              body,
+            }),
+          );
+    assert.ok(
+      response.status === 404 ||
+        response.status === 405 ||
+        response.status === 413,
+      `${method} ${path} => ${response.status}`,
+    );
+  }
+  // An ordinary JSON route still refuses the same oversized body with 413.
+  assert.equal(
+    (
+      await POST(
+        new Request('http://127.0.0.1:3000/api/auth/password', {
+          method: 'POST',
+          body: large,
+        }),
+      )
+    ).status,
+    413,
+  );
+  assert.equal(seen.length, forwardedBefore);
+});
+
+test('relays only the documented attachment dispositions and never other download headers', async () => {
+  const fileId = '10000000-0000-4000-8000-0000000000ab';
+  const approved =
+    'attachment; filename="submission.pdf"; filename*=UTF-8\'\'submission.pdf';
+  mockFetch(
+    async () =>
+      new Response(new Uint8Array([0x25, 0x50, 0x44, 0x46]), {
+        headers: {
+          'Content-Type': 'application/pdf',
+          'Content-Disposition': approved,
+          'X-Content-Type-Options': 'nosniff',
+          'Content-Security-Policy': "default-src 'none'; sandbox",
+          'X-Internal-Path': '/private/tmp/synthetic',
+        },
+      }),
+  );
+  const response = await GET(
+    new Request(`http://127.0.0.1:3000/api/private-files/${fileId}/download`),
+  );
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('content-disposition'), approved);
+  assert.equal(response.headers.get('x-content-type-options'), 'nosniff');
+  assert.equal(response.headers.get('x-internal-path'), null);
+  assert.equal(response.headers.get('cache-control'), 'private, no-store');
+
+  for (const rejected of [
+    'inline; filename="submission.pdf"',
+    'attachment; filename="../../etc/passwd"',
+    'attachment; filename="submission.html"; filename*=UTF-8\'\'submission.html',
+    'attachment; filename="submission.pdf"; filename*=UTF-8\'\'submission.pdf; filename="x.pdf"',
+  ]) {
+    mock.restoreAll();
+    mockFetch(
+      async () =>
+        new Response('{}', {
+          headers: { 'Content-Disposition': rejected },
+        }),
+    );
+    const refused = await GET(
+      new Request(`http://127.0.0.1:3000/api/private-files/${fileId}/download`),
+    );
+    assert.equal(refused.status, 200, rejected);
+    assert.equal(refused.headers.get('content-disposition'), null, rejected);
+  }
+  mock.restoreAll();
+});
+
 test('preserves backend denial status and body without caching', async () => {
   mock.method(globalThis, 'fetch', async () =>
     Response.json({ status: 'reauthentication-required' }, { status: 403 }),

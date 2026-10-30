@@ -15,6 +15,8 @@ import { CatalogController } from './catalog.controller';
 import { CatalogService } from './catalog.service';
 import { PrivilegesController } from './privileges.controller';
 import { PrivilegesService } from './privileges.service';
+import { PrivateFileController } from './private-file.controller';
+import { PrivateFileService } from './private-file.service';
 
 @Module({
   controllers: [
@@ -26,6 +28,7 @@ import { PrivilegesService } from './privileges.service';
     PermissionProbeController,
     CatalogController,
     PrivilegesController,
+    PrivateFileController,
   ],
   providers: [
     DatabaseService,
@@ -35,6 +38,7 @@ import { PrivilegesService } from './privileges.service';
     PermissionsService,
     CatalogService,
     PrivilegesService,
+    PrivateFileService,
     { provide: APP_GUARD, useClass: MfaGuard },
   ],
 })

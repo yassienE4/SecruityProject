@@ -112,7 +112,7 @@ test('failed disposable database startup removes its fixture and releases the lo
     'postgresql://synthetic:synthetic@127.0.0.1:55433/aegis_local';
   writeFileSync(
     join(directory, '.env.test'),
-    `NODE_ENV=test\nAEGIS_DISPOSABLE_TEST_DATABASE=1\nDATABASE_URL=${database}\nMIGRATION_DATABASE_URL=${database}\nWORKER_DATABASE_URL=${database}\n`,
+    `NODE_ENV=test\nAEGIS_DISPOSABLE_TEST_DATABASE=1\nDATABASE_URL=${database}\nMIGRATION_DATABASE_URL=${database}\nWORKER_DATABASE_URL=${database}\nAEGIS_PRIVATE_FILES_DIR=${join(directory, 'private-files')}\n`,
     { mode: 0o600 },
   );
   writeFileSync(

@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, rmSync } from 'node:fs';
 import { localDockerEnvironment, runCommand } from './local-process.mjs';
+import { awaitFreshSignatures } from './clamd-probe.mjs';
 
 process.loadEnvFile('.env.test');
 for (const key of [
@@ -48,7 +49,17 @@ mkdirSync('.local', { recursive: true });
 const lock = '.local/foundation-test.lock';
 mkdirSync(lock);
 let ownsDatabase = false;
+const clamavContainer = 'aegis-issue13-clamav-test';
+const privateFilesDirectory = process.env.AEGIS_PRIVATE_FILES_DIR;
 try {
+  if (!privateFilesDirectory)
+    throw new Error('AEGIS_PRIVATE_FILES_DIR must be set for the test run.');
+  // The private-file store writes outside the repository in the labelled
+  // plaintext exception, so the runner owns the directory lifecycle: a leftover
+  // from a crashed run is removed rather than silently reused, and the
+  // directory is erased again on every exit path.
+  rmSync(privateFilesDirectory, { recursive: true, force: true });
+  mkdirSync(privateFilesDirectory, { recursive: true, mode: 0o700 });
   const existing = spawnSync(
     'docker',
     [...compose, 'ps', '--all', '--quiet', 'postgres-test', 'mailpit-test'],
@@ -57,6 +68,15 @@ try {
   if (existing.status !== 0 || existing.stdout.trim())
     throw new Error(
       'Disposable database must not already exist; another run or stale fixture needs review.',
+    );
+  const existingClam = spawnSync(
+    'docker',
+    ['ps', '--all', '--quiet', '--filter', `name=^${clamavContainer}$`],
+    { env: environment, encoding: 'utf8', timeout: 10000 },
+  );
+  if (existingClam.status !== 0 || existingClam.stdout.trim())
+    throw new Error(
+      'Disposable ClamAV container must not already exist; another run or stale fixture needs review.',
     );
   ownsDatabase = true;
   const run = (command, args, timeout) =>
@@ -73,19 +93,38 @@ try {
       '-d',
       '--wait',
       '--wait-timeout',
-      '60',
+      '120',
       'postgres-test',
       'mailpit-test',
     ],
-    90000,
+    150000,
   );
+  // ClamAV is started on its own because the first signature load can take
+  // several minutes and would otherwise eat the database readiness budget.
+  await run(
+    'docker',
+    [...compose, 'up', '-d', '--wait', '--wait-timeout', '420', 'clamav-test'],
+    450000,
+  );
+  // Prove the published loopback port answers the real clamd protocol, force a
+  // signature reload and require the daemon's own build stamp to be inside the
+  // window the application enforces. A healthy container with a broken port map
+  // or a stale database would otherwise look like a scanner outage and silently
+  // weaken the evidence.
+  await awaitFreshSignatures({
+    host: '127.0.0.1',
+    port: Number(process.env.AEGIS_CLAMD_PORT ?? 58312),
+    maxSignatureAgeHours: Number(
+      process.env.AEGIS_CLAMD_MAX_SIGNATURE_AGE_HOURS ?? 48,
+    ),
+  });
   await run('pnpm', ['--filter', '@aegis/api', 'db:migrate'], 90000);
   await run('pnpm', ['--filter', '@aegis/api', 'db:migrate'], 90000);
   await run('pnpm', ['db:seed'], 30000);
   if (process.argv.includes('--browser')) {
-    await run('pnpm', ['exec', 'playwright', 'test'], 180000);
+    await run('pnpm', ['exec', 'playwright', 'test'], 300000);
   } else {
-    await run('pnpm', ['--filter', '@aegis/api', 'test:integration'], 180000);
+    await run('pnpm', ['--filter', '@aegis/api', 'test:integration'], 600000);
     await run(
       'pnpm',
       ['--filter', '@aegis/api', 'exec', 'tsx', 'scripts/check-queue.ts'],
@@ -103,11 +142,31 @@ try {
     }).catch(() => undefined);
     await runCommand(
       'docker',
-      [...compose, 'rm', '--stop', '--force', 'postgres-test', 'mailpit-test'],
-      { env: environment, timeout: 30000 },
+      [
+        ...compose,
+        'rm',
+        '--stop',
+        '--force',
+        'postgres-test',
+        'mailpit-test',
+        'clamav-test',
+      ],
+      { env: environment, timeout: 60000 },
     ).catch(() => {
       process.exitCode = 1;
     });
   }
+  // A container that escaped compose labels (a killed compose run) is removed
+  // by name so the next ticket cannot inherit a live scanner. The named
+  // signature volume is deliberately kept: it is a read-only cache of the
+  // vendor's signature database that freshclam refreshes at start, and deleting
+  // it would add a multi-minute download to every run. Anything the tests
+  // created — database, mail sink, scanner process, uploaded bytes — is
+  // removed.
+  await runCommand('docker', ['rm', '--force', clamavContainer], {
+    env: environment,
+    timeout: 30000,
+  }).catch(() => undefined);
+  rmSync(privateFilesDirectory, { recursive: true, force: true });
   rmSync(lock, { recursive: true });
 }

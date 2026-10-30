@@ -75,9 +75,43 @@ services:
     networks:
       - local-services
 
+  # Real, isolated ClamAV for the private-file integration specs. The image has
+  # no arm64 manifest, so the platform is pinned. The container carries an
+  # explicit ticket-unique name so cleanup is unambiguous even when a run dies,
+  # and `scripts/test-integration.mjs` removes it (and refuses to start over a
+  # stale one) on every path. The signature volume is reused only to avoid a
+  # multi-minute re-download; freshclam still refreshes it at start.
+  clamav-test:
+    image: clamav/clamav:stable@sha256:bda39705e291105049c3936e2803ac90b955172af8030f94f05dce1252df6c6d
+    profiles: ['test']
+    platform: linux/amd64
+    container_name: aegis-issue13-clamav-test
+    environment:
+      CLAMAV_NO_MILTERD: 'true'
+    ports:
+      - '127.0.0.1:58312:3310'
+    tmpfs:
+      - /tmp
+    volumes:
+      - clamav-signatures:/var/lib/clamav
+    healthcheck:
+      test: ['CMD-SHELL', 'clamdcheck.sh']
+      interval: 5s
+      timeout: 10s
+      start_period: 300s
+      retries: 12
+    # Loading the standard signature database needs roughly 1 GiB; the ceiling
+    # keeps the daemon from consuming the host while still leaving headroom.
+    mem_limit: 1536m
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - local-services
+
 networks:
   local-services:
     driver: bridge
 
 volumes:
   postgres-data:
+  clamav-signatures:

@@ -19,6 +19,7 @@ const environment = {
   TOTP_KEY: 'b'.repeat(64),
   MAIL_KEY: 'c'.repeat(64),
   AEGIS_STORAGE_GUARD: 'local-plaintext-exception' as const,
+  AEGIS_PRIVATE_FILES_DIR: '/private/tmp/aegis-unit-lifecycle-private-files',
 };
 
 describe('initialization failure cleanup', () => {

@@ -4,9 +4,25 @@ import { z } from 'zod';
 import { assertStartupStorage, readEnvironment } from './environment';
 import { logger } from './logger';
 import { databaseTimeouts } from './database-timeouts';
+import { privateFilesGuard, privateFilesRoot } from './private-file-store';
+import {
+  createScanHandler,
+  privateFileScanQueue,
+  resolveScanner,
+} from './private-file-scan';
+import {
+  createJanitorHandler,
+  privateFileJanitorQueue,
+} from './private-file-janitor';
 
 export const queueName = 'foundation.probe';
 const payloadSchema = z.object({ personId: z.uuid() }).strict();
+
+/**
+ * Outbox topics the actual dispatcher drains. Each one is a server-created,
+ * bounded job payload; nothing here accepts scope or authority from a client.
+ */
+const outboxTopics = ['foundation.probe', privateFileScanQueue] as const;
 
 export async function createQueueWorker() {
   const environment = readEnvironment();
@@ -14,6 +30,11 @@ export async function createQueueWorker() {
   // fail-closed storage gate as the API rather than starting on a plaintext
   // fallback volume.
   assertStartupStorage(environment);
+  const resolver = privateFilesGuard(environment);
+  // Resolve the private-file root at startup so a volume that disappears between
+  // boots stops the worker instead of failing every scan later. In verify mode
+  // this also refuses an absent or unprovisioned LUKS2 subdirectory.
+  privateFilesRoot(resolver);
   const pool = new Pool({
     connectionString: environment.WORKER_DATABASE_URL,
     max: 3,
@@ -35,6 +56,7 @@ export async function createQueueWorker() {
     schedule: false,
   });
   boss.on('error', () => logger.error({ event: 'queue.failed' }));
+  let janitor: ReturnType<typeof setInterval> | undefined;
   try {
     await boss.start();
     await boss.work<{ personId: string }>(
@@ -50,7 +72,29 @@ export async function createQueueWorker() {
         }
       },
     );
+    const scanner = resolveScanner(environment);
+    if (!scanner)
+      logger.error({ event: 'private_file.scanner.not-configured' });
+    await boss.work(
+      privateFileScanQueue,
+      // A single failed scan stays visible as ERROR and is retried with a
+      // bounded backoff; the handler itself never reports a false clean.
+      { pollingIntervalSeconds: 1, batchSize: 1 },
+      createScanHandler({
+        pool,
+        resolver,
+        scanner,
+        queue: privateFileScanQueue,
+      }),
+    );
+    // The sweep runs on the worker's own bounded timer, not an OS cron entry:
+    // this is not a persistent external schedule.
+    const sweep = createJanitorHandler(pool, resolver);
+    janitor = setInterval(() => void sweep(), 10 * 60 * 1000);
+    janitor.unref?.();
+    void sweep();
   } catch (error) {
+    if (janitor) clearInterval(janitor);
     try {
       await boss.stop({ graceful: false });
     } finally {
@@ -69,16 +113,43 @@ export async function createQueueWorker() {
       client = await pool.connect();
       activeClient = client;
       await client.query('BEGIN');
-      const result = await client.query<{ id: string; payload: unknown }>(
-        "SELECT id, payload FROM outbox_event WHERE dispatched_at IS NULL AND topic = 'foundation.probe' ORDER BY created_at FOR UPDATE SKIP LOCKED LIMIT 10",
+      const result = await client.query<{
+        id: string;
+        topic: string;
+        payload: unknown;
+      }>(
+        `SELECT id, topic, payload FROM outbox_event
+         WHERE dispatched_at IS NULL AND topic = ANY($1::text[])
+         ORDER BY created_at FOR UPDATE SKIP LOCKED LIMIT 10`,
+        [outboxTopics],
       );
       for (const row of result.rows) {
         if (stopping) throw new Error('Worker stopping');
-        const payload = payloadSchema.parse(row.payload);
         const transaction = client;
-        await boss.send(queueName, payload, {
-          db: { executeSql: (text, values) => transaction.query(text, values) },
-        });
+        const send = (topic: string, payload: object | null | undefined) =>
+          boss.send(topic, payload, {
+            db: {
+              executeSql: (text, values) => transaction.query(text, values),
+            },
+            // Duplicate outbox rows must not create duplicate scan work, and a
+            // scan job may not be silently dropped while another is active.
+            singletonKey: `${topic}:${JSON.stringify(payload)}`,
+            retryLimit: 5,
+            retryDelay: 5,
+            retryBackoff: true,
+            expireInSeconds: 120,
+          });
+        if (row.topic === queueName) {
+          await send(queueName, payloadSchema.parse(row.payload) as object);
+        } else if (row.topic === privateFileScanQueue) {
+          const payload = z
+            .object({ privateFileId: z.uuid() })
+            .strict()
+            .parse(row.payload);
+          await send(privateFileScanQueue, payload);
+        } else {
+          continue;
+        }
         await client.query(
           'UPDATE outbox_event SET dispatched_at = now() WHERE id = $1',
           [row.id],
@@ -110,6 +181,7 @@ export async function createQueueWorker() {
     async close() {
       stopping = true;
       clearInterval(interval);
+      if (janitor) clearInterval(janitor);
       const deadline = Date.now() + 6000;
       while (dispatching && Date.now() < deadline)
         await new Promise((resolve) => setTimeout(resolve, 20));

@@ -49,6 +49,13 @@ enum OfferingStatus {
   ARCHIVED
 }
 
+enum PrivateFileStatus {
+  PENDING
+  CLEAN
+  REJECTED
+  ERROR
+}
+
 model Person {
   id                      String                   @id @default(uuid()) @db.Uuid
   displayName             String                   @map("display_name") @db.VarChar(120)
@@ -56,6 +63,7 @@ model Person {
   account                 UserAccount[]
   permissionRelationships PermissionRelationship[]
   permissionResources     PermissionResource[]
+  privateFiles            PrivateFile[]
 
   @@map("person")
 }
@@ -192,6 +200,7 @@ model PermissionOffering {
   assignments           RoleAssignment[]
   relationships         PermissionRelationship[]
   resources             PermissionResource[]
+  privateFiles          PrivateFile[]
   governanceDelegations GovernanceDelegation[]
   privilegeRequests     PrivilegeRequest[]
 
@@ -458,4 +467,32 @@ model InvitationMail {
   token          ActionToken @relation(fields: [tokenId], references: [id], onDelete: Restrict)
 
   @@map("invitation_mail")
+}
+
+model PrivateFile {
+  id                   String            @id @db.Uuid
+  offeringId           String            @map("offering_id") @db.Uuid
+  ownerPersonId        String            @map("owner_person_id") @db.Uuid
+  status               PrivateFileStatus @default(PENDING)
+  storageKey           String            @map("storage_key") @db.VarChar(64)
+  originalFilename     String            @map("original_filename") @db.VarChar(120)
+  byteSize             Int               @map("byte_size")
+  contentSha256        String            @map("content_sha256") @db.Char(64)
+  receivedAt           DateTime          @default(now()) @map("received_at") @db.Timestamptz
+  scannedAt            DateTime?         @map("scanned_at") @db.Timestamptz
+  scanSignature        String?           @map("scan_signature") @db.VarChar(160)
+  scanEngine           String?           @map("scan_engine") @db.VarChar(100)
+  scanSignatureVersion String?           @map("scan_signature_version") @db.VarChar(100)
+  failureReason        String?           @map("failure_reason") @db.VarChar(40)
+  scanAttempts         Int               @default(0) @map("scan_attempts")
+  version              Int               @default(0)
+  deletedAt            DateTime?         @map("deleted_at") @db.Timestamptz
+  offering             PermissionOffering @relation(fields: [offeringId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  owner                Person            @relation(fields: [ownerPersonId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+  @@unique([storageKey], map: "private_file_storage_key")
+  @@index([ownerPersonId, receivedAt(sort: Desc)], map: "private_file_owner")
+  @@index([offeringId, status], map: "private_file_offering")
+  @@index([status, receivedAt], map: "private_file_retention")
+  @@map("private_file")
 }

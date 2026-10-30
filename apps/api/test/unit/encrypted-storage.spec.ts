@@ -400,6 +400,7 @@ describe('storage guard configuration', () => {
     ...valid,
     NODE_ENV: 'test',
     AEGIS_DISPOSABLE_TEST_DATABASE: '1',
+    AEGIS_PRIVATE_FILES_DIR: '/private/tmp/aegis-unit-private-files',
     DATABASE_URL: valid.DATABASE_URL.replace(':55432/', ':55433/'),
     WORKER_DATABASE_URL: valid.WORKER_DATABASE_URL.replace(
       ':55432/',
@@ -449,8 +450,31 @@ describe('storage guard configuration', () => {
       environmentSchema.safeParse({
         ...valid,
         AEGIS_STORAGE_GUARD: 'local-plaintext-exception',
+        AEGIS_PRIVATE_FILES_DIR: '/private/tmp/aegis-unit-private-files',
       }).success,
     ).toBe(true);
+    // The labelled exception is never allowed to name its own directory
+    // implicitly, so an absolute data root alone is not enough.
+    expect(
+      environmentSchema.safeParse({
+        ...valid,
+        AEGIS_STORAGE_GUARD: 'local-plaintext-exception',
+      }).success,
+    ).toBe(false);
+    expect(
+      environmentSchema.safeParse({
+        ...valid,
+        AEGIS_STORAGE_GUARD: 'local-plaintext-exception',
+        AEGIS_PRIVATE_FILES_DIR: 'relative/private-files',
+      }).success,
+    ).toBe(false);
+    expect(
+      environmentSchema.safeParse({
+        ...valid,
+        AEGIS_STORAGE_GUARD: 'local-plaintext-exception',
+        AEGIS_PRIVATE_FILES_DIR: '/Users/synthetic/repo/private-files',
+      }).success,
+    ).toBe(false);
     for (const forbidden of [
       { APP_MODE: 'production' },
       { APP_MODE: 'staging' },
@@ -461,6 +485,7 @@ describe('storage guard configuration', () => {
           ...valid,
           ...forbidden,
           AEGIS_STORAGE_GUARD: 'local-plaintext-exception',
+          AEGIS_PRIVATE_FILES_DIR: '/private/tmp/aegis-unit-private-files',
         }).success,
       ).toBe(false);
     }

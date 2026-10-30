@@ -13,6 +13,7 @@ import {
   seedOffering,
   seedOrgUnit,
 } from '../helpers/catalog';
+import { resetAttemptLedger } from '../helpers/attempts';
 
 const origin = 'http://127.0.0.1:3000';
 const password = 'river lantern cotton orbit 472!';
@@ -38,6 +39,7 @@ describe('organization, catalog and offering administration through HTTP and rea
       throw new Error('Disposable database required');
     admin = new Pool({ connectionString: environment.MIGRATION_DATABASE_URL });
     runtime = await createApplication();
+    await resetAttemptLedger(admin);
     registrar = await actor('Synthetic registrar');
     outsider = await actor('Synthetic unrelated registrar');
   });
