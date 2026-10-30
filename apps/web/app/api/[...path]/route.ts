@@ -177,6 +177,29 @@ async function mutationBody(request: Request, limit: number) {
   }
 }
 
+/**
+ * The edge's client-address attestation.
+ *
+ * The edge sets both headers on every request it proxies. Next is *not* a trust
+ * boundary: it forwards the pair only when the presented token matches this
+ * deployment's secret, so a process that reaches Next directly (or a browser
+ * that somehow sets the headers itself) cannot make Nest believe an address it
+ * did not observe. Without the token the pair is dropped entirely and Nest
+ * falls back to the TCP peer.
+ */
+function edgeAttestation(request: Request): Record<string, string> {
+  const secret = process.env.AEGIS_EDGE_TOKEN;
+  const presented = request.headers.get('x-aegis-edge-token');
+  const address = request.headers.get('x-aegis-client-address');
+  if (!secret || !presented || presented !== secret || !address) return {};
+  return {
+    // Re-present the *configured* secret, not the client-supplied string, so a
+    // timing-equivalent forgery cannot be replayed upstream either.
+    'x-aegis-edge-token': secret,
+    'x-aegis-client-address': address,
+  };
+}
+
 async function proxy(request: Request) {
   const url = new URL(request.url);
   const headers = privateHeaders();
@@ -301,6 +324,8 @@ async function proxy(request: Request) {
     const value = request.headers.get(name);
     if (value !== null) forwarded.set(name, value);
   }
+  for (const [name, value] of Object.entries(edgeAttestation(request)))
+    forwarded.set(name, value);
   const cookies = (request.headers.get('cookie') ?? '')
     .split(';')
     .map((part) => part.trim())

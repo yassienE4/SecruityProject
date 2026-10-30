@@ -76,7 +76,11 @@ export function ActivationForm() {
         open until you finish; reloading removes the link from this page.
       </p>
       {!complete && (
-        <form onSubmit={(event) => void submit(event)} aria-busy={busy}>
+        <form
+          method="post"
+          onSubmit={(event) => void submit(event)}
+          aria-busy={busy}
+        >
           <fieldset disabled={!ready || busy}>
             <legend className="visually-hidden">Account password</legend>
             <label htmlFor="password">New password</label>

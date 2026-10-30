@@ -81,7 +81,11 @@ export function RecoveryCompleteForm() {
         جديد والتحقق منه. الرابط يُستخدم مرة واحدة وينتهي.
       </p>
       {!complete && (
-        <form onSubmit={(event) => void submit(event)} aria-busy={busy}>
+        <form
+          method="post"
+          onSubmit={(event) => void submit(event)}
+          aria-busy={busy}
+        >
           <fieldset disabled={!ready || busy}>
             <legend className="visually-hidden">New password</legend>
             <label htmlFor="recovery-password">New password</label>

@@ -26,6 +26,8 @@
     "check:acceptance": "node scripts/check-acceptance-map.mjs",
     "test:acceptance": "node --test scripts/check-acceptance-map.test.mjs",
     "check:waf": "node scripts/check-waf.mjs",
+    "edge:build": "docker build -f infra/edge/Dockerfile -t aegis-edge-integrated:local .",
+    "check:edge": "node scripts/check-edge.mjs",
     "verify:encrypted-runtime": "bash infra/encrypted/rehearse-encrypted-runtime.sh",
     "verify:key-custody": "node infra/encrypted/key-custody-fixture.mjs .local/key-custody-fixture",
     "format:check": "prettier --check --ignore-unknown apps scripts tests infra '*.json' '*.yml' '*.ts' README.md docs/local-foundation.md",

@@ -2,6 +2,8 @@ import type { NextConfig } from 'next';
 
 const configuration: NextConfig = {
   poweredByHeader: false,
+  // The dev server is reached through the edge, so the browser's Host is the
+  // intended origin rather than the Next listener address.
   allowedDevOrigins: ['127.0.0.1', 'localhost'],
   async headers() {
     return [
@@ -16,6 +18,10 @@ const configuration: NextConfig = {
             value: 'camera=(), microphone=(), geolocation=()',
           },
           { key: 'Cache-Control', value: 'private, no-store' },
+          // The Content-Security-Policy for documents is emitted per request
+          // by proxy.ts, because only it knows the nonce Next's own bootstrap
+          // scripts carry. It is deliberately not set here: a static value
+          // would either duplicate the dynamic one or weaken it.
         ],
       },
     ];

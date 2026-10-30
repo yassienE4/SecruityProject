@@ -3,8 +3,10 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { AccountFeedback, type Feedback } from '../account-feedback';
 import { accountRequest, hasStatus } from '../account-request';
+import { useHydrated } from '../use-hydrated';
 
 export function SignInForm() {
+  const hydrated = useHydrated();
   const submitting = useRef(false);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<Feedback>(null);
@@ -49,8 +51,12 @@ export function SignInForm() {
         Use your activated account. Password verification alone does not sign
         you in: your authenticator or a one-time recovery code is required next.
       </p>
-      <form onSubmit={(event) => void submit(event)} aria-busy={busy}>
-        <fieldset disabled={busy}>
+      <form
+        method="post"
+        onSubmit={(event) => void submit(event)}
+        aria-busy={busy}
+      >
+        <fieldset disabled={!hydrated || busy}>
           <legend className="visually-hidden">Sign-in credentials</legend>
           <label htmlFor="email">Email address</label>
           <input

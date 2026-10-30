@@ -1,0 +1,175 @@
+# Aegis local edge — one intended browser origin in front of the real Next.js
+# application, which forwards a controlled session to NestJS.
+#
+# This file is the only place trusted-proxy behaviour is decided. Two
+# independent conditions must hold before the application believes a client
+# address: the TCP peer must be a configured edge address **and** the request
+# must carry the per-deployment edge token. Caddy re-creates both headers from
+# the connection it observed, so a browser that sends `X-Forwarded-For`,
+# `X-Real-IP`, `Forwarded` or `X-Aegis-Client-Address` itself cannot influence
+# what the application sees; the API additionally deletes every one of those
+# headers itself (apps/api/src/client-address.ts).
+#
+# Header ownership is split so no response carries two contradictory copies:
+#   * Caddy owns transport-level headers (HSTS, and a strict CSP only for
+#     responses that reach the browser without one, e.g. its own error pages).
+#   * Next.js owns CSP for rendered documents (per-request nonce), plus
+#     nosniff/frame/referrer for everything it serves.
+#   * Nest owns CSP for attachment downloads.
+# `?Header` means "set only if absent", so the edge never overwrites or
+# duplicates a value the application produced.
+#
+# `auto_https disable_redirects` and `admin off` keep the fixture
+# deterministic: a listener speaks only HTTP(S) as declared, no implicit ACME
+# redirect listener is created, `local_certs` pins the internal issuer, and no
+# admin endpoint exists on any interface.
+
+{
+	admin off
+	auto_https disable_redirects
+	grace_period 5s
+	# The TLS listener below uses Caddy's local CA. `local_certs` keeps one
+	# automation policy and guarantees the fixture cannot quietly attempt
+	# public ACME issuance. Installing the root in a read-only container's
+	# trust store is pointless as an unprivileged user, so it is skipped
+	# explicitly instead of failing noisily.
+	local_certs
+	skip_install_trust
+	# Coraza must inspect the request before the router, the file server or a
+	# redirect can answer.
+	order coraza_waf first
+
+	servers {
+		# No `trusted_proxies` are configured, so Caddy trusts *no* peer's
+		# inbound forwarded headers: it replaces rather than appends them.
+		# Marking a private range trusted here would reopen the spoofing hole
+		# this ticket must close.
+		trusted_proxies static
+	}
+}
+
+# Forwarded-header hygiene shared by both proxying listeners. Caddy already
+# replaces `X-Forwarded-For/Proto/Host` (the peer is never trusted), so only the
+# aliases it does not know about need deleting, plus the two attestation
+# headers this deployment adds.
+(forwarding) {
+	header_up -Forwarded
+	header_up -X-Real-IP
+	header_up -X-Client-IP
+	header_up -Client-IP
+	header_up -True-Client-IP
+	header_up -CF-Connecting-IP
+	header_up -X-Original-URL
+	header_up -X-Rewrite-URL
+	header_up -X-Original-Forwarded-For
+	# `{remote_host}` is the address Caddy measured, not something the client
+	# typed, and `{env.AEGIS_EDGE_TOKEN}` is a deployment secret that never
+	# crosses the boundary toward the browser.
+	header_up X-Aegis-Client-Address {remote_host}
+	header_up X-Aegis-Edge-Token {env.AEGIS_EDGE_TOKEN}
+}
+
+# Response headers the edge owns. The application's own CSP, nosniff, frame and
+# referrer headers are left untouched.
+(response-hygiene) {
+	header {
+		-Server
+		-X-Powered-By
+		?Content-Security-Policy "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+		?X-Content-Type-Options "nosniff"
+		?X-Frame-Options "DENY"
+		?Referrer-Policy "no-referrer"
+	}
+}
+
+# ---------------------------------------------------------------------------
+# Local intended origin. The document root of the deployment is this listener;
+# it proxies to the Next.js server, which forwards a controlled session to
+# NestJS.
+#
+# The 21 MiB whole-request envelope (#13: 20 MiB file + 1 MiB multipart framing)
+# is enforced by Coraza (`SecRequestBodyLimit`) rather than by Caddy's
+# `request_body` middleware. With `request_body` in front, `http.MaxBytesReader`
+# raises a typed 413 that Coraza re-wraps as an opaque error and the client gets
+# a 500 "failed to append request body" instead of 413. Coraza's own limit
+# produces the clean refusal this ticket needs.
+# ---------------------------------------------------------------------------
+:8080 {
+	log {
+		output stdout
+		format json
+	}
+	# An explicit `route` rather than implicit directive ordering: the response
+	# hygiene must wrap the WAF so a *rejected* request still carries the
+	# documented header set. With implicit ordering Caddy sorts `header` after
+	# `coraza_waf`, and a 403 produced by Coraza would then have no CSP or
+	# nosniff at all — an easy thing to miss because the happy path looks fine.
+	route {
+		import response-hygiene
+		coraza_waf {
+			load_owasp_crs
+			directives `
+				Include /etc/coraza/coraza.conf-recommended
+				Include /etc/coraza/crs/crs-setup.conf.example
+				# Tuning must be included BEFORE the rule files: its ctl
+				# directives are phase-1 and only affect rules evaluated
+				# afterwards. Included last, they silently do nothing.
+				Include /etc/coraza/crs-tuning.conf
+				Include /etc/coraza/crs/rules/*.conf
+			`
+		}
+		reverse_proxy {env.AEGIS_UPSTREAM} {
+			import forwarding
+		}
+	}
+	# Coraza re-raises an over-limit body read as a generic 500. The client's
+	# actual condition is "too large", so the response is normalised back to 413
+	# here; anything else keeps its own status. Without this the edge would tell
+	# a legitimate-but-oversized upload it was a server fault.
+	handle_errors {
+		@tooLarge expression {http.error.status_code} == 413
+		handle @tooLarge {
+			import response-hygiene
+			respond 413
+		}
+		handle {
+			import response-hygiene
+			respond {http.error.status_code}
+		}
+	}
+}
+
+# ---------------------------------------------------------------------------
+# TLS/HSTS readiness. This listener serves a certificate issued by Caddy's local
+# CA so the configuration surface (TLS termination, HSTS on HTTPS only, and the
+# HTTP→HTTPS redirect below) can be exercised without claiming public
+# certificate issuance or anything about a real host.
+#
+# The production-shaped equivalent replaces `local_certs`/`tls internal` with a
+# hostname site block and automatic ACME issuance; see
+# docs/security/edge-integration-evidence.md for what that would additionally
+# require.
+# ---------------------------------------------------------------------------
+https://localhost:8443 {
+	tls internal
+	import response-hygiene
+	header Strict-Transport-Security "max-age=31536000"
+	coraza_waf {
+		load_owasp_crs
+		directives `
+			Include /etc/coraza/coraza.conf-recommended
+			Include /etc/coraza/crs/crs-setup.conf.example
+			Include /etc/coraza/crs-tuning.conf
+			Include /etc/coraza/crs/rules/*.conf
+		`
+	}
+	reverse_proxy {env.AEGIS_UPSTREAM} {
+		import forwarding
+	}
+}
+
+# Plain HTTP that only redirects. Proves the redirect half of TLS readiness
+# without exposing the application over cleartext in the intended topology.
+:8081 {
+	redir https://{host}:8443{uri} 308
+}
