@@ -117,6 +117,7 @@ model UserAccount {
   editedAssignments     Assignment[]           @relation("AssignmentEditor")
   authoredExtensions    Extension[]            @relation("ExtensionAuthor")
   editedExtensions      Extension[]            @relation("ExtensionEditor")
+  submissionAttempts    SubmissionAttempt[]    @relation("SubmissionAttemptAuthor")
 
   @@unique([id, personId])
   @@index([personId])
@@ -530,6 +531,7 @@ model Enrollment {
   account        UserAccount            @relation("EnrollmentAccount", fields: [userId, personId], references: [id, personId], onDelete: Restrict, onUpdate: NoAction)
   changedByUser  UserAccount            @relation("EnrollmentChangedBy", fields: [changedBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
   extensions     Extension[]
+  attempts       SubmissionAttempt[]
 
   @@unique([id, offeringId])
   @@unique([id, personId, offeringId])
@@ -563,6 +565,7 @@ model Assignment {
   author              UserAccount @relation("AssignmentAuthor", fields: [createdBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
   editor              UserAccount @relation("AssignmentEditor", fields: [updatedBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
   extensions          Extension[]
+  attempts            SubmissionAttempt[]
 
   @@unique([id, offeringId])
   @@index([offeringId, dueAt])
@@ -727,12 +730,55 @@ model PrivateFile {
   // offering_id)` reference as the list side so the pair can be expressed at all.
   materials            Material[]
 
+  attempts             SubmissionAttempt[]
+
   @@unique([storageKey], map: "private_file_storage_key")
   // The composite target of `material`'s (file_id, offering_id) reference, so a
   // material can only ever link a receipt of its own offering.
   @@unique([id, offeringId], map: "private_file_id_offering_id_key")
+  // Composite key target: an attempt may only reference a receipt of the same
+  // offering and the same owner, so a wrong-offering or somebody-else's file
+  // cannot be attached to a submission even by a direct SQL writer. A wider
+  // unique key does not satisfy the narrower material reference above, so the
+  // two targets coexist.
+  @@unique([id, offeringId, ownerPersonId], map: "private_file_id_offering_owner")
   @@index([ownerPersonId, receivedAt(sort: Desc)], map: "private_file_owner")
   @@index([offeringId, status], map: "private_file_offering")
   @@index([status, receivedAt], map: "private_file_retention")
   @@map("private_file")
+}
+
+/// One immutable submission attempt: the join between an exact assignment, the
+/// exact enrollment of the exact student in that same offering, and one receipt.
+///
+/// Timeliness is deliberately *not* stored. It is always derived by comparing
+/// the immutable completed-upload receipt instant with the student's current
+/// effective deadline (`COALESCE(extension.new_due_at, assignment.due_at)`), so a
+/// recorded or corrected extension can never leave a stale "timely" flag behind.
+/// `attempt_number` is a dense per-assignment sequence assigned under the shared
+/// assignment row lock, and it is the deterministic selection key.
+model SubmissionAttempt {
+  id            String      @id @db.Uuid
+  assignmentId  String      @map("assignment_id") @db.Uuid
+  enrollmentId  String      @map("enrollment_id") @db.Uuid
+  /// Denormalized only so the composite foreign keys can be checked against the
+  /// same offering; the pair (assignment, enrollment) is what is bound.
+  offeringId    String      @map("offering_id") @db.Uuid
+  personId      String      @map("person_id") @db.Uuid
+  privateFileId String      @map("private_file_id") @db.Uuid
+  attemptNumber Int         @map("attempt_number")
+  receivedAt    DateTime    @map("received_at") @db.Timestamptz
+  createdBy     String      @map("created_by") @db.Uuid
+  version       Int         @default(0)
+  createdAt     DateTime    @default(dbgenerated("clock_timestamp()")) @map("created_at") @db.Timestamptz
+  assignment    Assignment  @relation(fields: [assignmentId, offeringId], references: [id, offeringId], onDelete: Restrict, onUpdate: NoAction)
+  enrollment    Enrollment  @relation(fields: [enrollmentId, personId, offeringId], references: [id, personId, offeringId], onDelete: Restrict, onUpdate: NoAction)
+  privateFile   PrivateFile @relation(fields: [privateFileId, offeringId, personId], references: [id, offeringId, ownerPersonId], onDelete: Restrict, onUpdate: NoAction)
+  author        UserAccount @relation("SubmissionAttemptAuthor", fields: [createdBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+  @@unique([privateFileId])
+  @@unique([assignmentId, attemptNumber])
+  @@index([assignmentId, attemptNumber(sort: Desc)], map: "submission_attempt_assignment")
+  @@index([assignmentId, personId, attemptNumber(sort: Desc)], map: "submission_attempt_student")
+  @@map("submission_attempt")
 }

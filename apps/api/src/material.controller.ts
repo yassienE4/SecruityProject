@@ -12,7 +12,7 @@ import {
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { MaterialService } from './material.service';
-import { receiveUpload } from './private-file-upload';
+import { offeringUploadFields, receiveUpload } from './private-file-upload';
 import { maxMultipartRequestBytes } from './private-file-policy';
 import { privateFilesGuard, privateFilesRoot } from './private-file-store';
 import {
@@ -89,7 +89,11 @@ export class MaterialController {
   @Post('upload')
   async upload(@Req() request: Request) {
     const resolver = privateFilesGuard();
-    const received = await receiveUpload(request, privateFilesRoot(resolver));
+    const received = await receiveUpload(
+      request,
+      privateFilesRoot(resolver),
+      offeringUploadFields,
+    );
     return this.materials.upload(
       request.session.authenticatedMfa!,
       {

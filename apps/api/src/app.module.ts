@@ -33,6 +33,8 @@ import { NotificationStatusController } from './notification-status.controller';
 import { NotificationStatusService } from './notification-status.service';
 import { MaterialController } from './material.controller';
 import { MaterialService } from './material.service';
+import { SubmissionController } from './submission.controller';
+import { SubmissionService } from './submission.service';
 
 @Module({
   controllers: [
@@ -53,6 +55,7 @@ import { MaterialService } from './material.service';
     PrivateFileController,
     NotificationStatusController,
     MaterialController,
+    SubmissionController,
   ],
   providers: [
     DatabaseService,
@@ -69,6 +72,7 @@ import { MaterialService } from './material.service';
     PrivateFileService,
     NotificationStatusService,
     MaterialService,
+    SubmissionService,
     { provide: APP_GUARD, useClass: MfaGuard },
   ],
 })

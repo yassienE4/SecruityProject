@@ -42,17 +42,21 @@ const routes = new Map([
   ['/api/materials/uploads', 'GET'],
   ['/api/materials/limits', 'GET'],
   ['/api/materials/upload', 'POST'],
+  ['/api/submissions', 'GET, POST'],
+  ['/api/submissions/marking', 'GET'],
 ]);
 
 /**
  * The routes allowed to carry a request body larger than the default JSON cap.
  * Each is a documented bound shared with the parser and the controller, not an
  * escape hatch: 20 MiB of file plus 1 MiB of multipart framing. Nothing else in
- * this proxy may opt into it.
+ * this proxy may opt into it, and each entry is an exact path rather than a
+ * prefix.
  */
 const multipartRoutes = new Set([
   '/api/private-files',
   '/api/materials/upload',
+  '/api/submissions',
 ]);
 const multipartLimit = 21 * 1024 * 1024;
 const jsonLimit = 16 * 1024;
@@ -273,6 +277,9 @@ async function proxy(request: Request) {
       url.pathname,
     )
       ? 'POST'
+      : undefined) ??
+    (/^\/api\/submissions\/[0-9a-f-]{36}$/.test(url.pathname)
+      ? 'GET'
       : undefined) ??
     (/^\/api\/assignments\/[0-9a-f-]{36}$/.test(url.pathname)
       ? 'GET'

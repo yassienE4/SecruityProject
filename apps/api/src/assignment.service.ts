@@ -9,7 +9,6 @@ import {
 import { Prisma } from './generated/prisma/client';
 import { DatabaseService } from './database.service';
 import type { AuthenticatedMfa } from './mfa.service';
-import { isRoleActionAllowed } from './permission-catalog';
 import {
   assignmentMutationAllowed,
   deadlineFrozen,
@@ -17,14 +16,21 @@ import {
   maximumFrozen,
 } from './assignment-policy';
 import { advanceEligibilityVersion, lockAssignment } from './eligibility';
+import {
+  academicReaderPredicate,
+  authority,
+  authorityFor,
+  constraintMessage,
+  membership,
+  roleKind,
+  rolesFor,
+  scopeBranches,
+  teachingKind,
+  type Actor,
+  type SessionActor,
+} from './scoped-authority';
 
 type Transaction = Prisma.TransactionClient;
-type Actor = { userId: string; personId: string };
-type SessionActor = {
-  userId: string;
-  authVersion: number;
-  challengeId: string;
-};
 
 /**
  * Assignments are their own reviewed resource kind. A grant for another academic
@@ -33,92 +39,6 @@ type SessionActor = {
  * actions here so the privilege-request workflow writes the same projection.
  */
 const ASSIGNMENT_KIND = 'assignment';
-const candidateRoles = [
-  'student',
-  'instructor',
-  'teaching_assistant',
-  'course_coordinator',
-  'academic_manager',
-  'registrar',
-  'content_officer',
-  'student_support',
-  'platform_administrator',
-  'security_officer',
-  'auditor',
-  'designated_authority',
-] as const;
-
-function rolesFor(action: string) {
-  return candidateRoles.filter((role) => isRoleActionAllowed(role, action));
-}
-
-/**
- * The relationship kind that binds a role to an offering for *authoring*.
- * Assignment setup and extension recording are teaching work (P17), so the actor
- * needs a live TEACHING duty in the exact offering — an offering-scoped grant
- * that outlives the duty is not enough. The course coordinator's extension
- * permission is bound to the same teaching duty; no second rule is invented.
- */
-const teachingKind: Record<string, string | undefined> = {
-  instructor: 'TEACHING',
-  teaching_assistant: 'TEACHING',
-  course_coordinator: 'TEACHING',
-};
-
-/**
- * The relationship kind that binds a role to an offering for *reading* its own
- * assignments: a live ENROLLMENT row for a student and the teaching duty kinds
- * for staff who may read their own scoped configuration. Mirrors P16.
- */
-const readerKind: Record<string, string | undefined> = {
-  student: 'ENROLLMENT',
-  instructor: 'TEACHING',
-  teaching_assistant: 'TEACHING',
-  course_coordinator: 'TEACHING',
-};
-
-/**
- * Session and grant conditions shared by every assignment authorization check.
- * Structurally identical to MembershipService/CatalogService: active account,
- * current authentication version, durable verified MFA, a live challenge window,
- * an unrevoked currently-valid assignment, and an exact grant for this action
- * and resource kind.
- *
- * `authorityFor` accepts several `(action, kind)` pairs so a read/author surface
- * can admit any one of them without inventing a union role rule: each arm checks
- * that the *matched* action is one the reviewer's catalog makes this role
- * eligible for, so a `content_officer` holding an `assignment.edit` grant still
- * authorizes nothing.
- */
-function authorityFor(
-  actor: SessionActor,
-  pairs: readonly { action: string; kind: string }[],
-) {
-  const arms = pairs
-    .filter(({ action }) => rolesFor(action).length > 0)
-    .map(
-      ({ action, kind }) =>
-        Prisma.sql`(permission.action = ${action} AND permission.resource_kind = ${kind}
-          AND role.code IN (${Prisma.join(rolesFor(action))}))`,
-    );
-  if (!arms.length) return Prisma.sql`false`;
-  return Prisma.sql`account.id = ${actor.userId}::uuid AND account.status = 'ACTIVE' AND account.disabled_at IS NULL
-    AND account.auth_version = ${actor.authVersion}
-    AND challenge.id = ${actor.challengeId}::uuid AND challenge.auth_version = account.auth_version
-    AND challenge.revoked_at IS NULL AND factor.verified_at IS NOT NULL
-    AND challenge.consumed_at > statement_timestamp() - interval '12 hours'
-    AND challenge.last_activity_at > statement_timestamp() - interval '30 minutes'
-    AND challenge.authenticated_until > statement_timestamp()
-    AND (${Prisma.join(arms, ' OR ')})
-    AND (role_assignment.revoked_at IS NULL AND role_assignment.valid_from <= statement_timestamp())
-    AND (role_assignment.valid_until IS NULL OR role_assignment.valid_until > statement_timestamp())
-    AND permission.revoked_at IS NULL AND permission.valid_from <= statement_timestamp()
-    AND (permission.valid_until IS NULL OR permission.valid_until > statement_timestamp())`;
-}
-
-function authority(actor: SessionActor, action: string, kind: string) {
-  return authorityFor(actor, [{ action, kind }]);
-}
 
 /**
  * The exact grants that make an assignment's management view meaningful: setup,
@@ -130,81 +50,6 @@ const managedGrantPairs = [
   { action: 'assignment.edit', kind: ASSIGNMENT_KIND },
   { action: 'extension.record', kind: ASSIGNMENT_KIND },
 ] as const;
-
-/**
- * Scope branches for an offering: university-wide covers every delivery, an
- * offering assignment covers exactly that projection, and an organization
- * assignment covers the offering's owning unit directly or through an explicit
- * `permission_organization_scope` row. The movable hierarchy is never walked.
- */
-/**
- * Scope branches for an offering: university-wide covers every delivery, an
- * offering assignment covers exactly that projection, and an organization
- * assignment covers the offering's owning unit directly or through an explicit
- * `permission_organization_scope` row. The movable hierarchy is never walked.
- *
- * Both arguments are SQL expressions supplied by the caller, so the first
- * branch (an offering-scoped role assignment) and the organization branch (the
- * offering's owning unit) can be pointed at the same outer row under whatever
- * alias that query uses.
- */
-function scopeBranches(
-  offeringIdExpression = Prisma.sql`offering.id`,
-  orgUnitIdExpression = Prisma.sql`offering.org_unit_id`,
-) {
-  return Prisma.sql`(role_assignment.scope_type = 'UNIVERSITY'
-    OR (role_assignment.scope_type = 'OFFERING' AND role_assignment.offering_id = ${offeringIdExpression})
-    OR (role_assignment.scope_type = 'ORG_UNIT' AND (role_assignment.org_unit_id = ${orgUnitIdExpression}
-      OR EXISTS (SELECT 1 FROM permission_organization_scope organization_scope
-        WHERE organization_scope.grant_id = permission.id
-        AND organization_scope.org_unit_id = ${orgUnitIdExpression}))))`;
-}
-
-/**
- * One live membership row of the kind a role requires, in this exact offering.
- * A withdrawn student or an ended teaching duty removes it, and the very next
- * request fails without any session change.
- */
-function membership(
-  actor: Actor,
-  kindExpression: Prisma.Sql,
-  offeringAlias = Prisma.sql`offering.id`,
-) {
-  return Prisma.sql`EXISTS (
-    SELECT 1 FROM permission_relationship relationship
-    WHERE relationship.person_id = ${actor.personId}::uuid
-    AND relationship.offering_id = ${offeringAlias}
-    AND (${kindExpression})
-    AND relationship.revoked_at IS NULL
-    AND relationship.valid_from <= statement_timestamp()
-    AND (relationship.valid_until IS NULL OR relationship.valid_until > statement_timestamp())
-  )`;
-}
-
-function roleKind(mapping: Record<string, string | undefined>) {
-  const arms = Object.entries(mapping)
-    .filter(([, kind]) => kind)
-    .map(
-      ([role, kind]) =>
-        Prisma.sql`(role.code = ${role} AND relationship.kind = ${kind as string})`,
-    );
-  return arms.length ? Prisma.join(arms, ' OR ') : Prisma.sql`false`;
-}
-
-function constraintMessage(error: unknown) {
-  if (typeof error !== 'object' || error === null) return '';
-  if (
-    'meta' in error &&
-    typeof error.meta === 'object' &&
-    error.meta !== null
-  ) {
-    const meta = error.meta as { message?: unknown };
-    if (typeof meta.message === 'string') return meta.message;
-  }
-  return 'message' in error && typeof error.message === 'string'
-    ? error.message
-    : '';
-}
 
 type AssignmentRow = {
   id: string;
@@ -312,14 +157,6 @@ const extensionColumns = Prisma.sql`extension.id,
   extension.enrollment_id AS "enrollmentId", extension.person_id AS "personId",
   extension.new_due_at AS "newDueAt", extension.reason, extension.version,
   extension.created_at AS "createdAt", extension.updated_at AS "updatedAt"`;
-
-/**
- * Placeholder replaced at call time: the offering identifier is injected through
- * this helper so the predicate body stays a single written rule.
- */
-function PersonIdScope(_actor: SessionActor) {
-  return Prisma.sql`offering.id`;
-}
 
 @Injectable()
 export class AssignmentService {
@@ -488,18 +325,13 @@ export class AssignmentService {
    * filter or identifier can only narrow an already-authorized set.
    */
   private readerPredicate(session: AuthenticatedMfa, actor: Actor) {
-    return Prisma.sql`EXISTS (
-      SELECT 1 FROM user_account account
-      JOIN mfa_challenge challenge ON challenge.user_id = account.id
-      JOIN totp_factor factor ON factor.user_id = account.id
-      JOIN role_assignment role_assignment ON role_assignment.user_id = account.id
-      JOIN role ON role.id = role_assignment.role_id
-      JOIN permission_grant permission ON permission.assignment_id = role_assignment.id
-      JOIN permission_offering offering ON offering.id = course_assignment.offering_id
-      WHERE ${authority(this.sessionActor(session), 'assignment.read', ASSIGNMENT_KIND)}
-      AND (role_assignment.scope_type IN ('UNIVERSITY', 'SELF') OR ${scopeBranches()})
-      AND ${membership(actor, roleKind(readerKind))}
-    )`;
+    return academicReaderPredicate(
+      this.sessionActor(session),
+      actor,
+      'assignment.read',
+      ASSIGNMENT_KIND,
+      Prisma.sql`course_assignment.offering_id`,
+    );
   }
 
   /**

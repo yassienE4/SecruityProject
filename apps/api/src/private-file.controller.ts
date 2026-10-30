@@ -11,7 +11,7 @@ import {
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { PrivateFileService } from './private-file.service';
-import { receiveUpload } from './private-file-upload';
+import { receiveUpload, offeringUploadFields } from './private-file-upload';
 import {
   listQuerySchema,
   maxMultipartRequestBytes,
@@ -53,7 +53,11 @@ export class PrivateFileController {
   @Post()
   async upload(@Req() request: Request) {
     const resolver = privateFilesGuard();
-    const received = await receiveUpload(request, privateFilesRoot(resolver));
+    const received = await receiveUpload(
+      request,
+      privateFilesRoot(resolver),
+      offeringUploadFields,
+    );
     return this.files.receive(
       request.session.authenticatedMfa!,
       {

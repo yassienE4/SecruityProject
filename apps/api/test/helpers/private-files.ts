@@ -32,7 +32,15 @@ function disposable() {
  */
 export async function resetPrivateFiles(database: Database, root?: string) {
   disposable();
-  await database.query('TRUNCATE private_file CASCADE');
+  // Every dependent history table is truncated in the same statement:
+  // `material` references `private_file(id, offering_id)` and
+  // `submission_attempt` references `private_file(id, offering_id,
+  // owner_person_id)`, so truncating `private_file` alone is refused by
+  // PostgreSQL. Cold start still needs a defensive `CASCADE` for any foreign key
+  // a future slice adds, but the explicit list is what this slice guarantees.
+  await database.query(
+    'TRUNCATE private_file, submission_attempt, material CASCADE',
+  );
   if (!root) return;
   const { readdirSync, rmSync } = await import('node:fs');
   const { join } = await import('node:path');
@@ -138,9 +146,12 @@ export async function seedPrivateFileGrant(
     );
   }
   const grantId = randomUUID();
+  // Submission-attempt actions all live on the `attempt` resource kind, which is
+  // also what `privilegePermissionKind()` mints, so a fixture cannot create a
+  // grant shape the runtime rule would never read.
   await database.query(
     'INSERT INTO permission_grant(id,assignment_id,action,resource_kind) VALUES ($1,$2,$3,$4)',
-    [grantId, assignmentId, input.action, input.resourceKind ?? 'private_file'],
+    [grantId, assignmentId, input.action, input.resourceKind ?? 'attempt'],
   );
   return { assignmentId, grantId };
 }
