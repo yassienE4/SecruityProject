@@ -21,7 +21,17 @@ const routes = new Map([
   ['/api/permission-probe/resources', 'GET'],
   ['/api/privileges', 'GET'],
   ['/api/privileges/requests', 'GET, POST'],
+  ['/api/recovery/requests', 'GET, POST'],
+  ['/api/recovery/complete', 'POST'],
+  ['/api/credentials/password-reset', 'POST'],
+  ['/api/accounts/lifecycle/suspend', 'POST'],
+  ['/api/accounts/lifecycle/close', 'POST'],
+  ['/api/accounts/sessions/revoke-all', 'POST'],
+  ['/api/accounts/sessions/revoke-all/target', 'POST'],
   ['/api/catalog', 'GET'],
+  ['/api/announcements', 'GET, POST'],
+  ['/api/announcements/managed', 'GET'],
+  ['/api/memberships', 'GET'],
   ['/api/private-files', 'GET, POST'],
   ['/api/private-files/limits', 'GET'],
 ]);
@@ -171,6 +181,9 @@ async function proxy(request: Request) {
     (/^\/api\/privileges\/requests\/[0-9a-f-]{36}\/decision$/.test(url.pathname)
       ? 'POST'
       : undefined) ??
+    (/^\/api\/recovery\/requests\/[0-9a-f-]{36}\/decision$/.test(url.pathname)
+      ? 'POST'
+      : undefined) ??
     (/^\/api\/catalog\/(organizations|terms|courses|offerings)$/.test(
       url.pathname,
     )
@@ -182,6 +195,38 @@ async function proxy(request: Request) {
       ? 'POST'
       : undefined) ??
     (/^\/api\/catalog\/offerings\/[0-9a-f-]{36}\/lifecycle$/.test(url.pathname)
+      ? 'POST'
+      : undefined) ??
+    (/^\/api\/announcements$/.test(url.pathname) ? 'POST' : undefined) ??
+    (/^\/api\/announcements\/[0-9a-f-]{36}$/.test(url.pathname)
+      ? 'GET'
+      : undefined) ??
+    (/^\/api\/announcements\/[0-9a-f-]{36}\/(update|publish|retire)$/.test(
+      url.pathname,
+    )
+      ? 'POST'
+      : undefined) ??
+    (/^\/api\/memberships\/offerings\/[0-9a-f-]{36}$/.test(url.pathname)
+      ? 'GET'
+      : undefined) ??
+    (/^\/api\/memberships\/offerings\/[0-9a-f-]{36}\/enrollments$/.test(
+      url.pathname,
+    )
+      ? 'POST'
+      : undefined) ??
+    (/^\/api\/memberships\/offerings\/[0-9a-f-]{36}\/enrollments\/[0-9a-f-]{36}\/withdraw$/.test(
+      url.pathname,
+    )
+      ? 'POST'
+      : undefined) ??
+    (/^\/api\/memberships\/offerings\/[0-9a-f-]{36}\/teaching$/.test(
+      url.pathname,
+    )
+      ? 'POST'
+      : undefined) ??
+    (/^\/api\/memberships\/offerings\/[0-9a-f-]{36}\/teaching\/[0-9a-f-]{36}\/revoke$/.test(
+      url.pathname,
+    )
       ? 'POST'
       : undefined);
   if (!methods)

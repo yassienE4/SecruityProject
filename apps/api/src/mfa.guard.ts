@@ -5,6 +5,7 @@ import {
   Inject,
   Injectable,
 } from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
 import type { Request } from 'express';
 import { MfaService } from './mfa.service';
 import { InvitationService } from './invitation.service';
@@ -12,6 +13,21 @@ import { AuthController } from './auth.controller';
 import { HealthController } from './health.controller';
 import { InvitationController } from './invitation.controller';
 import { LocalProbeController } from './local-probe.controller';
+
+export const TOKEN_AUTHORIZED = 'aegis:token-authorized';
+
+/**
+ * Marks a handler whose authorization boundary is a purpose-bound, single-use
+ * token rather than a session. Used only by recovery completion and password
+ * reset; both still require the session-bound CSRF token and expected origin,
+ * and both finish in a restricted MFA state rather than an authenticated one.
+ */
+export function TokenAuthorized(): MethodDecorator {
+  return (target, key, descriptor) => {
+    Reflect.defineMetadata(TOKEN_AUTHORIZED, true, descriptor.value as object);
+    return descriptor;
+  };
+}
 
 const publicControllers = new Set<unknown>([
   AuthController,
@@ -25,10 +41,16 @@ export class MfaGuard implements CanActivate {
   constructor(
     @Inject(MfaService) private readonly mfa: MfaService,
     @Inject(InvitationService) private readonly invitations: InvitationService,
+    @Inject(Reflector) private readonly reflector: Reflector,
   ) {}
 
   async canActivate(context: ExecutionContext) {
     if (publicControllers.has(context.getClass())) return true;
+    if (
+      this.reflector.get<boolean>(TOKEN_AUTHORIZED, context.getHandler()) ===
+      true
+    )
+      return true;
     const request = context.switchToHttp().getRequest<Request>();
     if (
       (await this.mfa.session(

@@ -210,15 +210,26 @@ footer {
   border-radius: 8px;
   overflow-wrap: anywhere;
 }
-.privilege-request dt {
+.privilege-request dt,
+.recovery-request dt {
   font-weight: 700;
   margin-top: 12px;
 }
-.privilege-request dd {
+.privilege-request dd,
+.recovery-request dd {
   margin: 4px 0;
 }
-.privilege-request button + button {
+.privilege-request button + button,
+.recovery-request button + button {
   margin-left: 12px;
+}
+.recovery-request {
+  margin-top: 24px;
+  padding: 20px;
+  background: #fff;
+  border: 1px solid #b8cabb;
+  border-radius: 8px;
+  overflow-wrap: anywhere;
 }
 .account-feedback {
   border-left: 4px solid #245b4c;

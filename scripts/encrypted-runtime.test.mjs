@@ -88,7 +88,11 @@ test('stage recorder and summariser fail closed on a mismatch', () => {
 
 test('rehearsal script refuses to run without a local Unix-socket Docker daemon', () => {
   // A remote/absent daemon must fail before anything privileged is created. The
-  // script does not special-case this; it simply cannot build the image.
+  // script does not special-case this; it simply cannot build the image. The
+  // target is a closed loopback port rather than a TEST-NET address because a
+  // filtered network turns TEST-NET into a multi-minute connect timeout, while a
+  // closed port refuses immediately and deterministically on every host. Both
+  // are non-Unix-socket daemons, which is what this guard is about.
   const directory = mkdtempSync(join(tmpdir(), 'aegis-rehearsal-'));
   try {
     const result = run('bash', [rehearsal], {
@@ -96,7 +100,7 @@ test('rehearsal script refuses to run without a local Unix-socket Docker daemon'
         PATH: process.env.PATH,
         AEGIS_OUTPUT_DIR: directory,
         AEGIS_RUN_ID: 'guard-test',
-        DOCKER_HOST: 'tcp://203.0.113.1:2376',
+        DOCKER_HOST: 'tcp://127.0.0.1:9',
         HOME: process.env.HOME,
       },
       timeout: 30000,

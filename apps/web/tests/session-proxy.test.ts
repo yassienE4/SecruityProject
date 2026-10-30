@@ -43,6 +43,62 @@ test('privilege workflow forwards immutable payloads without exposing a bootstra
   );
 });
 
+test('recovery and lifecycle workflows stay behind the fixed allowlist', async () => {
+  const requestId = '20000000-0000-4000-8000-000000000001';
+  const forwarded: string[] = [];
+  mockFetch(async (input) => {
+    forwarded.push(String(input));
+    return Response.json({ status: 'recorded' }, { status: 201 });
+  });
+  for (const [handler, url] of [
+    [POST, 'http://localhost:3000/api/recovery/requests'],
+    [POST, `http://localhost:3000/api/recovery/requests/${requestId}/decision`],
+    [POST, 'http://localhost:3000/api/recovery/complete'],
+    [POST, 'http://localhost:3000/api/credentials/password-reset'],
+    [POST, 'http://localhost:3000/api/accounts/lifecycle/suspend'],
+    [POST, 'http://localhost:3000/api/accounts/lifecycle/close'],
+    [POST, 'http://localhost:3000/api/accounts/sessions/revoke-all'],
+    [POST, 'http://localhost:3000/api/accounts/sessions/revoke-all/target'],
+  ] as const) {
+    const response = await handler(new Request(url, { method: 'POST' }));
+    assert.equal(response.status, 201, url);
+  }
+  const queue = await GET(
+    new Request('http://localhost:3000/api/recovery/requests'),
+  );
+  assert.equal(queue.status, 201);
+  assert.deepEqual(forwarded, [
+    'http://127.0.0.1:3001/api/recovery/requests',
+    `http://127.0.0.1:3001/api/recovery/requests/${requestId}/decision`,
+    'http://127.0.0.1:3001/api/recovery/complete',
+    'http://127.0.0.1:3001/api/credentials/password-reset',
+    'http://127.0.0.1:3001/api/accounts/lifecycle/suspend',
+    'http://127.0.0.1:3001/api/accounts/lifecycle/close',
+    'http://127.0.0.1:3001/api/accounts/sessions/revoke-all',
+    'http://127.0.0.1:3001/api/accounts/sessions/revoke-all/target',
+    'http://127.0.0.1:3001/api/recovery/requests',
+  ]);
+  // Only the exact decision shape is a route; a neighbouring path is not.
+  for (const path of [
+    '/api/recovery/requests/not-a-uuid/decision',
+    `/api/recovery/requests/${requestId}/decision/extra`,
+    `/api/recovery/requests/${requestId}`,
+    '/api/recovery/requests/../accounts/lifecycle/close',
+    '/api/accounts/sessions/revoke-all/other',
+  ]) {
+    for (const handler of [GET, POST]) {
+      const response = await handler(
+        new Request(`http://localhost:3000${path}`, { method: 'POST' }),
+      );
+      assert.ok(
+        response.status === 404 || response.status === 405,
+        `${path} must not be forwarded`,
+      );
+    }
+  }
+  assert.equal(forwarded.length, 9);
+});
+
 test('preserves scoped filters and cursors rather than broadening upstream queries', async () => {
   const query =
     '?kind=grade&offeringId=10000000-0000-4000-8000-000000000001&limit=1&after=10000000-0000-4000-8000-000000000002';
@@ -238,6 +294,136 @@ test('forwards only the allowlisted catalog routes and rejects others', async ()
               body: '{}',
             }),
           );
+    assert.ok(response.status === 404 || response.status === 405, path);
+    assert.equal(seen.length, forwardedBefore, path);
+  }
+});
+
+test('forwards only the allowlisted announcement routes and rejects others', async () => {
+  const id = '10000000-0000-4000-8000-000000000001';
+  const seen: string[] = [];
+  mockFetch(async (input) => {
+    seen.push(String(input));
+    return Response.json({ status: 'created' }, { status: 201 });
+  });
+  const allowed: readonly (readonly [string, string])[] = [
+    ['GET', '/api/announcements'],
+    ['POST', '/api/announcements'],
+    ['GET', '/api/announcements/managed'],
+    ['GET', `/api/announcements/${id}`],
+    ['POST', `/api/announcements/${id}/update`],
+    ['POST', `/api/announcements/${id}/publish`],
+    ['POST', `/api/announcements/${id}/retire`],
+  ];
+  for (const [method, path] of allowed) {
+    const response =
+      method === 'GET'
+        ? await GET(new Request(`http://127.0.0.1:3000${path}`))
+        : await POST(
+            new Request(`http://127.0.0.1:3000${path}`, {
+              method,
+              body: '{}',
+            }),
+          );
+    assert.equal(response.status, 201, `${method} ${path}`);
+    assert.equal(response.headers.get('cache-control'), 'private, no-store');
+  }
+  assert.equal(seen.length, allowed.length);
+  // Deletion, a generic sub-resource and a broadcast route are not routable.
+  for (const [method, path] of [
+    ['DELETE', `/api/announcements/${id}`],
+    ['POST', `/api/announcements/${id}/delete`],
+    ['POST', `/api/announcements/${id}/recipients`],
+    ['POST', '/api/announcements/email'],
+    ['GET', `/api/announcements/${id}/audit`],
+  ] as const) {
+    const forwardedBefore = seen.length;
+    const response =
+      method === 'DELETE'
+        ? await PUT(new Request(`http://127.0.0.1:3000${path}`, { method }))
+        : method === 'GET'
+          ? await GET(new Request(`http://127.0.0.1:3000${path}`))
+          : await POST(
+              new Request(`http://127.0.0.1:3000${path}`, {
+                method,
+                body: '{}',
+              }),
+            );
+    assert.ok(response.status === 404 || response.status === 405, path);
+    assert.equal(seen.length, forwardedBefore, path);
+  }
+});
+
+test('forwards only the allowlisted membership routes and rejects others', async () => {
+  const offeringId = '10000000-0000-4000-8000-000000000001';
+  const enrollmentId = '10000000-0000-4000-8000-000000000002';
+  const seen: string[] = [];
+  mockFetch(async (input) => {
+    seen.push(String(input));
+    return Response.json({ status: 'accepted' }, { status: 201 });
+  });
+  const allowed: readonly (readonly [string, string])[] = [
+    ['GET', '/api/memberships'],
+    ['GET', `/api/memberships/offerings/${offeringId}`],
+    ['POST', `/api/memberships/offerings/${offeringId}/enrollments`],
+    [
+      'POST',
+      `/api/memberships/offerings/${offeringId}/enrollments/${enrollmentId}/withdraw`,
+    ],
+    ['POST', `/api/memberships/offerings/${offeringId}/teaching`],
+    [
+      'POST',
+      `/api/memberships/offerings/${offeringId}/teaching/${enrollmentId}/revoke`,
+    ],
+  ];
+  for (const [method, path] of allowed) {
+    const response =
+      method === 'GET'
+        ? await GET(new Request(`http://127.0.0.1:3000${path}`))
+        : await POST(
+            new Request(`http://127.0.0.1:3000${path}`, {
+              method,
+              body: '{}',
+            }),
+          );
+    assert.equal(response.status, 201, `${method} ${path}`);
+    assert.equal(response.headers.get('cache-control'), 'private, no-store');
+  }
+  assert.equal(seen.length, allowed.length);
+  assert.equal(seen[0], 'http://127.0.0.1:3001/api/memberships');
+  assert.equal(
+    seen[1],
+    `http://127.0.0.1:3001/api/memberships/offerings/${offeringId}`,
+  );
+  // There is no account directory, no address lookup and no free-form
+  // membership sub-resource to leak through the presentation proxy.
+  const rejected: readonly (readonly [string, string])[] = [
+    ['GET', '/api/memberships/accounts'],
+    ['GET', `/api/memberships/lookup?email=synthetic%40example.invalid`],
+    ['POST', `/api/memberships/offerings/${offeringId}`],
+    [
+      'POST',
+      `/api/memberships/offerings/${offeringId}/teaching/${enrollmentId}/update`,
+    ],
+    [
+      'POST',
+      `/api/memberships/offerings/${offeringId}/enrollments/${enrollmentId}`,
+    ],
+    ['DELETE', `/api/memberships/offerings/${offeringId}/enrollments`],
+  ];
+  for (const [method, path] of rejected) {
+    const forwardedBefore = seen.length;
+    const response =
+      method === 'DELETE'
+        ? await PUT(new Request(`http://127.0.0.1:3000${path}`, { method }))
+        : method === 'GET'
+          ? await GET(new Request(`http://127.0.0.1:3000${path}`))
+          : await POST(
+              new Request(`http://127.0.0.1:3000${path}`, {
+                method,
+                body: '{}',
+              }),
+            );
     assert.ok(response.status === 404 || response.status === 405, path);
     assert.equal(seen.length, forwardedBefore, path);
   }

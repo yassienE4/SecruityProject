@@ -13,8 +13,18 @@ import { PermissionProbeController } from './permission-probe.controller';
 import { PermissionsService } from './permissions.service';
 import { CatalogController } from './catalog.controller';
 import { CatalogService } from './catalog.service';
+import { MembershipController } from './membership.controller';
+import { MembershipService } from './membership.service';
 import { PrivilegesController } from './privileges.controller';
 import { PrivilegesService } from './privileges.service';
+import {
+  CredentialController,
+  LifecycleController,
+  RecoveryController,
+} from './recovery.controller';
+import { RecoveryService } from './recovery.service';
+import { AnnouncementController } from './announcement.controller';
+import { AnnouncementService } from './announcement.service';
 import { PrivateFileController } from './private-file.controller';
 import { PrivateFileService } from './private-file.service';
 
@@ -27,7 +37,12 @@ import { PrivateFileService } from './private-file.service';
     LearningController,
     PermissionProbeController,
     CatalogController,
+    MembershipController,
     PrivilegesController,
+    RecoveryController,
+    CredentialController,
+    LifecycleController,
+    AnnouncementController,
     PrivateFileController,
   ],
   providers: [
@@ -37,7 +52,10 @@ import { PrivateFileService } from './private-file.service';
     MfaService,
     PermissionsService,
     CatalogService,
+    MembershipService,
     PrivilegesService,
+    RecoveryService,
+    AnnouncementService,
     PrivateFileService,
     { provide: APP_GUARD, useClass: MfaGuard },
   ],
