@@ -192,9 +192,22 @@ export function parseKeyring(input: unknown): Keyring {
   );
 }
 
-type CachedKeyring = { mtimeMs: number; size: number; keyring: Keyring };
+type CachedKeyring = { digest: string; keyring: Keyring };
 const fileCache = new Map<string, CachedKeyring>();
 
+/**
+ * Resolve the keyring file, reusing the parsed registry only when the file's
+ * bytes are byte-for-byte what they were last time.
+ *
+ * The cache key is a SHA-256 of the file content, deliberately **not**
+ * `mtimeMs`+`size`. An earlier version cached on those two fields, so a
+ * same-size rewrite inside one mtime tick returned the previous `Keyring`
+ * including its `material`: a retired key kept signing and decrypting after an
+ * operator removed it, with no error and no log. The documented append-only
+ * rotation makes that look safe, but its cleanup step deletes retired versions,
+ * and deleting an entry is exactly a shrinking in-place edit. Reading the file
+ * is required for correctness anyway; this cache saves the parse, not the read.
+ */
 export function loadKeyring(
   path: string,
   { requireOwnerOnly = true } = {},
@@ -211,19 +224,28 @@ export function loadKeyring(
     throw new KeyRegistryError(
       `Keyring ${path} is readable by other users; restrict it to the runtime identity (0600)`,
     );
+  let bytes: Buffer;
+  try {
+    bytes = readFileSync(path);
+  } catch {
+    throw new KeyRegistryError(`Keyring file is not readable: ${path}`);
+  }
+  const digest = createHash('sha256').update(bytes).digest('hex');
   const cached = fileCache.get(path);
-  if (cached && cached.mtimeMs === stats.mtimeMs && cached.size === stats.size)
-    return cached.keyring;
+  // Identical bytes to a file that already parsed: reuse the registry and skip
+  // the parse. Anything else - including invalid JSON - goes through the same
+  // refusal path as before, so a corrupt rewrite still fails closed.
+  if (cached && cached.digest === digest) return cached.keyring;
   let raw: unknown;
   try {
-    raw = JSON.parse(readFileSync(path, 'utf8'));
+    raw = JSON.parse(bytes.toString('utf8'));
   } catch {
     throw new KeyRegistryError(
       `Keyring ${path} is not valid JSON; refusing to start with partial key material`,
     );
   }
   const keyring = parseKeyring(raw);
-  fileCache.set(path, { mtimeMs: stats.mtimeMs, size: stats.size, keyring });
+  fileCache.set(path, { digest, keyring });
   return keyring;
 }
 

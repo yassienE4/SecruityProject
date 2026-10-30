@@ -275,8 +275,9 @@ describe('encrypted runtime startup and key registry against real PostgreSQL', (
         id: 'totp-integration-v2',
         material: '77'.repeat(32),
       });
-      // Distinct mtime is required for the cache key; rewrite via a new file.
-      rmSync(path);
+      // Rewritten in place, exactly as the rotation procedure's cleanup step
+      // removes a retired version. The cache keys on the file's content digest,
+      // not on mtime/size, so no removal is needed to observe the change.
       writeFileSync(path, JSON.stringify(rotated), { mode: 0o600 });
       chmodSync(path, 0o600);
       const second = loadKeyring(path);
