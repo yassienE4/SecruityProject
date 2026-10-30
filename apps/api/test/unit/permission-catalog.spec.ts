@@ -108,7 +108,10 @@ const actionEligibility: readonly [string, readonly string[]][] = [
   ['audit.read', ['auditor']],
   ['audit.export', ['auditor']],
   ['platform.configure', ['platform_administrator']],
-  ['privacy.process', ['auditor']],
+  ['privacy.record', ['auditor']],
+  ['privacy.read', ['auditor', 'designated_authority']],
+  ['privacy.review', ['auditor', 'designated_authority']],
+  ['retention.operate', ['auditor']],
 ];
 
 describe('role/action eligibility, not a persisted access grant', () => {

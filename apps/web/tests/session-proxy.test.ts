@@ -1007,6 +1007,100 @@ test('forwards only the allowlisted amendment routes', async () => {
   assert.equal(seen.length, forwardedBefore + 1);
 });
 
+test('forwards only the allowlisted privacy and retention routes', async () => {
+  const requestId = '10000000-0000-4000-8000-0000000000c1';
+  const seen: string[] = [];
+  mockFetch(async (input) => {
+    seen.push(String(input));
+    return Response.json({ status: 'recorded' }, { status: 201 });
+  });
+
+  // The queue and the retention status are reads; recording, deciding,
+  // completing, marking a discussion, extending and running the sweep are all
+  // `POST`s on fixed paths.
+  for (const [method, path] of [
+    ['GET', '/api/privacy/requests'],
+    ['POST', '/api/privacy/requests'],
+    ['POST', `/api/privacy/requests/${requestId}/decision`],
+    ['POST', `/api/privacy/requests/${requestId}/complete`],
+    ['POST', '/api/privacy/profiles/discussion'],
+    ['POST', '/api/privacy/retention/extensions'],
+    ['GET', '/api/privacy/retention'],
+    ['POST', '/api/privacy/retention/run'],
+  ] as const) {
+    const response =
+      method === 'GET'
+        ? await GET(new Request(`http://127.0.0.1:3000${path}`))
+        : await POST(
+            new Request(`http://127.0.0.1:3000${path}`, {
+              method: 'POST',
+              body: '{}',
+            }),
+          );
+    assert.equal(response.status, 201, `${method} ${path}`);
+    assert.equal(response.headers.get('cache-control'), 'private, no-store');
+  }
+  assert.equal(seen.length, 8);
+
+  const forwardedBefore = seen.length;
+  // No proxy route deletes a request, reads a single request, invents a "purge"
+  // or "erase" endpoint, or reaches a retention path with a verb it does not
+  // have. Deleting history is not an operation this product exposes at all.
+  for (const [method, path, expected] of [
+    // A single request is not a readable resource at all, so even the read
+    // verbs are unknown rather than merely disallowed.
+    ['DELETE', `/api/privacy/requests/${requestId}`, 404],
+    ['GET', `/api/privacy/requests/${requestId}`, 404],
+    ['PUT', `/api/privacy/requests/${requestId}/decision`, 405],
+    ['GET', `/api/privacy/requests/${requestId}/decision`, 405],
+    ['POST', `/api/privacy/requests/${requestId}/erase`, 404],
+    ['POST', `/api/privacy/requests/${requestId}/delete`, 404],
+    ['GET', `/api/privacy/requests/not-an-identifier`, 404],
+    ['POST', `/api/privacy/requests/not-an-identifier/decision`, 404],
+    ['POST', '/api/privacy/retention/purge', 404],
+    ['DELETE', '/api/privacy/retention', 405],
+    ['POST', '/api/privacy/retention', 405],
+    ['GET', '/api/privacy/profiles', 404],
+  ] as const) {
+    const response =
+      method === 'GET'
+        ? await GET(new Request(`http://127.0.0.1:3000${path}`))
+        : method === 'POST'
+          ? await POST(
+              new Request(`http://127.0.0.1:3000${path}`, {
+                method: 'POST',
+                body: '{}',
+              }),
+            )
+          : await PUT(new Request(`http://127.0.0.1:3000${path}`, { method }));
+    assert.equal(response.status, expected, `${method} ${path}`);
+    if (expected === 405)
+      assert.ok(
+        (response.headers.get('allow') ?? '').length > 0,
+        `${method} ${path} names the verb it allowed`,
+      );
+  }
+  assert.equal(seen.length, forwardedBefore);
+
+  // A strict body still reaches the backend untouched: the proxy never trims or
+  // normalises a field, so the API's `.strict()` refusal is the real decision.
+  mockFetch(async (input, options) => {
+    assert.equal(input, 'http://127.0.0.1:3001/api/privacy/retention/run');
+    assert.equal(
+      await new Response(options.body).text(),
+      '{"batch":"20","unexpected":true}',
+    );
+    return Response.json({ status: 'refused' }, { status: 400 });
+  });
+  const refused = await POST(
+    new Request('http://127.0.0.1:3000/api/privacy/retention/run', {
+      method: 'POST',
+      body: '{"batch":"20","unexpected":true}',
+    }),
+  );
+  assert.equal(refused.status, 400);
+});
+
 test('relays only the documented attachment dispositions and never other download headers', async () => {
   const fileId = '10000000-0000-4000-8000-0000000000ab';
   const approved =

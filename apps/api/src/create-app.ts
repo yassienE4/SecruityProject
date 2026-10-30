@@ -17,6 +17,12 @@ import { InvitationService } from './invitation.service';
 import { assertStartupStorage } from './environment';
 import { trustedClientAddress, trustedProxyList } from './client-address';
 import { readKeyring, sessionSecrets } from './keyring';
+import { AccessLogRecorder } from './access-log';
+import {
+  accessLogMethods,
+  routeClass,
+  type RouteClass,
+} from './privacy-policy';
 
 export async function createApplication() {
   const environment = readEnvironment();
@@ -42,8 +48,12 @@ export async function createApplication() {
     errorLog: () => logger.error({ event: 'session.store.failed' }),
   });
   let application: NestExpressApplication | undefined;
+  let flushAccessLog: (() => Promise<void>) | undefined;
   const close = async () => {
     try {
+      // Flush before ending the pool: the last few requests must reach the log,
+      // and a pending write must not be cut off by `pool.end()`.
+      await flushAccessLog?.().catch(() => undefined);
       await application?.close();
     } finally {
       store.close();
@@ -80,6 +90,32 @@ export async function createApplication() {
       },
     );
     application.use(json({ limit: '16kb', strict: true }));
+    // The local access log: method, route class and instant, written in bounded
+    // batches. It is installed before the session middleware so an unauthenticated
+    // or oversized request is still counted, and it records no address, account,
+    // session, query or body — `routeClass` maps the path to one of eight closed
+    // classes, so the log cannot become a second copy of the data it ages out.
+    const accessLog = new AccessLogRecorder(pool);
+    const recordAccess = accessLog.record.bind(accessLog);
+    application.use(
+      (
+        request: import('express').Request,
+        _response: import('express').Response,
+        next: import('express').NextFunction,
+      ) => {
+        const method = request.method.toUpperCase();
+        if ((accessLogMethods as readonly string[]).includes(method))
+          recordAccess({
+            method,
+            routeClass: routeClass(request.path) as RouteClass,
+          });
+        next();
+      },
+    );
+    accessLog.start();
+    const closeAccessLog = async () => {
+      await accessLog.close();
+    };
     application.use(
       session({
         store,
@@ -120,10 +156,12 @@ export async function createApplication() {
     };
     application.use(safeMiddlewareError);
     await application.init();
+    flushAccessLog = closeAccessLog;
     return {
       application,
       close,
       storage,
+      accessLog,
     };
   } catch (error) {
     await close();
