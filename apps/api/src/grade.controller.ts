@@ -17,18 +17,23 @@ import {
   gradeDraftCreateSchema,
   gradeDraftUpdateSchema,
 } from './grade-policy';
+import {
+  gradePublishSchema,
+  gradeResultQuerySchema,
+} from './publication-policy';
 import { GradeService } from './grade.service';
 
 const identifier = z.uuid();
 
 /**
- * HTTP surface for grade drafts and staff feedback.
+ * HTTP surface for grade drafts, staff feedback and grade publication.
  *
- * There is no route that publishes a result (#19 owns publication), and none that
- * accepts a client-supplied attempt selection, publication state or grade
- * identity: a draft names the exact attempt and the eligibility revision and
- * maximum score the author actually read, and the server refuses a mismatch
- * rather than reinterpreting it.
+ * There is no route that accepts a client-supplied attempt selection, publication
+ * state, published score or grade identity: a draft names the exact attempt and
+ * the eligibility revision and maximum score the author actually read, and a
+ * publication names the exact draft version it is releasing. A mismatch is a
+ * refusal, never a reinterpretation, and the published value is always the stored
+ * confirmed draft's.
  */
 @Controller('grades')
 export class GradeController {
@@ -36,6 +41,21 @@ export class GradeController {
     @Inject(GradeService)
     private readonly grades: GradeService,
   ) {}
+
+  /**
+   * The caller's own released results and history. This is the *only* read a
+   * student has of a mark; it requires the reviewed self-read action and a live
+   * enrollment, and it never returns a draft or another student's result.
+   */
+  @Get('results')
+  myResults(@Req() request: Request, @Query() query: unknown) {
+    const parsed = gradeResultQuerySchema.safeParse(query ?? {});
+    if (!parsed.success) throw new BadRequestException();
+    return this.grades.myResults(
+      request.session.authenticatedMfa!,
+      parsed.data,
+    );
+  }
 
   /** The assignments the caller may mark, with each student's draft. */
   @Get('assignments')
@@ -90,6 +110,29 @@ export class GradeController {
     if (!identifier.safeParse(draftId).success || !parsed.success)
       throw new BadRequestException();
     return this.grades.confirmDraft(
+      request.session.authenticatedMfa!,
+      draftId,
+      parsed.data,
+    );
+  }
+
+  /**
+   * Publication. This is the point at which the mark becomes irreversible for the
+   * student, so the body names exactly the eligibility revision, maximum score
+   * and draft version the instructor saw. A TA, a self-marking person and a
+   * revoked or cross-scope teacher are refused by the same reviewed `grade.publish`
+   * predicate the sign-off uses.
+   */
+  @Post('drafts/:draftId/publish')
+  publish(
+    @Req() request: Request,
+    @Param('draftId') draftId: string,
+    @Body() body: unknown,
+  ) {
+    const parsed = gradePublishSchema.safeParse(body);
+    if (!identifier.safeParse(draftId).success || !parsed.success)
+      throw new BadRequestException();
+    return this.grades.publish(
       request.session.authenticatedMfa!,
       draftId,
       parsed.data,

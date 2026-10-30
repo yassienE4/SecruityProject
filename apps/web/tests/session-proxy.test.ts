@@ -855,7 +855,7 @@ test('forwards only the allowlisted submission routes and bounds the assignment 
   assert.equal(seen.length, forwardedBefore);
 });
 
-test('forwards only the allowlisted grade-draft routes and nothing that could publish', async () => {
+test('forwards only the allowlisted grade, publication and result routes', async () => {
   const assignmentId = '10000000-0000-4000-8000-0000000000ad';
   const draftId = '10000000-0000-4000-8000-0000000000ae';
   const seen: string[] = [];
@@ -867,6 +867,7 @@ test('forwards only the allowlisted grade-draft routes and nothing that could pu
   for (const path of [
     `/api/grades/drafts/${draftId}/update`,
     `/api/grades/drafts/${draftId}/confirm`,
+    `/api/grades/drafts/${draftId}/publish`,
     '/api/grades/drafts',
   ]) {
     const response = await POST(
@@ -878,7 +879,7 @@ test('forwards only the allowlisted grade-draft routes and nothing that could pu
     assert.equal(response.status, 201, path);
     assert.equal(response.headers.get('cache-control'), 'private, no-store');
   }
-  assert.equal(seen.length, 3);
+  assert.equal(seen.length, 4);
   const marking = await GET(
     new Request('http://127.0.0.1:3000/api/grades/assignments'),
   );
@@ -887,7 +888,14 @@ test('forwards only the allowlisted grade-draft routes and nothing that could pu
     new Request(`http://127.0.0.1:3000/api/grades/assignments/${assignmentId}`),
   );
   assert.equal(detail.status, 201);
-  assert.equal(seen.length, 5);
+  // The student's own released result and history is a read of its own, and it
+  // is forwarded on exactly that one method.
+  const results = await GET(
+    new Request('http://127.0.0.1:3000/api/grades/results'),
+  );
+  assert.equal(results.status, 201);
+  assert.equal(results.headers.get('cache-control'), 'private, no-store');
+  assert.equal(seen.length, 7);
 
   // A JSON-only route keeps the small cap: a body over 16 KiB is refused before
   // the backend sees it, because a grade body is a short score and a note.
@@ -902,14 +910,19 @@ test('forwards only the allowlisted grade-draft routes and nothing that could pu
   assert.equal(oversized.status, 413);
   assert.equal(seen.length, forwardedBefore);
 
-  // There is no proxy route that could publish, delete or read a draft list.
-  for (const [method, path] of [
-    ['GET', '/api/grades/drafts'],
-    ['POST', `/api/grades/assignments/${assignmentId}`],
-    ['POST', `/api/grades/drafts/${draftId}`],
-    ['POST', `/api/grades/drafts/${draftId}/publish`],
-    ['DELETE', `/api/grades/drafts/${draftId}`],
-    ['GET', `/api/grades/assignments/${assignmentId}/${draftId}`],
+  // There is no proxy route that could delete, re-publish under a different
+  // verb, look up a draft by identifier or read a draft list. Publishing is a
+  // legitimate `POST` above, but only on that one verb and path shape: the same
+  // path with `DELETE`, and the student result read with `POST`, are refused
+  // with `405` and never reach the backend.
+  for (const [method, path, expected] of [
+    ['GET', '/api/grades/drafts', 405],
+    ['POST', `/api/grades/assignments/${assignmentId}`, 405],
+    ['POST', `/api/grades/drafts/${draftId}`, 404],
+    ['DELETE', `/api/grades/drafts/${draftId}/publish`, 405],
+    ['DELETE', `/api/grades/drafts/${draftId}`, 404],
+    ['POST', '/api/grades/results', 405],
+    ['GET', `/api/grades/assignments/${assignmentId}/${draftId}`, 404],
   ] as const) {
     const response =
       method === 'DELETE'
@@ -917,10 +930,12 @@ test('forwards only the allowlisted grade-draft routes and nothing that could pu
         : method === 'GET'
           ? await GET(new Request(`http://127.0.0.1:3000${path}`))
           : await POST(new Request(`http://127.0.0.1:3000${path}`, { method }));
-    assert.ok(
-      response.status === 404 || response.status === 405,
-      `${method} ${path} => ${response.status}`,
-    );
+    assert.equal(response.status, expected, `${method} ${path}`);
+    if (expected === 405)
+      assert.ok(
+        (response.headers.get('allow') ?? '').length > 0,
+        `${method} ${path} names the verb it allowed`,
+      );
   }
   assert.equal(seen.length, forwardedBefore);
 });

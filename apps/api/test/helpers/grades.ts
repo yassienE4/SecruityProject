@@ -19,12 +19,15 @@ function disposable() {
  * record of an authored draft. `TRUNCATE` is a statement-level operation that
  * fires no row trigger and only the migration identity may issue it.
  *
- * Both tables are cleared in one statement: a draft holds a composite foreign key
- * onto its container, so truncating either alone is refused by PostgreSQL.
+ * All three tables are cleared in one statement: a draft and a publication each
+ * hold a composite foreign key onto the container, so truncating either alone is
+ * refused by PostgreSQL. `grade_publication` is listed before `grade_draft` to
+ * keep the dependent-first order obvious even though a single statement resolves
+ * the whole set.
  */
 export async function resetGrades(database: Database) {
   disposable();
-  await database.query('TRUNCATE grade_draft, grade');
+  await database.query('TRUNCATE grade_publication, grade_draft, grade');
 }
 
 /**
