@@ -21,7 +21,9 @@ function disposable() {
  */
 export async function resetPublications(database: Database) {
   disposable();
-  await database.query('TRUNCATE grade_publication, grade_draft, grade');
+  await database.query(
+    'TRUNCATE grade_publication, grade_amendment, grade_draft, grade',
+  );
 }
 
 /**
@@ -45,7 +47,8 @@ export async function publicationRows(
          publication.maximum_score AS "maximumScore",
          publication.eligibility_version AS "eligibilityVersion",
          publication.published_by AS "publishedBy",
-         publication.published_at AS "publishedAt"
+         publication.published_at AS "publishedAt",
+         publication.amendment_id AS "amendmentId"
        FROM grade_publication publication
        WHERE publication.assignment_id=$1
        ORDER BY publication.person_id, publication.revision`,
@@ -65,6 +68,7 @@ export async function publicationRows(
     eligibilityVersion: number;
     publishedBy: string;
     publishedAt: Date;
+    amendmentId: string | null;
   }[];
 }
 
@@ -115,6 +119,11 @@ export async function seedPublication(
     feedback?: string;
     maximumScore: number;
     eligibilityVersion?: number;
+    /**
+     * The approved amendment that produced this revision. A later revision must
+     * name one; revision 1 must not.
+     */
+    amendmentId?: string;
   },
 ) {
   disposable();
@@ -123,8 +132,8 @@ export async function seedPublication(
     `INSERT INTO grade_publication(
        id, grade_id, assignment_id, enrollment_id, person_id, offering_id,
        attempt_id, revision, score, feedback_plaintext, maximum_score,
-       eligibility_version, published_by
-     ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
+       eligibility_version, published_by, amendment_id
+     ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
     [
       id,
       input.gradeId,
@@ -139,6 +148,7 @@ export async function seedPublication(
       input.maximumScore,
       input.eligibilityVersion ?? 0,
       input.publishedBy,
+      input.amendmentId ?? null,
     ],
   );
   return id;

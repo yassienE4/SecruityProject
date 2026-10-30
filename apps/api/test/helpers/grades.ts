@@ -27,7 +27,9 @@ function disposable() {
  */
 export async function resetGrades(database: Database) {
   disposable();
-  await database.query('TRUNCATE grade_publication, grade_draft, grade');
+  await database.query(
+    'TRUNCATE grade_publication, grade_amendment, grade_draft, grade',
+  );
 }
 
 /**

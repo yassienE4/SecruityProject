@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { AccountFeedback, type Feedback } from '../account-feedback';
 import { accountRequest } from '../account-request';
+import { AmendmentBlockers, AmendmentSummary } from '../amendment-summary';
 import { useHydrated } from '../use-hydrated';
 
 type ScanState = 'PENDING' | 'CLEAN' | 'REJECTED' | 'ERROR';
@@ -16,6 +17,7 @@ type StaleReason =
 
 type DraftView = {
   id: string;
+  gradeId: string;
   personId: string;
   enrollmentId: string;
   attemptId: string;
@@ -65,7 +67,55 @@ type StudentRow = {
     publishedAt: string | null;
   };
   draft: DraftView | null;
+  results: PublishedView[];
+  amendments: AmendmentBlock;
   attempts: AttemptView[];
+};
+
+type PublishedView = {
+  id: string;
+  attemptId: string;
+  attemptNumber: number | null;
+  revision: number;
+  score: number;
+  feedback: string;
+  maximumScore: number;
+  publishedAt: string;
+  amended: boolean;
+  description: string;
+};
+
+type AmendmentView = {
+  id: string;
+  expectedRevision: number;
+  resultingRevision: number | null;
+  status: string;
+  version: number;
+  attemptId: string;
+  attemptNumber: number | null;
+  proposedScore: number;
+  proposedFeedback: string;
+  reason: string;
+  requestedByMe: boolean;
+  decidedByMe: boolean;
+  requestedAt: string;
+  expiresAt: string;
+  decidedAt: string | null;
+  expired: boolean;
+  canApprove: boolean;
+  canReject: boolean;
+  blockers: string[];
+  independenceBlockers: string[];
+  description: string;
+};
+
+type AmendmentBlock = {
+  gradeId: string | null;
+  latestRevision: number | null;
+  canRequest: boolean;
+  canApprove: boolean;
+  canReject: boolean;
+  items: AmendmentView[];
 };
 
 type AssignmentRow = {
@@ -249,6 +299,158 @@ function PublicationPanel({
   );
 }
 
+/**
+ * The correction workflow for one student's published result.
+ *
+ * A published revision is immutable, so the only way a mark changes is this
+ * panel: a reasoned proposal that names one exact published revision, one exact
+ * attempt, one exact score, one exact plain-text feedback body and a reason,
+ * followed by a decision from a *different* person. Nothing here decides whether
+ * a proposal or a decision is allowed — the server does, under the shared
+ * assignment lock, and every flag and blocker below is its answer.
+ *
+ * Two shapes are deliberate:
+ *
+ *   * The proposal form carries `method="post"` and is disabled until hydration,
+ *     so a pre-hydration click can never turn a correction into a `GET` with its
+ *     fields in the query string.
+ *   * There is no edit form. A changed payload is a new request, never an edit of
+ *     an approved one, so the only controls on a recorded request are the
+ *     decision controls.
+ */
+function AmendmentPanel({
+  student,
+  hydrated,
+  busy,
+  onRequest,
+  onDecide,
+}: {
+  student: StudentRow;
+  hydrated: boolean;
+  busy: boolean;
+  onRequest: (event: FormEvent<HTMLFormElement>) => void;
+  onDecide: (
+    id: string,
+    decision: 'APPROVE' | 'REJECT',
+    version: number,
+  ) => void;
+}) {
+  const block = student.amendments;
+  const latest = student.results[student.results.length - 1];
+  if (!latest) return null;
+  const open = block.items.find(
+    (item) =>
+      item.status !== 'REJECTED' && item.expectedRevision === latest.revision,
+  );
+  return (
+    <section aria-label={`Grade amendments for ${student.displayName}`}>
+      <h5>Amendments</h5>
+      <p>
+        Published revision {latest.revision} stands at {latest.score} of{' '}
+        {latest.maximumScore} and cannot be edited. A correction is a new
+        request that names this exact revision, attempt, score, feedback and
+        reason, and only a different eligible person can approve it. Approving
+        appends revision {latest.revision + 1}; the denominator never changes.
+      </p>
+      {block.items.length > 0 && (
+        <ul aria-label={`Recorded amendments for ${student.displayName}`}>
+          {block.items.map((item) => (
+            <li key={item.id}>
+              <article aria-label={`Amendment ${item.id}`}>
+                <AmendmentSummary amendment={item} heading="h6" />
+                {item.status === 'PENDING' && (
+                  <AmendmentBlockers
+                    blockers={item.blockers}
+                    independenceBlockers={item.independenceBlockers}
+                  >
+                    <fieldset disabled={!hydrated || busy}>
+                      <legend>Decide this exact request</legend>
+                      <button
+                        type="button"
+                        disabled={!item.canApprove}
+                        onClick={() =>
+                          onDecide(item.id, 'APPROVE', item.version)
+                        }
+                      >
+                        Approve exact request
+                      </button>
+                      <button
+                        type="button"
+                        disabled={!item.canReject}
+                        onClick={() =>
+                          onDecide(item.id, 'REJECT', item.version)
+                        }
+                      >
+                        Reject exact request
+                      </button>
+                    </fieldset>
+                  </AmendmentBlockers>
+                )}
+              </article>
+            </li>
+          ))}
+        </ul>
+      )}
+      {open ? (
+        <p role="status">
+          An open request already exists for revision {latest.revision}. It must
+          be decided before another proposal for the same revision is accepted.
+        </p>
+      ) : block.canRequest && block.gradeId ? (
+        <form method="post" onSubmit={onRequest}>
+          <fieldset disabled={!hydrated || busy}>
+            <legend>
+              Propose a correction to revision {latest.revision} for{' '}
+              {student.displayName}
+            </legend>
+            <input type="hidden" name="attemptId" value={latest.attemptId} />
+            <label htmlFor={`amend-score-${student.personId}`}>
+              Proposed score (0 to {latest.maximumScore})
+            </label>
+            <input
+              id={`amend-score-${student.personId}`}
+              name="score"
+              type="number"
+              min={0}
+              max={latest.maximumScore}
+              step={1}
+              required
+              defaultValue={latest.score}
+            />
+            <label htmlFor={`amend-feedback-${student.personId}`}>
+              Proposed feedback (plain text, shown exactly as written)
+            </label>
+            <textarea
+              id={`amend-feedback-${student.personId}`}
+              name="feedback"
+              rows={4}
+              maxLength={4000}
+              defaultValue={latest.feedback}
+            />
+            <label htmlFor={`amend-reason-${student.personId}`}>
+              Reason for the correction (at least ten characters)
+            </label>
+            <textarea
+              id={`amend-reason-${student.personId}`}
+              name="reason"
+              rows={3}
+              maxLength={1000}
+              required
+            />
+            <button type="submit">Propose correction</button>
+          </fieldset>
+        </form>
+      ) : (
+        <p>
+          Proposing a correction needs the reviewed request action with a live
+          teaching duty in this delivery and no enrollment of your own in it. A
+          teaching assistant holds neither the request nor the approval action.
+        </p>
+      )}
+    </section>
+  );
+}
+
 export function GradeWorkflow() {
   const [marking, setMarking] = useState<Marking | null>(null);
   const [loading, setLoading] = useState(true);
@@ -409,6 +611,55 @@ export function GradeWorkflow() {
           expectedVersion: draft.version,
         }),
       'Result released to that one student. The denominator is now frozen, ordinary grading for this assignment is closed, and the published revision is immutable.',
+    );
+  }
+
+  /**
+   * Propose one exact correction to the revision the marker is looking at.
+   *
+   * The expectation sent back is the revision that was displayed, never a
+   * re-read value: if the container moved since then the route refuses the
+   * request instead of correcting a revision the requester did not see.
+   */
+  function submitAmendment(
+    event: FormEvent<HTMLFormElement>,
+    student: StudentRow,
+  ) {
+    event.preventDefault();
+    const block = student.amendments;
+    const latest = student.results[student.results.length - 1];
+    if (!block.gradeId || !latest) return;
+    const fields = new FormData(event.currentTarget);
+    void act(
+      () =>
+        accountRequest('/api/amendments', {
+          gradeId: block.gradeId!,
+          expectedRevision: latest.revision,
+          // The attempt is the one the published revision binds and the panel
+          // displays. It is never re-selected from "the current best" attempt.
+          attemptId: latest.attemptId,
+          proposedScore: Number(String(fields.get('score') ?? '').trim()),
+          proposedFeedback: String(fields.get('feedback') ?? ''),
+          reason: String(fields.get('reason') ?? ''),
+        }),
+      'Correction proposed against exactly the published revision you read. It changes nothing by itself: a different eligible person must decide it, and the proposal cannot be edited.',
+    );
+  }
+
+  function submitDecision(
+    id: string,
+    decision: 'APPROVE' | 'REJECT',
+    version: number,
+  ) {
+    void act(
+      () =>
+        accountRequest(`/api/amendments/${id}/decision`, {
+          decision,
+          expectedVersion: version,
+        }),
+      decision === 'APPROVE'
+        ? 'Correction approved. The proposed attempt, score and feedback were appended as the next immutable published revision, the frozen denominator is unchanged, and the audit record committed with it.'
+        : 'Correction rejected. Nothing was published: the student’s published mark is unchanged and the request stays as the reasoned record of the rejection.',
     );
   }
 
@@ -700,6 +951,15 @@ export function GradeWorkflow() {
                               )}
                             </>
                           )}
+                          <AmendmentPanel
+                            student={student}
+                            hydrated={hydrated}
+                            busy={busy}
+                            onRequest={(event) =>
+                              submitAmendment(event, student)
+                            }
+                            onDecide={submitDecision}
+                          />
                         </li>
                       );
                     })}

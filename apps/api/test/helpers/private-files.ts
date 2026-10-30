@@ -41,7 +41,7 @@ export async function resetPrivateFiles(database: Database, root?: string) {
   // needs a defensive `CASCADE` for any foreign key a future slice adds, but the
   // explicit list is what this slice guarantees.
   await database.query(
-    'TRUNCATE grade_publication, grade_draft, grade, private_file, submission_attempt, material CASCADE',
+    'TRUNCATE grade_publication, grade_amendment, grade_draft, grade, private_file, submission_attempt, material CASCADE',
   );
   if (!root) return;
   const { readdirSync, rmSync } = await import('node:fs');

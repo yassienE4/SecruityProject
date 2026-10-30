@@ -940,6 +940,73 @@ test('forwards only the allowlisted grade, publication and result routes', async
   assert.equal(seen.length, forwardedBefore);
 });
 
+test('forwards only the allowlisted amendment routes', async () => {
+  const amendmentId = '10000000-0000-4000-8000-0000000000b1';
+  const seen: string[] = [];
+  mockFetch(async (input) => {
+    seen.push(String(input));
+    return Response.json({ status: 'accepted' }, { status: 201 });
+  });
+
+  // The request list is `GET, POST` on one exact path; a decision is a `POST` on
+  // exactly one request's decision sub-resource; and one request is a `GET`.
+  for (const path of [
+    '/api/amendments',
+    `/api/amendments/${amendmentId}`,
+    `/api/amendments/${amendmentId}/decision`,
+  ]) {
+    const method =
+      path === '/api/amendments'
+        ? 'POST'
+        : path.endsWith('decision')
+          ? 'POST'
+          : 'GET';
+    const response =
+      method === 'POST'
+        ? await POST(
+            new Request(`http://127.0.0.1:3000${path}`, {
+              method: 'POST',
+              body: '{}',
+            }),
+          )
+        : await GET(new Request(`http://127.0.0.1:3000${path}`));
+    assert.equal(response.status, 201, `${method} ${path}`);
+    assert.equal(response.headers.get('cache-control'), 'private, no-store');
+  }
+  assert.equal(seen.length, 3);
+
+  // There is no proxy route that edits a proposal, decides in place, reads a
+  // decision or touches an amendment with a verb it does not have. A changed
+  // payload is a new request, so an "edit" path does not exist at all.
+  const forwardedBefore = seen.length;
+  for (const [method, path, expected] of [
+    ['GET', '/api/amendments', 201],
+    ['DELETE', `/api/amendments/${amendmentId}/decision`, 405],
+    ['DELETE', `/api/amendments/${amendmentId}`, 405],
+    ['POST', `/api/amendments/${amendmentId}/update`, 404],
+    ['POST', `/api/amendments/${amendmentId}/edit`, 404],
+    ['GET', `/api/amendments/${amendmentId}/decision`, 405],
+    ['POST', `/api/amendments/${amendmentId}`, 405],
+    ['GET', '/api/amendments/not-an-identifier', 404],
+    ['POST', '/api/amendments/not-an-identifier/decision', 404],
+  ] as const) {
+    const response =
+      method === 'DELETE'
+        ? await PUT(new Request(`http://127.0.0.1:3000${path}`, { method }))
+        : method === 'GET'
+          ? await GET(new Request(`http://127.0.0.1:3000${path}`))
+          : await POST(new Request(`http://127.0.0.1:3000${path}`, { method }));
+    assert.equal(response.status, expected, `${method} ${path}`);
+    if (expected === 405)
+      assert.ok(
+        (response.headers.get('allow') ?? '').length > 0,
+        `${method} ${path} names the verb it allowed`,
+      );
+  }
+  // Only the one allowlisted `GET /api/amendments` reached the backend.
+  assert.equal(seen.length, forwardedBefore + 1);
+});
+
 test('relays only the documented attachment dispositions and never other download headers', async () => {
   const fileId = '10000000-0000-4000-8000-0000000000ab';
   const approved =

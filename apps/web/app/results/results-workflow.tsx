@@ -13,6 +13,7 @@ type PublishedView = {
   feedback: string;
   maximumScore: number;
   publishedAt: string;
+  amended: boolean;
   description: string;
 };
 
@@ -29,6 +30,7 @@ type ResultRow = {
   resultsPublishedAt: string | null;
   result:
     | (PublishedView & {
+        correctionReason: string | null;
         history: PublishedView[];
       })
     | null;
@@ -166,6 +168,19 @@ export function ResultsWorkflow() {
                           : ''}
                       </p>
                       <p>{item.result.description}</p>
+                      {item.result.amended && (
+                        <p role="status">
+                          <strong>Corrected result.</strong> This is revision{' '}
+                          {item.result.revision}; every earlier revision stays
+                          readable below, so you can see exactly what changed.
+                        </p>
+                      )}
+                      {item.result.correctionReason && (
+                        <p>
+                          Reason recorded for the correction:{' '}
+                          {item.result.correctionReason}
+                        </p>
+                      )}
                       <FeedbackText text={item.result.feedback} />
                       {item.result.history.length > 1 && (
                         <details>
@@ -178,6 +193,7 @@ export function ResultsWorkflow() {
                               <li key={entry.id}>
                                 Revision {entry.revision}: {entry.score} of{' '}
                                 {entry.maximumScore}
+                                <FeedbackText text={entry.feedback} />
                               </li>
                             ))}
                           </ol>

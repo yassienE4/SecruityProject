@@ -307,3 +307,72 @@ export function constraintMessage(error: unknown) {
     ? error.message
     : '';
 }
+
+/**
+ * "Does this *account* currently hold this staff authority in this offering?"
+ *
+ * This is the same grant/duty/conflict rule as `academicStaffReaderPredicate`,
+ * but it deliberately does **not** read a session: it answers the question asked
+ * about *another* person at commit time — "does the person who requested this
+ * amendment still hold the authority they requested it under?" — where requiring
+ * that person's live MFA challenge would be wrong, because they are not making
+ * this request now. It still requires an active account and a live, unrevoked
+ * grant on a catalog-eligible role plus a live teaching duty and no enrollment in
+ * the delivery, so a revoked delegation, an ended duty, a disabled account or a
+ * role the reviewed catalog does not make eligible all answer `false`.
+ */
+export function currentStaffAuthority(
+  userId: string,
+  personId: string,
+  pairs: readonly GrantPair[],
+  offeringExpression: Prisma.Sql,
+) {
+  const arms = pairs
+    .filter(({ action }) => rolesFor(action).length > 0)
+    .map(
+      ({ action, kind }) =>
+        Prisma.sql`(permission.action = ${action} AND permission.resource_kind = ${kind}
+          AND role.code IN (${Prisma.join(rolesFor(action))}))`,
+    );
+  if (!arms.length) return Prisma.sql`false`;
+  return Prisma.sql`EXISTS (
+    SELECT 1 FROM user_account authority_account
+    JOIN role_assignment authority_assignment ON authority_assignment.user_id = authority_account.id
+    JOIN role ON role.id = authority_assignment.role_id
+    JOIN permission_grant permission ON permission.assignment_id = authority_assignment.id
+    JOIN permission_offering offering ON offering.id = ${offeringExpression}
+    WHERE authority_account.id = ${userId}::uuid
+    AND authority_account.person_id = ${personId}::uuid
+    AND authority_account.status = 'ACTIVE'
+    AND authority_account.disabled_at IS NULL
+    AND (${Prisma.join(arms, ' OR ')})
+    AND (authority_assignment.revoked_at IS NULL AND authority_assignment.valid_from <= statement_timestamp())
+    AND (authority_assignment.valid_until IS NULL OR authority_assignment.valid_until > statement_timestamp())
+    AND permission.revoked_at IS NULL AND permission.valid_from <= statement_timestamp()
+    AND (permission.valid_until IS NULL OR permission.valid_until > statement_timestamp())
+    AND (authority_assignment.scope_type = 'UNIVERSITY'
+      OR (authority_assignment.scope_type = 'OFFERING' AND authority_assignment.offering_id = ${offeringExpression})
+      OR (authority_assignment.scope_type = 'ORG_UNIT' AND (authority_assignment.org_unit_id = offering.org_unit_id
+        OR EXISTS (SELECT 1 FROM permission_organization_scope organization_scope
+          WHERE organization_scope.grant_id = permission.id
+          AND organization_scope.org_unit_id = offering.org_unit_id))))
+    AND EXISTS (
+      SELECT 1 FROM permission_relationship relationship
+      WHERE relationship.person_id = ${personId}::uuid
+      AND relationship.offering_id = offering.id
+      AND (${roleKind(teachingKind)})
+      AND relationship.revoked_at IS NULL
+      AND relationship.valid_from <= statement_timestamp()
+      AND (relationship.valid_until IS NULL OR relationship.valid_until > statement_timestamp())
+    )
+    AND NOT EXISTS (
+      SELECT 1 FROM permission_relationship conflict
+      WHERE conflict.person_id = ${personId}::uuid
+      AND conflict.offering_id = offering.id
+      AND conflict.kind = 'ENROLLMENT'
+      AND conflict.revoked_at IS NULL
+      AND conflict.valid_from <= statement_timestamp()
+      AND (conflict.valid_until IS NULL OR conflict.valid_until > statement_timestamp())
+    )
+  )`;
+}

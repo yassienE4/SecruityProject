@@ -32,6 +32,13 @@ import {
   publishedResultDescription,
   type PublicationBlocker,
 } from './publication-policy';
+import {
+  AMENDMENT_KIND,
+  amendmentDecisionReadiness,
+  amendmentIndependence,
+  presentAmendment,
+  type AmendmentRecord,
+} from './amendment-policy';
 
 type Transaction = Prisma.TransactionClient;
 
@@ -49,6 +56,23 @@ const gradeReaderPairs: readonly GrantPair[] = [
 
 const publishPairs: readonly GrantPair[] = [
   { action: 'grade.publish', kind: GRADE_KIND },
+];
+
+/**
+ * The three narrow amendment actions. They live on the reviewed `grade` resource
+ * kind and come from the catalog, so a teaching assistant holds none of them and a
+ * planted grant on an ineligible role authorizes nothing. The marking surface only
+ * *reports* them; the amendment routes re-check them in the committing
+ * transaction.
+ */
+const amendmentRequestPairs: readonly GrantPair[] = [
+  { action: 'amendment.request', kind: AMENDMENT_KIND },
+];
+const amendmentApprovePairs: readonly GrantPair[] = [
+  { action: 'amendment.approve', kind: AMENDMENT_KIND },
+];
+const amendmentRejectPairs: readonly GrantPair[] = [
+  { action: 'amendment.reject', kind: AMENDMENT_KIND },
 ];
 
 /**
@@ -129,7 +153,11 @@ type PublicationRow = {
   eligibilityVersion: number;
   publishedBy: string;
   publishedAt: Date;
+  amendmentId: string | null;
 };
+
+/** One recorded amendment, as the marking surface projects it for a reader. */
+type AmendmentRow = AmendmentRecord & { attemptNumber: number | null };
 
 /** The values a draft is bound to, as read under the assignment row lock. */
 type CurrentBinding = {
@@ -159,6 +187,20 @@ const draftColumns = Prisma.sql`draft.id, draft.grade_id AS "gradeId",
   draft.created_by AS "createdBy", draft.confirmed_by AS "confirmedBy",
   draft.confirmed_at AS "confirmedAt"`;
 
+/**
+ * The stable container behind a student row. A correction names this identifier,
+ * and it exists exactly when the container does — created with the first draft
+ * and kept by every revision. A row that has neither has nothing to correct, so
+ * `null` is the honest answer rather than an invented identifier.
+ */
+function gradeIdFor(
+  _row: AssignmentRow,
+  draft: DraftRow | undefined,
+  published: readonly PublicationRow[],
+): string | null {
+  return published[0]?.gradeId ?? draft?.gradeId ?? null;
+}
+
 const publicationColumns = Prisma.sql`publication.id,
   publication.grade_id AS "gradeId",
   publication.assignment_id AS "assignmentId",
@@ -171,7 +213,8 @@ const publicationColumns = Prisma.sql`publication.id,
   publication.maximum_score AS "maximumScore",
   publication.eligibility_version AS "eligibilityVersion",
   publication.published_by AS "publishedBy",
-  publication.published_at AS "publishedAt"`;
+  publication.published_at AS "publishedAt",
+  publication.amendment_id AS "amendmentId"`;
 
 @Injectable()
 export class GradeService {
@@ -311,6 +354,25 @@ export class GradeService {
     return new Set(rows.map((row) => row.id));
   }
 
+  /** The offerings among `offeringIds` in which the caller holds one action. */
+  private async offeringsHolding(
+    transaction: Transaction,
+    session: AuthenticatedMfa,
+    actor: Actor,
+    offeringIds: readonly string[],
+    pairs: readonly GrantPair[],
+  ) {
+    if (!offeringIds.length) return new Set<string>();
+    const rows = await transaction.$queryRaw<{ id: string }[]>(
+      Prisma.sql`SELECT course_offering.id FROM offering course_offering
+        WHERE course_offering.id IN (${Prisma.join(
+          offeringIds.map((id) => Prisma.sql`${id}::uuid`),
+        )})
+        AND ${this.staffPredicate(session, actor, Prisma.sql`course_offering.id`, pairs)}`,
+    );
+    return new Set(rows.map((row) => row.id));
+  }
+
   /**
    * Every attempt of the listed assignments, restricted to a live enrollment so a
    * withdrawn student's attempts are not treated as gradable work.
@@ -402,6 +464,51 @@ export class GradeService {
   }
 
   /**
+   * Every recorded amendment of the listed assignments, newest first, with the
+   * latest published revision of its container. The marking surface projects them
+   * so a requester and a reviewer act on the same history the decision route
+   * enforces, rather than on a separately fetched copy that could disagree.
+   */
+  private async amendmentsFor(
+    transaction: Transaction,
+    assignmentIds: readonly string[],
+    personId?: string,
+  ) {
+    if (!assignmentIds.length) return [];
+    return transaction.$queryRaw<AmendmentRow[]>(
+      Prisma.sql`SELECT amendment.id, amendment.grade_id AS "gradeId",
+          amendment.assignment_id AS "assignmentId",
+          amendment.enrollment_id AS "enrollmentId",
+          amendment.person_id AS "personId",
+          amendment.offering_id AS "offeringId",
+          amendment.expected_revision AS "expectedRevision",
+          amendment.attempt_id AS "attemptId",
+          amendment.proposed_score AS "proposedScore",
+          amendment.proposed_feedback_plaintext AS "proposedFeedback",
+          amendment.reason, amendment.status,
+          amendment.requested_by AS "requestedBy",
+          amendment.requested_at AS "requestedAt",
+          amendment.expires_at AS "expiresAt",
+          amendment.decided_by AS "decidedBy",
+          amendment.decided_at AS "decidedAt",
+          amendment.resulting_revision AS "resultingRevision",
+          amendment.version,
+          requester.person_id AS "requesterPersonId",
+          attempt.attempt_number AS "attemptNumber",
+          (SELECT MAX(newer.revision) FROM grade_publication newer
+             WHERE newer.grade_id = amendment.grade_id) AS "latestRevision"
+        FROM grade_amendment amendment
+        JOIN user_account requester ON requester.id = amendment.requested_by
+        LEFT JOIN submission_attempt attempt ON attempt.id = amendment.attempt_id
+        WHERE amendment.assignment_id IN (${Prisma.join(
+          assignmentIds.map((id) => Prisma.sql`${id}::uuid`),
+        )})
+        ${personId ? Prisma.sql`AND amendment.person_id = ${personId}::uuid` : Prisma.empty}
+        ORDER BY amendment.requested_at DESC, amendment.id`,
+    );
+  }
+
+  /**
    * The derived view of one draft. Staleness is computed here from the stored
    * binding against the assignment's *current* values, never read from a flag, so
    * a write that bypassed the protocol cannot make a stale draft look fresh.
@@ -428,6 +535,7 @@ export class GradeService {
     );
     return {
       id: row.id,
+      gradeId: row.gradeId,
       personId: row.personId,
       enrollmentId: row.enrollmentId,
       attemptId: row.attemptId,
@@ -472,6 +580,10 @@ export class GradeService {
     mayPublish: boolean,
     now: Date,
     published: readonly PublicationRow[] = [],
+    amendments: readonly AmendmentRow[] = [],
+    mayRequestAmendment = false,
+    mayApproveAmendment = false,
+    mayRejectAmendment = false,
   ) {
     const due = this.effectiveDue(row, extended);
     const assessment = assessAttempts(
@@ -546,6 +658,34 @@ export class GradeService {
         publishedAt: published[published.length - 1]?.publishedAt ?? null,
       },
       results: published.map((entry) => this.presentPublished(entry)),
+      // The correction workflow, projected from the same rows the decision route
+      // enforces. `gradeId` is the container a proposal names; `latest` is the
+      // revision a proposal must cite; and each recorded request carries its own
+      // fixed blockers, so a reviewer reads the reason rather than guessing one.
+      amendments: {
+        gradeId: gradeIdFor(row, draft, published),
+        latestRevision:
+          published.length > 0
+            ? published[published.length - 1]!.revision
+            : null,
+        canRequest: mayRequestAmendment,
+        canApprove: mayApproveAmendment,
+        canReject: mayRejectAmendment,
+        items: amendments.map((entry) =>
+          presentAmendment(entry, {
+            viewerUserId: actor.userId,
+            viewerPersonId: actor.personId,
+            now,
+            canApprove: mayApproveAmendment,
+            canReject: mayRejectAmendment,
+            // Whether the *requester* still holds the authority they proposed
+            // under is decided in the committing transaction and re-read on the
+            // decision route; the listing reports the weaker, honest state rather
+            // than claiming a decision would succeed.
+            requesterEligible: true,
+          }),
+        ),
+      },
       attempts: attempts.map((attempt) => {
         const timely = attempt.receivedAt.getTime() <= due.getTime();
         return {
@@ -565,6 +705,11 @@ export class GradeService {
    * One published revision for a reader. The value is the committed one; nothing
    * here is derived from the mutable draft, so a later draft write cannot change
    * what appears to have been released.
+   *
+   * `amended` says whether this revision was produced by an approved amendment.
+   * It is a fact about the row (`amendment_id`), not a client-side inference from
+   * the revision number, so a reader can never be told a correction happened when
+   * none did.
    */
   private presentPublished(row: PublicationRow) {
     return {
@@ -576,6 +721,7 @@ export class GradeService {
       feedback: row.feedback,
       maximumScore: row.maximumScore,
       publishedAt: row.publishedAt,
+      amended: row.amendmentId !== null,
       description: publishedResultDescription({
         revision: row.revision,
         maximumScore: row.maximumScore,
@@ -648,6 +794,34 @@ export class GradeService {
         actor,
         [...new Set(assignments.map((row) => row.offeringId))],
       );
+      const amendmentRows = await this.amendmentsFor(
+        transaction,
+        assignmentIds,
+      );
+      const offeringIds = [
+        ...new Set(assignments.map((row) => row.offeringId)),
+      ];
+      const requestableOfferings = await this.offeringsHolding(
+        transaction,
+        session,
+        actor,
+        offeringIds,
+        amendmentRequestPairs,
+      );
+      const approvableOfferings = await this.offeringsHolding(
+        transaction,
+        session,
+        actor,
+        offeringIds,
+        amendmentApprovePairs,
+      );
+      const rejectableOfferings = await this.offeringsHolding(
+        transaction,
+        session,
+        actor,
+        offeringIds,
+        amendmentRejectPairs,
+      );
       // Each student's own extension, joined on the exact enrollment, so the
       // derived timeliness uses the correct effective deadline per person.
       const extensions = assignmentIds.length
@@ -674,6 +848,9 @@ export class GradeService {
           );
           const persons = [...new Set(rows.map((attempt) => attempt.personId))];
           const mayPublish = publishable.has(row.offeringId);
+          const mayRequestAmendment = requestableOfferings.has(row.offeringId);
+          const mayApproveAmendment = approvableOfferings.has(row.offeringId);
+          const mayRejectAmendment = rejectableOfferings.has(row.offeringId);
           return {
             ...row,
             dueDisplay: formatInstant(row.dueAt, row.dueTimeZone),
@@ -701,6 +878,14 @@ export class GradeService {
                     entry.assignmentId === row.id &&
                     entry.personId === personId,
                 ),
+                amendmentRows.filter(
+                  (entry) =>
+                    entry.assignmentId === row.id &&
+                    entry.personId === personId,
+                ),
+                mayRequestAmendment,
+                mayApproveAmendment,
+                mayRejectAmendment,
               ),
             ),
           };
@@ -1553,6 +1738,11 @@ export class GradeService {
         assignments.map((row) => row.id),
         actor.personId,
       );
+      const corrections = await this.amendmentsFor(
+        transaction,
+        assignments.map((row) => row.id),
+        actor.personId,
+      );
       return {
         syntheticOnly: true,
         requirement:
@@ -1579,6 +1769,15 @@ export class GradeService {
             result: latest
               ? {
                   ...this.presentPublished(latest),
+                  // A corrected revision names the reason an independent person
+                  // approved. Earlier revisions stay readable, so the student sees
+                  // the sequence rather than only its last value.
+                  correctionReason:
+                    corrections.find(
+                      (entry) =>
+                        entry.resultingRevision === latest.revision &&
+                        entry.status === 'APPROVED',
+                    )?.reason ?? null,
                   history: mine.map((entry) => this.presentPublished(entry)),
                 }
               : null,
