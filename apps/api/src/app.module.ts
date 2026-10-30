@@ -31,6 +31,8 @@ import { PrivateFileController } from './private-file.controller';
 import { PrivateFileService } from './private-file.service';
 import { NotificationStatusController } from './notification-status.controller';
 import { NotificationStatusService } from './notification-status.service';
+import { MaterialController } from './material.controller';
+import { MaterialService } from './material.service';
 
 @Module({
   controllers: [
@@ -50,6 +52,7 @@ import { NotificationStatusService } from './notification-status.service';
     AssignmentController,
     PrivateFileController,
     NotificationStatusController,
+    MaterialController,
   ],
   providers: [
     DatabaseService,
@@ -65,6 +68,7 @@ import { NotificationStatusService } from './notification-status.service';
     AssignmentService,
     PrivateFileService,
     NotificationStatusService,
+    MaterialService,
     { provide: APP_GUARD, useClass: MfaGuard },
   ],
 })

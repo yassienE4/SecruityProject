@@ -37,15 +37,23 @@ const routes = new Map([
   ['/api/memberships', 'GET'],
   ['/api/private-files', 'GET, POST'],
   ['/api/private-files/limits', 'GET'],
+  ['/api/materials', 'GET, POST'],
+  ['/api/materials/managed', 'GET'],
+  ['/api/materials/uploads', 'GET'],
+  ['/api/materials/limits', 'GET'],
+  ['/api/materials/upload', 'POST'],
 ]);
 
 /**
- * The single route allowed to carry a request body larger than the default
- * JSON cap. It is a documented bound shared with the parser and the controller,
- * not an escape hatch: 20 MiB of file plus 1 MiB of multipart framing. Nothing
- * else in this proxy may opt into it.
+ * The routes allowed to carry a request body larger than the default JSON cap.
+ * Each is a documented bound shared with the parser and the controller, not an
+ * escape hatch: 20 MiB of file plus 1 MiB of multipart framing. Nothing else in
+ * this proxy may opt into it.
  */
-const multipartRoute = '/api/private-files';
+const multipartRoutes = new Set([
+  '/api/private-files',
+  '/api/materials/upload',
+]);
 const multipartLimit = 21 * 1024 * 1024;
 const jsonLimit = 16 * 1024;
 
@@ -209,6 +217,17 @@ async function proxy(request: Request) {
     )
       ? 'POST'
       : undefined) ??
+    (/^\/api\/materials\/[0-9a-f-]{36}$/.test(url.pathname)
+      ? 'GET'
+      : undefined) ??
+    (/^\/api\/materials\/[0-9a-f-]{36}\/download$/.test(url.pathname)
+      ? 'GET'
+      : undefined) ??
+    (/^\/api\/materials\/[0-9a-f-]{36}\/(update|publish|retire)$/.test(
+      url.pathname,
+    )
+      ? 'POST'
+      : undefined) ??
     (/^\/api\/memberships\/offerings\/[0-9a-f-]{36}$/.test(url.pathname)
       ? 'GET'
       : undefined) ??
@@ -278,7 +297,7 @@ async function proxy(request: Request) {
       method === 'POST'
         ? await mutationBody(
             request,
-            url.pathname === multipartRoute ? multipartLimit : jsonLimit,
+            multipartRoutes.has(url.pathname) ? multipartLimit : jsonLimit,
           )
         : undefined;
     if (body === null)
