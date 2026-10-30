@@ -31,7 +31,11 @@ function disposable() {
  */
 export async function resetMaterials(database: Database, root?: string) {
   disposable();
-  await database.query('TRUNCATE material, private_file');
+  // `material` references `private_file(id, offering_id)` and
+  // `submission_attempt` references `private_file(id, offering_id,
+  // owner_person_id)`, so all three tables are cleared in one statement: any
+  // subset is refused by one of those composite foreign keys.
+  await database.query('TRUNCATE material, private_file, submission_attempt');
   if (!root) return;
   const { readdirSync, rmSync } = await import('node:fs');
   const { join } = await import('node:path');

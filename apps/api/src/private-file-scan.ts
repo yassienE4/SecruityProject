@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { Pool } from 'pg';
+import type { Pool, PoolClient } from 'pg';
 import {
   ClamAvScanner,
   scannerFromEnvironment,
@@ -13,6 +13,11 @@ import {
   sha256Hex,
   type GuardResolver,
 } from './private-file-store';
+import {
+  advanceEligibilityVersionUsing,
+  lockAssignmentUsing,
+  type QueryRunner,
+} from './eligibility';
 import { logger } from './logger';
 
 /**
@@ -139,6 +144,28 @@ export async function scanPrivateFile(
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
+    // A verdict can change which attempt is selected, and therefore whether
+    // publication is still held. That makes it an eligibility event, so it joins
+    // the one shared protocol: take the assignment row lock *before* touching any
+    // eligibility-dependent state, then advance the same revision. The
+    // attempt→assignment binding itself is immutable identity (and unique per
+    // receipt), so reading it first is not reading eligibility-dependent state.
+    const query: QueryRunner = async <Row>(
+      text: string,
+      values: readonly unknown[],
+    ) => {
+      const result = await (client as PoolClient).query(text, [...values]);
+      return result.rows as Row[];
+    };
+    const bound = await query<{ assignmentId: string }>(
+      `SELECT assignment_id AS "assignmentId" FROM submission_attempt
+       WHERE private_file_id = $1`,
+      [id],
+    );
+    const assignmentId = bound[0]?.assignmentId;
+    const state = assignmentId
+      ? await lockAssignmentUsing(query, assignmentId)
+      : undefined;
     const locked = await client.query<{
       status: string;
       content_sha256: string;
@@ -186,6 +213,16 @@ export async function scanPrivateFile(
         verdict.kind === 'unavailable' ? verdict.reason : null,
       ],
     );
+    if (assignmentId && state) {
+      // The revision the worker read under the lock; advancing it here makes a
+      // selection-visible verdict (clean or rejected) invalidate anything bound
+      // to the previous revision.
+      await advanceEligibilityVersionUsing(
+        query,
+        assignmentId,
+        state.eligibilityVersion,
+      );
+    }
     await client.query(
       `INSERT INTO audit_event (id, action, target_id, correlation_id, outcome)
        VALUES (gen_random_uuid(), $1, $2, gen_random_uuid(), 'success')`,

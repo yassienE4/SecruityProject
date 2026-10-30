@@ -11,6 +11,7 @@ import { Prisma } from './generated/prisma/client';
 import { DatabaseService } from './database.service';
 import type { AuthenticatedMfa } from './mfa.service';
 import { isRoleActionAllowed } from './permission-catalog';
+import { attemptResourceKind } from './scoped-authority';
 import {
   digestsEqual,
   privateFilesRoot,
@@ -88,7 +89,7 @@ function authority(
     AND role.code IN (${Prisma.join(eligible)})
     AND assignment.revoked_at IS NULL AND assignment.valid_from <= statement_timestamp()
     AND (assignment.valid_until IS NULL OR assignment.valid_until > statement_timestamp())
-    AND permission.action = ${action} AND permission.resource_kind = 'private_file'
+    AND permission.action = ${action} AND permission.resource_kind = ${attemptResourceKind}
     AND permission.revoked_at IS NULL AND permission.valid_from <= statement_timestamp()
     AND (permission.valid_until IS NULL OR permission.valid_until > statement_timestamp())`;
 }

@@ -775,6 +775,86 @@ test('forwards only the allowlisted material routes and bounds the multipart int
   }
 });
 
+test('forwards only the allowlisted submission routes and bounds the assignment upload alone', async () => {
+  const assignmentId = '10000000-0000-4000-8000-0000000000ac';
+  const seen: string[] = [];
+  mockFetch(async (input, options) => {
+    seen.push(String(input));
+    const body = options.body as Uint8Array | undefined;
+    return Response.json(
+      { status: 'received', bytes: body?.byteLength ?? 0 },
+      { status: 201 },
+    );
+  });
+
+  for (const [method, path] of [
+    ['GET', '/api/submissions'],
+    ['GET', '/api/submissions/marking'],
+    ['GET', `/api/submissions/${assignmentId}`],
+    ['POST', '/api/submissions'],
+  ] as const) {
+    const response =
+      method === 'GET'
+        ? await GET(new Request(`http://127.0.0.1:3000${path}`))
+        : await POST(
+            new Request(`http://127.0.0.1:3000${path}`, {
+              method,
+              body: '--synthetic-boundary--',
+            }),
+          );
+    assert.equal(response.status, 201, `${method} ${path}`);
+    assert.equal(response.headers.get('cache-control'), 'private, no-store');
+  }
+  assert.equal(seen.length, 4);
+
+  // The submission upload is another documented multipart route: a 1 MiB body
+  // is far above the JSON cap and still inside that bound.
+  const large = 'x'.repeat(1024 * 1024);
+  const uploaded = await POST(
+    new Request('http://127.0.0.1:3000/api/submissions', {
+      method: 'POST',
+      body: large,
+    }),
+  );
+  assert.equal(uploaded.status, 201);
+  assert.equal((await uploaded.json()).bytes, large.length);
+
+  // A body over the documented 21 MiB envelope is refused by the proxy before
+  // any byte reaches the backend, on the multipart route itself.
+  const forwardedBefore = seen.length;
+  const oversized = await POST(
+    new Request('http://127.0.0.1:3000/api/submissions', {
+      method: 'POST',
+      headers: { 'content-length': String(22 * 1024 * 1024) },
+      body: large,
+    }),
+  );
+  assert.equal(oversized.status, 413);
+  assert.equal(seen.length, forwardedBefore);
+
+  // None of these is routable, so nothing extra reaches the backend.
+  for (const [method, path] of [
+    ['POST', `/api/submissions/${assignmentId}`],
+    ['POST', '/api/submissions/marking'],
+    ['GET', '/api/submissions/marking/arbitrary'],
+    ['DELETE', `/api/submissions/${assignmentId}`],
+  ] as const) {
+    const response =
+      method === 'DELETE'
+        ? await PUT(new Request(`http://127.0.0.1:3000${path}`, { method }))
+        : method === 'GET'
+          ? await GET(new Request(`http://127.0.0.1:3000${path}`))
+          : await POST(new Request(`http://127.0.0.1:3000${path}`, { method }));
+    assert.ok(
+      response.status === 404 ||
+        response.status === 405 ||
+        response.status === 413,
+      `${method} ${path} => ${response.status}`,
+    );
+  }
+  assert.equal(seen.length, forwardedBefore);
+});
+
 test('relays only the documented attachment dispositions and never other download headers', async () => {
   const fileId = '10000000-0000-4000-8000-0000000000ab';
   const approved =

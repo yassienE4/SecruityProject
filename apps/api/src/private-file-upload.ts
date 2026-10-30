@@ -15,6 +15,7 @@ import {
   uploadFieldsSchema,
   type PdfRejection,
 } from './private-file-policy';
+import { submissionUploadFieldsSchema } from './submission-policy';
 
 /**
  * Bounded `multipart/form-data` receipt.
@@ -39,11 +40,64 @@ export type ReceivedUpload = {
   stored: StoredUpload;
 };
 
+/**
+ * A second intake route takes the assignment instead of the offering, because the
+ * assignment already fixes the offering. The parser itself is shared: the same
+ * bounds, the same single-file rule, the same durable sink and the same PDF
+ * inspection apply, so a new route cannot quietly relax them.
+ */
+export type UploadFieldSet<Fields> = {
+  /** Exactly the text parts this route accepts, in no particular order. */
+  readonly names: readonly string[];
+  /** Strict schema for the accepted parts; an unexpected part is a refusal. */
+  parse(raw: Record<string, string>): Fields | null;
+  /** The display label to store, after sanitization. */
+  displayFilename(fields: Fields): string;
+};
+
 export class UploadRefused extends BadRequestException {
   constructor(readonly rejection: PdfRejection | 'missing-file') {
     super();
   }
 }
+
+/** The original standalone intake shape: an offering plus a display label. */
+export const offeringUploadFields: UploadFieldSet<{
+  offeringId: string;
+  filename: string;
+}> = {
+  names: ['offeringId', 'filename'],
+  parse(raw) {
+    const fields = uploadFieldsSchema.safeParse({
+      offeringId: raw.offeringId,
+      // The declared display label wins; the transport name is a fallback so an
+      // ordinary form post without an explicit label still works.
+      filename: raw.filename ?? raw.transportFilename,
+    });
+    return fields.success ? fields.data : null;
+  },
+  displayFilename(fields) {
+    return fields.filename;
+  },
+};
+
+/** The assignment submission route: the assignment fixes the offering. */
+export const assignmentUploadFields: UploadFieldSet<{
+  assignmentId: string;
+  filename: string;
+}> = {
+  names: ['assignmentId', 'filename'],
+  parse(raw) {
+    const fields = submissionUploadFieldsSchema.safeParse({
+      assignmentId: raw.assignmentId,
+      filename: raw.filename ?? raw.transportFilename,
+    });
+    return fields.success ? fields.data : null;
+  },
+  displayFilename(fields) {
+    return fields.filename;
+  },
+};
 
 /** Refuse a declared length beyond the documented ceiling before reading. */
 export function assertContentLength(request: Request) {
@@ -56,16 +110,17 @@ export function assertContentLength(request: Request) {
     throw new PayloadTooLargeException();
 }
 
-export async function receiveUpload(
+export async function receiveUpload<Fields>(
   request: Request,
   root: string,
-): Promise<ReceivedUpload> {
+  fieldSet: UploadFieldSet<Fields>,
+): Promise<{ fields: Fields; stored: StoredUpload }> {
   assertContentLength(request);
   const contentType = request.headers['content-type'] ?? '';
   if (!contentType.toLowerCase().startsWith('multipart/form-data;'))
     throw new BadRequestException();
 
-  return new Promise<ReceivedUpload>((resolve, reject) => {
+  return new Promise((resolve, reject) => {
     let requestBytes = 0;
     let fileParts = 0;
     let settled = false;
@@ -143,7 +198,7 @@ export async function receiveUpload(
     });
 
     parser.on('field', (name, value) => {
-      if (name !== 'offeringId' && name !== 'filename') {
+      if (!fieldSet.names.includes(name)) {
         fail(new BadRequestException());
         return;
       }
@@ -168,14 +223,11 @@ export async function receiveUpload(
       try {
         if (!sink) return refuse(new UploadRefused('missing-file'));
         if (tooLarge) return refuse(new PayloadTooLargeException());
-        const fields = uploadFieldsSchema.safeParse({
-          offeringId: raw.offeringId,
-          // The declared display label wins; the transport name is a fallback so
-          // an ordinary form post without an explicit label still works.
-          filename: raw.filename ?? raw.transportFilename,
-        });
-        if (!fields.success) return refuse(new BadRequestException());
-        const display = sanitizeDisplayFilename(fields.data.filename);
+        const fields = fieldSet.parse(raw);
+        if (!fields) return refuse(new BadRequestException());
+        const display = sanitizeDisplayFilename(
+          fieldSet.displayFilename(fields),
+        );
         if (!display.ok) return refuse(new BadRequestException());
         // A transport name carrying traversal is refused even though it would
         // never be used as a path, so the caller cannot mistake the request for
@@ -192,10 +244,7 @@ export async function receiveUpload(
         if (!inspection.ok) return refuse(new UploadRefused(inspection.reason));
         if (stored.byteSize === 0) return refuse(new UploadRefused('empty'));
         resolve({
-          fields: {
-            offeringId: fields.data.offeringId,
-            filename: display.value,
-          },
+          fields: { ...fields, filename: display.value } as Fields,
           stored,
         });
       } catch (error) {

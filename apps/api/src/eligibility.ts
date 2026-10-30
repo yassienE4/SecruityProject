@@ -3,7 +3,7 @@ import { Prisma } from './generated/prisma/client';
 /**
  * The shared eligibility lock/version protocol.
  *
- * ## Contract for later tickets (#17 receipt/scanning, #18 drafts, #19 publication)
+ * ## Contract for receipt/scanning (#17), drafts (#18), publication (#19)
  *
  * 1. **One authority.** The `assignment` row is the only serialization point for
  *    anything that can change whether a submission was timely, which attempt is
@@ -35,9 +35,17 @@ import { Prisma } from './generated/prisma/client';
  *    `(assignment_id, offering_id)` and `(enrollment_id, person_id, offering_id)`
  *    triple, and advances `eligibilityVersion` so any draft or receipt bound to
  *    the old version is visibly stale.
+ * 7. **Receipts, attempts and scan verdicts join it too.** An attempt is created
+ *    under the lock, and a scan verdict that can change which attempt is selected
+ *    (and therefore whether publication is still held) takes the same lock and
+ *    advances the same revision from the worker.
  *
  * `lockAssignment` returns `undefined` when the assignment does not exist, so
  * callers convert that into their own uniform denial rather than a 404 oracle.
+ *
+ * The SQL is written once in terms of a tiny `QueryRunner` port, so the Nest
+ * service (Prisma) and the worker (a raw `pg` client) cannot drift into two
+ * slightly different lock/version rules.
  */
 
 export type AssignmentEligibilityState = {
@@ -52,19 +60,37 @@ export type AssignmentEligibilityState = {
 };
 
 /**
+ * `(sql, parameters) → rows`. Prisma transactions and `pg` clients both adapt to
+ * this in one line; nothing else about the contract depends on the driver.
+ */
+export type QueryRunner = <Row>(
+  text: string,
+  values: readonly unknown[],
+) => Promise<Row[]>;
+
+const lockSql = `SELECT id, offering_id AS "offeringId", due_at AS "dueAt",
+  due_time_zone AS "dueTimeZone", max_score AS "maxScore",
+  eligibility_version AS "eligibilityVersion",
+  results_published_at AS "resultsPublishedAt", version
+  FROM assignment WHERE id = $1::uuid FOR UPDATE`;
+
+const advanceSql = `UPDATE assignment
+  SET eligibility_version = eligibility_version + 1
+  WHERE id = $1::uuid AND eligibility_version = $2
+  RETURNING eligibility_version AS "eligibilityVersion"`;
+
+const readVersionSql = `SELECT eligibility_version AS "eligibilityVersion"
+  FROM assignment WHERE id = $1::uuid`;
+
+/**
  * Takes the one shared row lock and returns the authoritative eligibility state.
  * Every later flow must call this before reading anything eligibility-dependent.
  */
-export async function lockAssignment(
-  transaction: Prisma.TransactionClient,
+export async function lockAssignmentUsing(
+  query: QueryRunner,
   assignmentId: string,
 ): Promise<AssignmentEligibilityState | undefined> {
-  const rows = await transaction.$queryRaw<AssignmentEligibilityState[]>`
-    SELECT id, offering_id AS "offeringId", due_at AS "dueAt",
-      due_time_zone AS "dueTimeZone", max_score AS "maxScore",
-      eligibility_version AS "eligibilityVersion",
-      results_published_at AS "resultsPublishedAt", version
-    FROM assignment WHERE id = ${assignmentId}::uuid FOR UPDATE`;
+  const rows = await query<AssignmentEligibilityState>(lockSql, [assignmentId]);
   return rows[0];
 }
 
@@ -77,22 +103,46 @@ export async function lockAssignment(
  * Returns the revision the transaction will commit. Callers must already hold
  * the row lock via `lockAssignment`.
  */
-export async function advanceEligibilityVersion(
+export async function advanceEligibilityVersionUsing(
+  query: QueryRunner,
+  assignmentId: string,
+  fromVersion: number,
+): Promise<number> {
+  const advanced = await query<{ eligibilityVersion: number }>(advanceSql, [
+    assignmentId,
+    fromVersion,
+  ]);
+  if (advanced[0]) return advanced[0].eligibilityVersion;
+  // The guard already moved it in this transaction; report the committed value.
+  const rows = await query<{ eligibilityVersion: number }>(readVersionSql, [
+    assignmentId,
+  ]);
+  return rows[0]?.eligibilityVersion ?? fromVersion;
+}
+
+/** Adapts a Prisma interactive transaction to the shared SQL port. */
+export function prismaQuery(
+  transaction: Prisma.TransactionClient,
+): QueryRunner {
+  return async <Row>(text: string, values: readonly unknown[]) =>
+    transaction.$queryRawUnsafe<Row[]>(text, ...values);
+}
+
+export function lockAssignment(
+  transaction: Prisma.TransactionClient,
+  assignmentId: string,
+): Promise<AssignmentEligibilityState | undefined> {
+  return lockAssignmentUsing(prismaQuery(transaction), assignmentId);
+}
+
+export function advanceEligibilityVersion(
   transaction: Prisma.TransactionClient,
   assignmentId: string,
   fromVersion: number,
 ): Promise<number> {
-  const advanced = await transaction.$queryRaw<
-    { eligibilityVersion: number }[]
-  >`
-    UPDATE assignment
-    SET eligibility_version = eligibility_version + 1
-    WHERE id = ${assignmentId}::uuid AND eligibility_version = ${fromVersion}
-    RETURNING eligibility_version AS "eligibilityVersion"`;
-  if (advanced[0]) return advanced[0].eligibilityVersion;
-  // The guard already moved it in this transaction; report the committed value.
-  const rows = await transaction.$queryRaw<{ eligibilityVersion: number }[]>`
-    SELECT eligibility_version AS "eligibilityVersion" FROM assignment
-    WHERE id = ${assignmentId}::uuid`;
-  return rows[0]?.eligibilityVersion ?? fromVersion;
+  return advanceEligibilityVersionUsing(
+    prismaQuery(transaction),
+    assignmentId,
+    fromVersion,
+  );
 }

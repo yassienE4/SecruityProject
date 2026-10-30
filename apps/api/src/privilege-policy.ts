@@ -20,7 +20,17 @@ export const authorityRoles = {
 } as const;
 export type PrivilegeFamily = keyof typeof authorityRoles;
 export function privilegePermissionKind(action: string) {
-  if (action === 'submission.download') return 'attempt';
+  // Every submission-attempt action — receipt, own history, staff inspection and
+  // the byte download — projects to the one `attempt` resource kind. The catalog
+  // therefore cannot mint a grant whose kind the attempt predicates do not read,
+  // which is the mismatch a separately derived kind would create.
+  if (
+    action === 'submission.download' ||
+    action === 'attempt.upload' ||
+    action === 'attempt.read' ||
+    action === 'marking.read'
+  )
+    return 'attempt';
   if (action.startsWith('grade.')) return 'grade';
   if (action === 'learning.read') return 'learning';
   if (/^(organization|catalog|term|offering)\./.test(action)) return 'catalog';
