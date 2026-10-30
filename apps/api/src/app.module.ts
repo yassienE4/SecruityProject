@@ -25,6 +25,8 @@ import {
 import { RecoveryService } from './recovery.service';
 import { AnnouncementController } from './announcement.controller';
 import { AnnouncementService } from './announcement.service';
+import { AssignmentController } from './assignment.controller';
+import { AssignmentService } from './assignment.service';
 
 @Module({
   controllers: [
@@ -41,6 +43,7 @@ import { AnnouncementService } from './announcement.service';
     CredentialController,
     LifecycleController,
     AnnouncementController,
+    AssignmentController,
   ],
   providers: [
     DatabaseService,
@@ -53,6 +56,7 @@ import { AnnouncementService } from './announcement.service';
     PrivilegesService,
     RecoveryService,
     AnnouncementService,
+    AssignmentService,
     { provide: APP_GUARD, useClass: MfaGuard },
   ],
 })

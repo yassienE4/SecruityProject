@@ -17,6 +17,7 @@ export default function HomePage() {
         <Link href="/recovery">Account recovery</Link>
         <Link href="/announcements">Announcements</Link>
         <Link href="/enrollment">Enrollment</Link>
+        <Link href="/assignments">Assignments</Link>
       </header>
       <section className="intro" aria-labelledby="title">
         <p className="eyebrow">KH6000CMD · SECURITY COURSEWORK</p>

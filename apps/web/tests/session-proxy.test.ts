@@ -429,6 +429,73 @@ test('forwards only the allowlisted membership routes and rejects others', async
   }
 });
 
+test('forwards only the allowlisted assignment and extension routes and rejects others', async () => {
+  const assignmentId = '10000000-0000-4000-8000-000000000001';
+  const extensionId = '10000000-0000-4000-8000-000000000002';
+  const seen: string[] = [];
+  mockFetch(async (input) => {
+    seen.push(String(input));
+    return Response.json({ status: 'accepted' }, { status: 201 });
+  });
+  const allowed: readonly (readonly [string, string])[] = [
+    ['GET', '/api/assignments'],
+    ['POST', '/api/assignments'],
+    ['GET', '/api/assignments/managed'],
+    ['GET', `/api/assignments/${assignmentId}`],
+    ['POST', `/api/assignments/${assignmentId}/update`],
+    ['POST', `/api/assignments/${assignmentId}/extensions`],
+    [
+      'POST',
+      `/api/assignments/${assignmentId}/extensions/${extensionId}/update`,
+    ],
+  ];
+  for (const [method, path] of allowed) {
+    const response =
+      method === 'GET'
+        ? await GET(new Request(`http://127.0.0.1:3000${path}`))
+        : await POST(
+            new Request(`http://127.0.0.1:3000${path}`, {
+              method,
+              body: '{}',
+            }),
+          );
+    assert.equal(response.status, 201, `${method} ${path}`);
+    assert.equal(response.headers.get('cache-control'), 'private, no-store');
+  }
+  assert.equal(seen.length, allowed.length);
+  assert.equal(seen[3], `http://127.0.0.1:3001/api/assignments/${assignmentId}`);
+  // There is no deletion, no direct publication or mark route, no bulk deadline
+  // change and no free-form extension sub-resource to leak through the proxy.
+  const rejected: readonly (readonly [string, string])[] = [
+    ['DELETE', `/api/assignments/${assignmentId}`],
+    ['POST', `/api/assignments/${assignmentId}/delete`],
+    ['POST', `/api/assignments/${assignmentId}/publish`],
+    ['POST', `/api/assignments/${assignmentId}/marks`],
+    ['POST', `/api/assignments/${assignmentId}/deadline`],
+    ['GET', `/api/assignments/${assignmentId}/extensions`],
+    ['DELETE', `/api/assignments/${assignmentId}/extensions/${extensionId}`],
+    ['POST', `/api/assignments/${assignmentId}/extensions/${extensionId}/delete`],
+    ['GET', '/api/assignments/accounts'],
+    ['GET', '/api/assignments/lookup?email=synthetic%40example.invalid'],
+  ];
+  for (const [method, path] of rejected) {
+    const forwardedBefore = seen.length;
+    const response =
+      method === 'DELETE'
+        ? await PUT(new Request(`http://127.0.0.1:3000${path}`, { method }))
+        : method === 'GET'
+          ? await GET(new Request(`http://127.0.0.1:3000${path}`))
+          : await POST(
+              new Request(`http://127.0.0.1:3000${path}`, {
+                method,
+                body: '{}',
+              }),
+            );
+    assert.ok(response.status === 404 || response.status === 405, path);
+    assert.equal(seen.length, forwardedBefore, path);
+  }
+});
+
 test('preserves individual session Set-Cookie headers including logout expiry, not arbitrary response context', async () => {
   const cookies = [
     'aegis.local-session=rotated; Path=/; HttpOnly; SameSite=Lax',
