@@ -299,6 +299,61 @@ test('forwards only the allowlisted catalog routes and rejects others', async ()
   }
 });
 
+test('forwards only the allowlisted announcement routes and rejects others', async () => {
+  const id = '10000000-0000-4000-8000-000000000001';
+  const seen: string[] = [];
+  mockFetch(async (input) => {
+    seen.push(String(input));
+    return Response.json({ status: 'created' }, { status: 201 });
+  });
+  const allowed: readonly (readonly [string, string])[] = [
+    ['GET', '/api/announcements'],
+    ['POST', '/api/announcements'],
+    ['GET', '/api/announcements/managed'],
+    ['GET', `/api/announcements/${id}`],
+    ['POST', `/api/announcements/${id}/update`],
+    ['POST', `/api/announcements/${id}/publish`],
+    ['POST', `/api/announcements/${id}/retire`],
+  ];
+  for (const [method, path] of allowed) {
+    const response =
+      method === 'GET'
+        ? await GET(new Request(`http://127.0.0.1:3000${path}`))
+        : await POST(
+            new Request(`http://127.0.0.1:3000${path}`, {
+              method,
+              body: '{}',
+            }),
+          );
+    assert.equal(response.status, 201, `${method} ${path}`);
+    assert.equal(response.headers.get('cache-control'), 'private, no-store');
+  }
+  assert.equal(seen.length, allowed.length);
+  // Deletion, a generic sub-resource and a broadcast route are not routable.
+  for (const [method, path] of [
+    ['DELETE', `/api/announcements/${id}`],
+    ['POST', `/api/announcements/${id}/delete`],
+    ['POST', `/api/announcements/${id}/recipients`],
+    ['POST', '/api/announcements/email'],
+    ['GET', `/api/announcements/${id}/audit`],
+  ] as const) {
+    const forwardedBefore = seen.length;
+    const response =
+      method === 'DELETE'
+        ? await PUT(new Request(`http://127.0.0.1:3000${path}`, { method }))
+        : method === 'GET'
+          ? await GET(new Request(`http://127.0.0.1:3000${path}`))
+          : await POST(
+              new Request(`http://127.0.0.1:3000${path}`, {
+                method,
+                body: '{}',
+              }),
+            );
+    assert.ok(response.status === 404 || response.status === 405, path);
+    assert.equal(seen.length, forwardedBefore, path);
+  }
+});
+
 test('preserves individual session Set-Cookie headers including logout expiry, not arbitrary response context', async () => {
   const cookies = [
     'aegis.local-session=rotated; Path=/; HttpOnly; SameSite=Lax',

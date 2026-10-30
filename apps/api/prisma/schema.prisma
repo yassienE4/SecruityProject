@@ -49,6 +49,12 @@ enum OfferingStatus {
   ARCHIVED
 }
 
+enum AnnouncementStatus {
+  DRAFT
+  PUBLISHED
+  RETIRED
+}
+
 model Person {
   id                      String                   @id @default(uuid()) @db.Uuid
   displayName             String                   @map("display_name") @db.VarChar(120)
@@ -83,6 +89,9 @@ model UserAccount {
   recordedRecoveries    RecoveryRequest[]      @relation("RecoveryRecorder")
   approvedRecoveries    RecoveryRequest[]      @relation("RecoveryApprover")
   notifications         AccountNotification[]
+  authoredAnnouncements Announcement[]         @relation("AnnouncementAuthor")
+  publishedAnnouncements Announcement[]        @relation("AnnouncementPublisher")
+  retiredAnnouncements  Announcement[]         @relation("AnnouncementRetirer")
 
   @@index([personId])
   @@map("user_account")
@@ -251,6 +260,7 @@ model PermissionOffering {
   resources             PermissionResource[]
   governanceDelegations GovernanceDelegation[]
   privilegeRequests     PrivilegeRequest[]
+  announcements         Announcement[]
 
   @@unique([id, orgUnitId])
   @@map("permission_offering")
@@ -332,6 +342,33 @@ model Offering {
   @@index([orgUnitId, status])
   @@index([termId, status])
   @@map("offering")
+}
+
+/// Plain-text, in-app announcements scoped to one offering. Authored, published
+/// and retired one reviewed step at a time; never deleted, so the audit trail and
+/// the text readers were shown survive retirement.
+model Announcement {
+  id            String             @id @db.Uuid
+  offeringId    String             @map("offering_id") @db.Uuid
+  title         String             @db.VarChar(200)
+  bodyPlaintext String             @map("body_plaintext") @db.VarChar(4000)
+  status        AnnouncementStatus @default(DRAFT)
+  createdBy     String             @map("created_by") @db.Uuid
+  publishedBy   String?            @map("published_by") @db.Uuid
+  publishedAt   DateTime?          @map("published_at") @db.Timestamptz
+  retiredBy     String?            @map("retired_by") @db.Uuid
+  retiredAt     DateTime?          @map("retired_at") @db.Timestamptz
+  version       Int                @default(0)
+  createdAt     DateTime           @default(dbgenerated("clock_timestamp()")) @map("created_at") @db.Timestamptz
+  updatedAt     DateTime           @default(dbgenerated("clock_timestamp()")) @map("updated_at") @db.Timestamptz
+  offering      PermissionOffering @relation(fields: [offeringId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  author        UserAccount        @relation("AnnouncementAuthor", fields: [createdBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  publisher     UserAccount?       @relation("AnnouncementPublisher", fields: [publishedBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  retirer       UserAccount?       @relation("AnnouncementRetirer", fields: [retiredBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+  @@index([status, publishedAt, id], map: "announcement_reader")
+  @@index([offeringId, status], map: "announcement_offering")
+  @@map("announcement")
 }
 
 model GovernancePolicy {

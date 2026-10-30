@@ -21,6 +21,8 @@ import {
   RecoveryController,
 } from './recovery.controller';
 import { RecoveryService } from './recovery.service';
+import { AnnouncementController } from './announcement.controller';
+import { AnnouncementService } from './announcement.service';
 
 @Module({
   controllers: [
@@ -35,6 +37,7 @@ import { RecoveryService } from './recovery.service';
     RecoveryController,
     CredentialController,
     LifecycleController,
+    AnnouncementController,
   ],
   providers: [
     DatabaseService,
@@ -45,6 +48,7 @@ import { RecoveryService } from './recovery.service';
     CatalogService,
     PrivilegesService,
     RecoveryService,
+    AnnouncementService,
     { provide: APP_GUARD, useClass: MfaGuard },
   ],
 })
