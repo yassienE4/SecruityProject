@@ -62,6 +62,14 @@ Coverage: a new test seeds 120 organisations under a UNIVERSITY delegation and a
 repeated calls return an identical offering order. Both were run **red** against the old query before the
 fix — the >100 case fails, the ordering case does not, which is consistent with the analysis.
 
+**This also resolves the intermittently failing `privileges.spec.ts` case.** The #21 implementer saw the
+"includes organization scopes authorized by a university delegation" assertion fail once and pass on two
+later runs. It is not a flake: `seedOrgUnit()` inserts one organisation per call, several specs call it
+from `beforeEach`, and nothing truncates `permission_organization`, so the table accumulates to roughly
+309 rows across a run (measured in `docs/security/edge-integration-evidence.md`). Against that table the
+same `LIMIT 100` query selected a low random UUID and omitted a high one. The failing assertion was
+sampling a truncated list, so the fix is the query, not the test — the assertion was always correct.
+
 ### 3. Storage-guard predicate (rejected fix, coverage added)
 
 The review suggestion was to require both `AEGIS_STORAGE_GUARD=local-plaintext-exception` **and**
