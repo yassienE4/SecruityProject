@@ -121,6 +121,8 @@ model UserAccount {
   authoredGradeDrafts   GradeDraft[]           @relation("GradeDraftAuthor")
   confirmedGradeDrafts  GradeDraft[]           @relation("GradeDraftConfirmer")
   publishedGrades       GradePublication[]     @relation("GradePublicationPublisher")
+  requestedAmendments   GradeAmendment[]       @relation("GradeAmendmentRequester")
+  decidedAmendments     GradeAmendment[]       @relation("GradeAmendmentDecider")
 
   @@unique([id, personId])
   @@index([personId])
@@ -782,6 +784,7 @@ model SubmissionAttempt {
   author        UserAccount @relation("SubmissionAttemptAuthor", fields: [createdBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
   gradeDrafts   GradeDraft[]
   publications  GradePublication[]
+  amendments    GradeAmendment[]
 
   @@unique([privateFileId])
   @@unique([assignmentId, attemptNumber])
@@ -812,6 +815,7 @@ model Grade {
   enrollment   Enrollment   @relation(fields: [enrollmentId, personId, offeringId], references: [id, personId, offeringId], onDelete: Restrict, onUpdate: NoAction)
   draft        GradeDraft?
   publications GradePublication[]
+  amendments   GradeAmendment[]
 
   @@unique([assignmentId, enrollmentId])
   // Key target for the draft's composite reference to its own container.
@@ -888,13 +892,66 @@ model GradePublication {
   eligibilityVersion Int        @map("eligibility_version")
   publishedBy       String      @map("published_by") @db.Uuid
   publishedAt       DateTime    @default(dbgenerated("clock_timestamp()")) @map("published_at") @db.Timestamptz
+  amendmentId       String?     @unique @map("amendment_id") @db.Uuid
   grade             Grade       @relation(fields: [gradeId, assignmentId, enrollmentId, personId], references: [id, assignmentId, enrollmentId, personId], onDelete: Restrict, onUpdate: NoAction)
   attempt           SubmissionAttempt @relation(fields: [attemptId, assignmentId, enrollmentId, personId], references: [id, assignmentId, enrollmentId, personId], onDelete: Restrict, onUpdate: NoAction)
   publisher         UserAccount @relation("GradePublicationPublisher", fields: [publishedBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  /// The approved amendment that produced this revision. `null` only for
+  /// revision 1; `grade_publication_guard` refuses a later revision without one
+  /// and refuses a revision that is not exactly the approved payload.
+  amendment         GradeAmendment? @relation("GradeAmendmentPublication", fields: [amendmentId], references: [id], onDelete: Restrict, onUpdate: NoAction)
 
   @@unique([gradeId, revision])
   @@index([personId, publishedAt(sort: Desc)], map: "grade_publication_person")
   @@index([assignmentId, publishedAt(sort: Desc)], map: "grade_publication_assignment")
   @@index([attemptId], map: "grade_publication_attempt")
   @@map("grade_publication")
+}
+
+/// One reasoned, immutable proposal to correct one published revision, plus the
+/// single decision taken on it.
+///
+/// The payload — the exact attempt, proposed score, proposed feedback, reason and
+/// the revision the requester saw — is written once and is never updatable. A
+/// changed payload is a new request, never an edit; `grade_amendment_guard`
+/// refuses any UPDATE that differs outside the decision columns. The only
+/// mutable columns are the decision ones, and the guard refuses anything but a
+/// single PENDING -> APPROVED/REJECTED transition taken before expiry by a
+/// person who is neither the requester nor the student.
+///
+/// Independence is compared on `personId`, not on the account: an alternate
+/// account of the same person is refused here as well as in the service.
+model GradeAmendment {
+  id                      String      @id @db.Uuid
+  gradeId                 String      @map("grade_id") @db.Uuid
+  assignmentId            String      @map("assignment_id") @db.Uuid
+  enrollmentId            String      @map("enrollment_id") @db.Uuid
+  personId                String      @map("person_id") @db.Uuid
+  offeringId              String      @map("offering_id") @db.Uuid
+  /// The published revision this request corrects. The approved result is
+  /// always exactly `expectedRevision + 1`.
+  expectedRevision        Int         @map("expected_revision")
+  /// The exact proposed payload. Never a "current best" selection.
+  attemptId               String      @map("attempt_id") @db.Uuid
+  proposedScore           Int         @map("proposed_score")
+  proposedFeedbackPlaintext String    @default("") @map("proposed_feedback_plaintext") @db.VarChar(4000)
+  reason                  String      @db.VarChar(1000)
+  status                  String      @default("PENDING") @db.VarChar(16)
+  requestedBy             String      @map("requested_by") @db.Uuid
+  requestedAt             DateTime    @default(dbgenerated("clock_timestamp()")) @map("requested_at") @db.Timestamptz
+  expiresAt               DateTime    @map("expires_at") @db.Timestamptz
+  decidedBy               String?     @map("decided_by") @db.Uuid
+  decidedAt               DateTime?   @map("decided_at") @db.Timestamptz
+  resultingRevision       Int?        @map("resulting_revision")
+  version                 Int         @default(0)
+  grade                   Grade       @relation(fields: [gradeId, assignmentId, enrollmentId, personId], references: [id, assignmentId, enrollmentId, personId], onDelete: Restrict, onUpdate: NoAction)
+  attempt                 SubmissionAttempt @relation(fields: [attemptId, assignmentId, enrollmentId, personId], references: [id, assignmentId, enrollmentId, personId], onDelete: Restrict, onUpdate: NoAction)
+  requester               UserAccount @relation("GradeAmendmentRequester", fields: [requestedBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  decider                 UserAccount? @relation("GradeAmendmentDecider", fields: [decidedBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  publication             GradePublication? @relation("GradeAmendmentPublication")
+
+  @@index([offeringId, requestedAt(sort: Desc)], map: "grade_amendment_offering")
+  @@index([gradeId, expectedRevision], map: "grade_amendment_grade")
+  @@index([requestedBy], map: "grade_amendment_requester")
+  @@map("grade_amendment")
 }

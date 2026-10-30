@@ -34,7 +34,7 @@ export async function resetSubmissions(database: Database) {
   // container, and `grade` in turn, so the whole dependent chain is cleared
   // together; a subset is refused by PostgreSQL.
   await database.query(
-    'TRUNCATE grade_publication, grade_draft, grade, private_file, submission_attempt, material',
+    'TRUNCATE grade_publication, grade_amendment, grade_draft, grade, private_file, submission_attempt, material',
   );
 }
 

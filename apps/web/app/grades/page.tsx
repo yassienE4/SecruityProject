@@ -40,6 +40,29 @@ export default function GradesPage() {
         HTML, so angle brackets and quotes typed by a marker can never become
         markup in someone else&apos;s browser.
       </p>
+      <p>
+        Once a result has been released, ordinary grading is closed and the
+        published revision cannot be edited. The one exception is a reasoned
+        amendment: an eligible person proposes the exact correction — the exact
+        published revision, attempt, score, plain-text feedback and a reason —
+        and a <strong>different</strong> eligible person approves it in the
+        committing transaction. The approval appends exactly the next immutable
+        revision, keeps the frozen denominator and leaves every earlier revision
+        readable. A proposal cannot be edited: a changed payload is a new
+        request. A teaching assistant holds neither the request nor the approval
+        action, and no person may propose or approve a correction to their own
+        record, including through a second account.
+      </p>
+      <p lang="ar" dir="rtl">
+        بعد نشر النتيجة يُغلق التصحيح العادي ولا يمكن تعديل الإصدار المنشور.
+        الاستثناء الوحيد هو تصحيح مُعلَّل: يقترح شخص مؤهل التصحيح المحدد —
+        الإصدار المنشور بالذات والمحاولة والدرجة والملاحظات النصية والسبب —
+        ويوافق عليه شخص آخر مؤهل داخل المعاملة نفسها. تضيف الموافقة الإصدار
+        التالي غير القابل للتعديل، وتحافظ على الحد الأقصى المجمّد، ويبقى كل
+        إصدار سابق مقروءاً. لا يمكن تعديل الاقتراح: تغيير البيانات يعني طلباً
+        جديداً. المساعد التعليمي لا يملك إجراء الطلب ولا الموافقة، ولا يجوز لأي
+        شخص اقتراح أو اعتماد تصحيح لسجله الخاص، حتى عبر حساب ثانٍ.
+      </p>
       <GradeWorkflow />
     </AccountShell>
   );

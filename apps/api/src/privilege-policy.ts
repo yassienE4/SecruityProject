@@ -32,6 +32,11 @@ export function privilegePermissionKind(action: string) {
   )
     return 'attempt';
   if (action.startsWith('grade.')) return 'grade';
+  // Amendment request/decision acts on a published grade and is read by the same
+  // `grade` resource-kind predicates, so it projects to that kind rather than
+  // falling through to `governance`. A grant minted here therefore cannot be read
+  // by any predicate that expects a governance action, and vice versa.
+  if (action.startsWith('amendment.')) return 'grade';
   if (action === 'learning.read') return 'learning';
   if (/^(organization|catalog|term|offering)\./.test(action)) return 'catalog';
   if (/^(enrollment|teaching)\./.test(action)) return 'membership';
