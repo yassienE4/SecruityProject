@@ -37,7 +37,7 @@ export async function resetMaterials(database: Database, root?: string) {
   // dependent tables are cleared in one statement: any subset is refused by one
   // of those composite foreign keys.
   await database.query(
-    'TRUNCATE material, private_file, submission_attempt, grade_draft, grade',
+    'TRUNCATE material, private_file, submission_attempt, grade_publication, grade_draft, grade',
   );
   if (!root) return;
   const { readdirSync, rmSync } = await import('node:fs');

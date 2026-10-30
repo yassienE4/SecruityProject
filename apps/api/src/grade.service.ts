@@ -10,8 +10,9 @@ import { Prisma } from './generated/prisma/client';
 import { DatabaseService } from './database.service';
 import type { AuthenticatedMfa } from './mfa.service';
 import { formatInstant } from './assignment-policy';
-import { lockAssignment } from './eligibility';
+import { advanceEligibilityVersion, lockAssignment } from './eligibility';
 import {
+  academicPredicate,
   academicStaffReaderPredicate,
   constraintMessage,
   type Actor,
@@ -26,6 +27,11 @@ import {
   staleDraftDescription,
   type DraftStaleness,
 } from './grade-policy';
+import {
+  publicationReadiness,
+  publishedResultDescription,
+  type PublicationBlocker,
+} from './publication-policy';
 
 type Transaction = Prisma.TransactionClient;
 
@@ -44,6 +50,16 @@ const gradeReaderPairs: readonly GrantPair[] = [
 const publishPairs: readonly GrantPair[] = [
   { action: 'grade.publish', kind: GRADE_KIND },
 ];
+
+/**
+ * The relationship kind a student needs to read their *own* released result: a
+ * live enrollment in that delivery. A staff reader is deliberately not admitted
+ * here, so no teaching duty can be substituted for being the student whose result
+ * it is.
+ */
+const enrollmentKind: Record<string, string | undefined> = {
+  student: 'ENROLLMENT',
+};
 
 /**
  * Grades reuse the submission-attempt slice's scan vocabulary. Only a `CLEAN`
@@ -96,6 +112,25 @@ type DraftRow = {
   confirmedAt: Date | null;
 };
 
+/** One immutable published revision, as returned to staff and to its owner. */
+type PublicationRow = {
+  id: string;
+  gradeId: string;
+  assignmentId: string;
+  enrollmentId: string;
+  personId: string;
+  offeringId: string;
+  attemptId: string;
+  attemptNumber: number | null;
+  revision: number;
+  score: number;
+  feedback: string;
+  maximumScore: number;
+  eligibilityVersion: number;
+  publishedBy: string;
+  publishedAt: Date;
+};
+
 /** The values a draft is bound to, as read under the assignment row lock. */
 type CurrentBinding = {
   eligibilityVersion: number;
@@ -123,6 +158,20 @@ const draftColumns = Prisma.sql`draft.id, draft.grade_id AS "gradeId",
   draft.maximum_score AS "maximumScore", draft.version,
   draft.created_by AS "createdBy", draft.confirmed_by AS "confirmedBy",
   draft.confirmed_at AS "confirmedAt"`;
+
+const publicationColumns = Prisma.sql`publication.id,
+  publication.grade_id AS "gradeId",
+  publication.assignment_id AS "assignmentId",
+  publication.enrollment_id AS "enrollmentId",
+  publication.person_id AS "personId",
+  publication.offering_id AS "offeringId",
+  publication.attempt_id AS "attemptId",
+  publication.revision, publication.score,
+  publication.feedback_plaintext AS feedback,
+  publication.maximum_score AS "maximumScore",
+  publication.eligibility_version AS "eligibilityVersion",
+  publication.published_by AS "publishedBy",
+  publication.published_at AS "publishedAt"`;
 
 @Injectable()
 export class GradeService {
@@ -269,6 +318,7 @@ export class GradeService {
   private async attemptsFor(
     transaction: Transaction,
     assignmentIds: readonly string[],
+    personId?: string,
   ) {
     if (!assignmentIds.length) return [];
     return transaction.$queryRaw<AttemptRow[]>(
@@ -288,6 +338,7 @@ export class GradeService {
         WHERE attempt.assignment_id IN (${Prisma.join(
           assignmentIds.map((id) => Prisma.sql`${id}::uuid`),
         )})
+        ${personId ? Prisma.sql`AND attempt.person_id = ${personId}::uuid` : Prisma.empty}
         ORDER BY attempt.assignment_id, person.display_name, attempt.person_id,
           attempt.attempt_number`,
     );
@@ -319,6 +370,35 @@ export class GradeService {
         WHERE draft.id = ${draftId}::uuid`,
     );
     return rows[0];
+  }
+
+  /** The immutable published revisions of the listed assignments. */
+  private async publicationsFor(
+    transaction: Transaction,
+    assignmentIds: readonly string[],
+    personId?: string,
+  ) {
+    if (!assignmentIds.length) return [];
+    return transaction.$queryRaw<PublicationRow[]>(
+      Prisma.sql`SELECT ${publicationColumns},
+          attempt.attempt_number AS "attemptNumber"
+        FROM grade_publication publication
+        LEFT JOIN submission_attempt attempt ON attempt.id = publication.attempt_id
+        WHERE publication.assignment_id IN (${Prisma.join(
+          assignmentIds.map((id) => Prisma.sql`${id}::uuid`),
+        )})
+        ${personId ? Prisma.sql`AND publication.person_id = ${personId}::uuid` : Prisma.empty}
+        ORDER BY publication.assignment_id, publication.person_id,
+          publication.revision`,
+    );
+  }
+
+  /** Whether this exact grade container already has a published revision. */
+  private async publishedFor(transaction: Transaction, gradeId: string) {
+    const rows = await transaction.$queryRaw<{ total: number }[]>`
+      SELECT count(*)::int AS total FROM grade_publication
+      WHERE grade_publication.grade_id = ${gradeId}::uuid`;
+    return (rows[0]?.total ?? 0) > 0;
   }
 
   /**
@@ -390,6 +470,8 @@ export class GradeService {
     draft: DraftRow | undefined,
     actor: Actor,
     mayPublish: boolean,
+    now: Date,
+    published: readonly PublicationRow[] = [],
   ) {
     const due = this.effectiveDue(row, extended);
     const assessment = assessAttempts(
@@ -407,6 +489,31 @@ export class GradeService {
       maximumScore: row.maxScore,
       resultsPublished: row.resultsPublishedAt !== null,
     };
+    const readiness = publicationReadiness({
+      now,
+      effectiveDeadline: due,
+      // "Already published" is a fact about *this student's* container, not about
+      // the assignment: publishing one result does not publish anybody else's, and
+      // a marker on the assignment must not make a second student look released.
+      alreadyPublished: published.length > 0,
+      draft: draft
+        ? {
+            binding: {
+              eligibilityVersion: draft.eligibilityVersion,
+              maximumScore: draft.maximumScore,
+            },
+            attemptId: draft.attemptId,
+            score: draft.score,
+            confirmedAt: draft.confirmedAt,
+          }
+        : null,
+      current: {
+        eligibilityVersion: row.eligibilityVersion,
+        maximumScore: row.maxScore,
+      },
+      eligibleAttemptId: assessment.eligibleAttemptId,
+      publicationHeld: assessment.publicationHeld,
+    });
     return {
       personId,
       displayName: attempts[0]?.displayName ?? 'Enrolled student',
@@ -423,6 +530,19 @@ export class GradeService {
       draft: draft
         ? this.presentDraft(draft, current, actor, mayPublish)
         : null,
+      // The publication decision belongs to the server, and a marker sees both
+      // halves: whether releasing is legitimate, and what (if anything) has
+      // already been released. A published revision is never offered for edit.
+      publication: {
+        ready: readiness.ready,
+        blockers: readiness.blockers,
+        description: readiness.description,
+        // Only a holder of the reviewed sign-off action is ever told `true`, so a
+        // drafting TA's row says `false` before the route refuses them.
+        canPublish: mayPublish && readiness.ready,
+        publishedAt: row.resultsPublishedAt,
+      },
+      results: published.map((entry) => this.presentPublished(entry)),
       attempts: attempts.map((attempt) => {
         const timely = attempt.receivedAt.getTime() <= due.getTime();
         return {
@@ -434,6 +554,28 @@ export class GradeService {
           available: attempt.available,
           timely,
         };
+      }),
+    };
+  }
+
+  /**
+   * One published revision for a reader. The value is the committed one; nothing
+   * here is derived from the mutable draft, so a later draft write cannot change
+   * what appears to have been released.
+   */
+  private presentPublished(row: PublicationRow) {
+    return {
+      id: row.id,
+      attemptId: row.attemptId,
+      attemptNumber: row.attemptNumber,
+      revision: row.revision,
+      score: row.score,
+      feedback: row.feedback,
+      maximumScore: row.maximumScore,
+      publishedAt: row.publishedAt,
+      description: publishedResultDescription({
+        revision: row.revision,
+        maximumScore: row.maximumScore,
       }),
     };
   }
@@ -490,6 +632,13 @@ export class GradeService {
       // the order the predicate reads them in.
       const attempts = await this.attemptsFor(transaction, assignmentIds);
       const drafts = await this.draftsFor(transaction, assignmentIds);
+      const publications = await this.publicationsFor(
+        transaction,
+        assignmentIds,
+      );
+      // The deadline rule is decided against one instant for the whole listing, so
+      // two rows in the same response cannot disagree about "now".
+      const now = await this.statementNow(transaction);
       const publishable = await this.publishableOfferings(
         transaction,
         session,
@@ -543,6 +692,12 @@ export class GradeService {
                 ),
                 actor,
                 mayPublish,
+                now,
+                publications.filter(
+                  (entry) =>
+                    entry.assignmentId === row.id &&
+                    entry.personId === personId,
+                ),
               ),
             ),
           };
@@ -551,6 +706,14 @@ export class GradeService {
         truncated: assignments.length === query.limit,
       };
     });
+  }
+
+  /** The database's own instant, read once per transaction. */
+  private async statementNow(transaction: Transaction) {
+    const rows = await transaction.$queryRaw<
+      { now: Date }[]
+    >`SELECT statement_timestamp() AS now`;
+    return rows[0]!.now;
   }
 
   /** One assignment's marking detail; a guessed or foreign identifier denies. */
@@ -1065,6 +1228,361 @@ export class GradeService {
         actor,
         true,
       );
+    });
+  }
+
+  /**
+   * Publishes one student's confirmed draft as their immutable result.
+   *
+   * Order of operations is the contract, and it is the same one every other
+   * eligibility-affecting flow uses:
+   *
+   *   1. resolve the draft's owning offering and check `grade.publish` with a live
+   *      teaching duty and no person-level conflict, *before* any state is read;
+   *   2. take the shared assignment row lock — before reading the revision, the
+   *      maximum, the attempts, the scan states, the extension or the marker, so
+   *      this flow strictly serializes against receipt, extension, deadline,
+   *      scan and maximum-score changes;
+   *   3. read the assignment's authoritative state and the exact draft *under* the
+   *      lock, and refuse a caller whose expected revision, maximum or draft
+   *      version is not the current one (`409`, never a release of something
+   *      else);
+   *   4. decide readiness with every condition: the effective deadline has
+   *      passed, no relevant timely scan is unresolved, the named attempt is still
+   *      the selected one, and the score is inside the frozen maximum;
+   *   5. write the immutable revision, set the first-publication marker if this is
+   *      the first, advance the shared revision once, and write the audit row —
+   *      all in the same transaction, so a failed audit leaves the student with
+   *      exactly what they saw before.
+   *
+   * The marker write is what activates the freeze #16's guard already enforces:
+   * from the commit of this transaction the denominator and the ordinary deadline
+   * cannot move, so a published result cannot be reinterpreted afterwards.
+   */
+  async publish(
+    session: AuthenticatedMfa,
+    draftId: string,
+    input: {
+      expectedEligibilityVersion: number;
+      expectedMaximumScore: number;
+      expectedVersion: number;
+    },
+  ) {
+    return this.transaction(async (transaction) => {
+      const actor = await this.actor(transaction, session);
+      // The draft's offering is immutable identity, so reading it to locate the
+      // authority check is not reading eligibility-dependent state.
+      const located = (
+        await transaction.$queryRaw<
+          { assignmentId: string; offeringId: string }[]
+        >`SELECT grade_draft.assignment_id AS "assignmentId",
+            grade_draft.offering_id AS "offeringId"
+          FROM grade_draft WHERE grade_draft.id = ${draftId}::uuid`
+      )[0];
+      if (!located) await this.deny('grade.publish.denied', actor.userId);
+      if (
+        !(await this.canPublish(
+          transaction,
+          session,
+          actor,
+          located!.offeringId,
+        ))
+      )
+        await this.deny('grade.publish.denied', actor.userId, draftId);
+
+      // The one serialization point, taken before any eligibility-dependent read.
+      const state = await lockAssignment(transaction, located!.assignmentId);
+      if (!state)
+        await this.deny('grade.publish.denied', actor.userId, draftId);
+
+      const existing = await this.draftById(transaction, draftId);
+      if (!existing) await this.deny('grade.publish.denied', actor.userId);
+
+      // The caller must be releasing exactly the state it read. Each mismatch is
+      // its own conflict so the UI can name the reason rather than guess.
+      if (state!.eligibilityVersion !== input.expectedEligibilityVersion)
+        throw new ConflictException(
+          'Stale eligibility revision: recheck the attempt selection before publishing',
+        );
+      if (state!.maxScore !== input.expectedMaximumScore)
+        throw new ConflictException(
+          'Stale maximum score: recheck the denominator before publishing',
+        );
+      if (existing!.version !== input.expectedVersion)
+        throw new ConflictException(
+          'Stale draft version: recheck the draft before publishing',
+        );
+
+      const extended = await this.extensionFor(
+        transaction,
+        existing!.assignmentId,
+        existing!.personId,
+      );
+      const attempts = await transaction.$queryRaw<AttemptRow[]>(
+        Prisma.sql`SELECT attempt.id, attempt.assignment_id AS "assignmentId",
+            attempt.person_id AS "personId",
+            attempt.enrollment_id AS "enrollmentId",
+            attempt.attempt_number AS "attemptNumber",
+            attempt.received_at AS "receivedAt",
+            CASE WHEN file.deleted_at IS NULL THEN file.status::text ELSE 'ERROR' END AS "scanState",
+            (file.deleted_at IS NULL) AS available,
+            person.display_name AS "displayName"
+          FROM submission_attempt attempt
+          JOIN private_file file ON file.id = attempt.private_file_id
+          JOIN person ON person.id = attempt.person_id
+          WHERE attempt.assignment_id = ${existing!.assignmentId}::uuid
+          AND attempt.person_id = ${existing!.personId}::uuid
+          AND attempt.enrollment_id = ${existing!.enrollmentId}::uuid
+          ORDER BY attempt.attempt_number`,
+      );
+      const due = extended ?? state!.dueAt;
+      const assessment = assessAttempts(
+        attempts.map((attempt) => ({
+          id: attempt.id,
+          attemptNumber: attempt.attemptNumber,
+          personId: attempt.personId,
+          receivedAt: attempt.receivedAt,
+          scanState: attempt.available ? attempt.scanState : ('ERROR' as const),
+        })),
+        due,
+      );
+      const readiness = publicationReadiness({
+        now: await this.statementNow(transaction),
+        effectiveDeadline: due,
+        // Publishing one student's result does not release anybody else's, so the
+        // question is whether *this container* already has a revision — not
+        // whether the assignment has a marker.
+        alreadyPublished: await this.publishedFor(
+          transaction,
+          existing!.gradeId,
+        ),
+        draft: {
+          binding: {
+            eligibilityVersion: existing!.eligibilityVersion,
+            maximumScore: existing!.maximumScore,
+          },
+          attemptId: existing!.attemptId,
+          score: existing!.score,
+          confirmedAt: existing!.confirmedAt,
+        },
+        current: {
+          eligibilityVersion: state!.eligibilityVersion,
+          maximumScore: state!.maxScore,
+        },
+        eligibleAttemptId: assessment.eligibleAttemptId,
+        publicationHeld: assessment.publicationHeld,
+      });
+      if (!readiness.ready) {
+        const blockers: PublicationBlocker[] = readiness.blockers;
+        // A publication that is already done is a conflict about *this* result,
+        // not a denial: the caller is authorized and the answer is "not again".
+        throw new ConflictException({
+          status: 'request-rejected',
+          blockers,
+          description: readiness.description,
+        });
+      }
+
+      // The first-publication marker is written *before* the revision row,
+      // because `grade_publication_guard` refuses a result on an assignment that
+      // has not been marked yet: the freeze has to exist before the value it
+      // freezes. `assignment_guard` answers the same write by permanently
+      // refusing any later `max_score` or `due_at` change and by advancing the
+      // shared revision once, and the returned instant is the one this
+      // publication records. A later student's result on the same assignment
+      // reuses the existing marker, which is immutable from then on.
+      let publishedAt: Date;
+      if (state!.resultsPublishedAt === null) {
+        let marked: { publishedAt: Date }[];
+        try {
+          marked = await transaction.$queryRaw<{ publishedAt: Date }[]>`
+            UPDATE assignment SET results_published_at = clock_timestamp(),
+              updated_by = ${actor.userId}::uuid
+            WHERE id = ${existing!.assignmentId}::uuid
+            RETURNING results_published_at AS "publishedAt"`;
+        } catch (error) {
+          this.mapPublicationConstraint(error);
+        }
+        publishedAt = marked![0]!.publishedAt;
+      } else {
+        publishedAt = await this.statementNow(transaction);
+      }
+
+      const publicationId = randomUUID();
+      try {
+        // The database re-derives every one of these conditions under its own
+        // share-lock, so a service bug cannot release a wrong row. The published
+        // value is the stored draft's, never a caller-supplied one.
+        await transaction.$executeRaw`
+          INSERT INTO grade_publication(
+            id, grade_id, assignment_id, enrollment_id, person_id, offering_id,
+            attempt_id, revision, score, feedback_plaintext, maximum_score,
+            eligibility_version, published_by, published_at
+          ) VALUES (
+            ${publicationId}::uuid, ${existing!.gradeId}::uuid,
+            ${existing!.assignmentId}::uuid, ${existing!.enrollmentId}::uuid,
+            ${existing!.personId}::uuid, ${existing!.offeringId}::uuid,
+            ${existing!.attemptId}::uuid, 1, ${existing!.score},
+            ${existing!.feedback}, ${state!.maxScore},
+            ${state!.eligibilityVersion}, ${actor.userId}::uuid,
+            ${publishedAt}::timestamptz
+          )`;
+      } catch (error) {
+        this.mapPublicationConstraint(error);
+      }
+
+      // Exactly one revision move for the whole publication event. The marker
+      // write above already advanced it through the row guard, so this call is
+      // conditional and never double-bumps.
+      await advanceEligibilityVersion(
+        transaction,
+        existing!.assignmentId,
+        state!.eligibilityVersion,
+      );
+
+      await this.success(
+        transaction,
+        'grade.published',
+        actor.userId,
+        publicationId,
+      );
+
+      const published = (
+        await transaction.$queryRaw<PublicationRow[]>(
+          Prisma.sql`SELECT ${publicationColumns},
+              attempt.attempt_number AS "attemptNumber"
+            FROM grade_publication publication
+            LEFT JOIN submission_attempt attempt
+              ON attempt.id = publication.attempt_id
+            WHERE publication.id = ${publicationId}::uuid`,
+        )
+      )[0]!;
+      return {
+        syntheticOnly: true,
+        publication: this.presentPublished(published),
+        // Read back under the same lock rather than assumed: the caller learns
+        // the frozen denominator and the revision the publication committed.
+        maximumScoreFrozenAt: state!.maxScore,
+        resultsPublishedAt: state!.resultsPublishedAt ?? published.publishedAt,
+        eligibilityVersion: await this.eligibilityVersionAfter(
+          transaction,
+          existing!.assignmentId,
+        ),
+      };
+    });
+  }
+
+  /** Maps the SQL-boundary publication refusals onto the same HTTP answers. */
+  private mapPublicationConstraint(error: unknown): never {
+    const message = constraintMessage(error);
+    if (
+      /immutable|cannot be published|published result|frozen maximum score|outside the maximum score|reviewer-confirmed|exactly its confirmed grade draft|numbered in order|approved amendment/i.test(
+        message,
+      )
+    )
+      throw new ConflictException();
+    throw error;
+  }
+
+  private async eligibilityVersionAfter(
+    transaction: Transaction,
+    assignmentId: string,
+  ) {
+    const rows = await transaction.$queryRaw<{ eligibilityVersion: number }[]>`
+      SELECT eligibility_version AS "eligibilityVersion" FROM assignment
+      WHERE id = ${assignmentId}::uuid`;
+    return rows[0]?.eligibilityVersion ?? 0;
+  }
+
+  /**
+   * The caller's own released results, newest first.
+   *
+   * This is the only read a student has of a mark. It requires the reviewed
+   * self-read action together with a live enrollment in the same offering, and it
+   * reads `grade_publication` alone: a draft, another student's result and a
+   * not-yet-published mark are structurally absent rather than filtered out.
+   *
+   * A withdrawn enrollment is refused by the same live membership check, so
+   * `results` is empty and `manageable` false rather than stale-but-readable: the
+   * history retention does not itself authorize continued access.
+   */
+  async myResults(
+    session: AuthenticatedMfa,
+    query: { assignmentId?: string; limit: number },
+  ) {
+    return this.transaction(async (transaction) => {
+      const actor = await this.actor(transaction, session);
+      const readable = academicPredicate(
+        this.sessionActor(session),
+        actor,
+        [{ action: 'grade.read', kind: GRADE_KIND }],
+        Prisma.sql`course_assignment.offering_id`,
+        enrollmentKind,
+      );
+      const assignments = await transaction.$queryRaw<
+        (AssignmentRow & { enrollmentId: string })[]
+      >(
+        Prisma.sql`SELECT course_assignment.id,
+            course_assignment.offering_id AS "offeringId",
+            course.code AS "courseCode",
+            course_offering.section_code AS "sectionCode",
+            term.code AS "termCode", course_assignment.title,
+            course_assignment.instructions_plaintext AS instructions,
+            course_assignment.due_at AS "dueAt",
+            course_assignment.due_time_zone AS "dueTimeZone",
+            course_assignment.max_score AS "maxScore",
+            course_assignment.eligibility_version AS "eligibilityVersion",
+            course_assignment.results_published_at AS "resultsPublishedAt",
+            own.id AS "enrollmentId"
+          FROM assignment course_assignment
+          JOIN offering course_offering ON course_offering.id = course_assignment.offering_id
+          JOIN course ON course.id = course_offering.course_id
+          JOIN academic_term term ON term.id = course_offering.term_id
+          JOIN enrollment own ON own.offering_id = course_assignment.offering_id
+            AND own.person_id = ${actor.personId}::uuid AND own.status = 'ENROLLED'
+          WHERE ${readable}
+          ${query.assignmentId ? Prisma.sql`AND course_assignment.id = ${query.assignmentId}::uuid` : Prisma.empty}
+          ORDER BY course_assignment.due_at, course_assignment.id
+          LIMIT ${query.limit}`,
+      );
+      const publications = await this.publicationsFor(
+        transaction,
+        assignments.map((row) => row.id),
+        actor.personId,
+      );
+      return {
+        syntheticOnly: true,
+        requirement:
+          'A released result is visible only to the enrolled student it belongs to, only after publication, and only as the immutable published value. Drafts and other students’ results are not readable here.',
+        manageable: assignments.length > 0,
+        items: assignments.map((row) => {
+          const mine = publications.filter(
+            (entry) => entry.assignmentId === row.id,
+          );
+          const latest = mine[mine.length - 1];
+          return {
+            assignmentId: row.id,
+            offeringId: row.offeringId,
+            courseCode: row.courseCode,
+            sectionCode: row.sectionCode,
+            termCode: row.termCode,
+            title: row.title,
+            dueAt: row.dueAt,
+            dueDisplay: formatInstant(row.dueAt, row.dueTimeZone),
+            resultsPublished: row.resultsPublishedAt !== null,
+            resultsPublishedAt: row.resultsPublishedAt,
+            // `null` is the honest answer for "not released yet". It is never a
+            // draft, an empty mark or another student's value.
+            result: latest
+              ? {
+                  ...this.presentPublished(latest),
+                  history: mine.map((entry) => this.presentPublished(entry)),
+                }
+              : null,
+          };
+        }),
+        truncated: assignments.length === query.limit,
+      };
     });
   }
 }
