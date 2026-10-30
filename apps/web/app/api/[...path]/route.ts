@@ -31,6 +31,8 @@ const routes = new Map([
   ['/api/catalog', 'GET'],
   ['/api/announcements', 'GET, POST'],
   ['/api/announcements/managed', 'GET'],
+  ['/api/assignments', 'GET, POST'],
+  ['/api/assignments/managed', 'GET'],
   ['/api/memberships', 'GET'],
   ['/api/private-files', 'GET, POST'],
   ['/api/private-files/limits', 'GET'],
@@ -244,6 +246,20 @@ async function proxy(request: Request) {
       ? 'POST'
       : undefined) ??
     (/^\/api\/memberships\/offerings\/[0-9a-f-]{36}\/teaching\/[0-9a-f-]{36}\/revoke$/.test(
+      url.pathname,
+    )
+      ? 'POST'
+      : undefined) ??
+    (/^\/api\/assignments\/[0-9a-f-]{36}$/.test(url.pathname)
+      ? 'GET'
+      : undefined) ??
+    (/^\/api\/assignments\/[0-9a-f-]{36}\/update$/.test(url.pathname)
+      ? 'POST'
+      : undefined) ??
+    (/^\/api\/assignments\/[0-9a-f-]{36}\/extensions$/.test(url.pathname)
+      ? 'POST'
+      : undefined) ??
+    (/^\/api\/assignments\/[0-9a-f-]{36}\/extensions\/[0-9a-f-]{36}\/update$/.test(
       url.pathname,
     )
       ? 'POST'

@@ -25,6 +25,8 @@ import {
 import { RecoveryService } from './recovery.service';
 import { AnnouncementController } from './announcement.controller';
 import { AnnouncementService } from './announcement.service';
+import { AssignmentController } from './assignment.controller';
+import { AssignmentService } from './assignment.service';
 import { PrivateFileController } from './private-file.controller';
 import { PrivateFileService } from './private-file.service';
 import { MaterialController } from './material.controller';
@@ -45,6 +47,7 @@ import { MaterialService } from './material.service';
     CredentialController,
     LifecycleController,
     AnnouncementController,
+    AssignmentController,
     PrivateFileController,
     MaterialController,
   ],
@@ -59,6 +62,7 @@ import { MaterialService } from './material.service';
     PrivilegesService,
     RecoveryService,
     AnnouncementService,
+    AssignmentService,
     PrivateFileService,
     MaterialService,
     { provide: APP_GUARD, useClass: MfaGuard },

@@ -113,6 +113,10 @@ model UserAccount {
   enrollmentsChanged    Enrollment[]           @relation("EnrollmentChangedBy")
   teachingAssignments   TeachingAssignment[]   @relation("TeachingAccount")
   teachingChanged       TeachingAssignment[]   @relation("TeachingChangedBy")
+  authoredAssignments   Assignment[]           @relation("AssignmentAuthor")
+  editedAssignments     Assignment[]           @relation("AssignmentEditor")
+  authoredExtensions    Extension[]            @relation("ExtensionAuthor")
+  editedExtensions      Extension[]            @relation("ExtensionEditor")
 
   @@unique([id, personId])
   @@index([personId])
@@ -363,6 +367,7 @@ model Offering {
   orgUnit              OrgUnit            @relation(fields: [orgUnitId], references: [id], onDelete: Restrict, onUpdate: NoAction)
   enrollments          Enrollment[]
   teachingAssignments  TeachingAssignment[]
+  assignments          Assignment[]
 
   @@unique([courseId, termId, sectionCode])
   @@index([orgUnitId, status])
@@ -525,9 +530,71 @@ model Enrollment {
   offering       Offering               @relation(fields: [offeringId], references: [id], onDelete: Restrict, onUpdate: NoAction)
   account        UserAccount            @relation("EnrollmentAccount", fields: [userId, personId], references: [id, personId], onDelete: Restrict, onUpdate: NoAction)
   changedByUser  UserAccount            @relation("EnrollmentChangedBy", fields: [changedBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  extensions     Extension[]
 
+  @@unique([id, offeringId])
+  @@unique([id, personId, offeringId])
   @@index([offeringId, status])
   @@map("enrollment")
+}
+
+/// A scoped assignment of one term-specific offering.
+///
+/// This row is the shared serialization authority for every
+/// eligibility-affecting change: submission receipt (#17), grade drafting
+/// (#18) and publication (#19) all take `FOR UPDATE` on it, read
+/// `eligibility_version` / `results_published_at` / `max_score`, write, and
+/// advance `eligibility_version`. There is deliberately no second lock table.
+model Assignment {
+  id                  String      @id @db.Uuid
+  offeringId          String      @map("offering_id") @db.Uuid
+  title               String      @db.VarChar(200)
+  instructions        String      @default("") @map("instructions_plaintext") @db.VarChar(8000)
+  dueAt               DateTime    @map("due_at") @db.Timestamptz
+  dueTimeZone         String      @map("due_time_zone") @db.VarChar(64)
+  maxScore            Int         @map("max_score")
+  eligibilityVersion  Int         @default(0) @map("eligibility_version")
+  resultsPublishedAt  DateTime?   @map("results_published_at") @db.Timestamptz
+  version             Int         @default(0)
+  createdBy           String      @map("created_by") @db.Uuid
+  updatedBy           String      @map("updated_by") @db.Uuid
+  createdAt           DateTime    @default(dbgenerated("clock_timestamp()")) @map("created_at") @db.Timestamptz
+  updatedAt           DateTime    @default(dbgenerated("clock_timestamp()")) @map("updated_at") @db.Timestamptz
+  offering            Offering    @relation(fields: [offeringId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  author              UserAccount @relation("AssignmentAuthor", fields: [createdBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  editor              UserAccount @relation("AssignmentEditor", fields: [updatedBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  extensions          Extension[]
+
+  @@unique([id, offeringId])
+  @@index([offeringId, dueAt])
+  @@map("assignment")
+}
+
+/// A per-student extension. It replaces that one student's effective deadline
+/// and nothing else; the composite foreign keys bind the exact assignment of
+/// the exact offering and the exact enrollment of the same offering.
+model Extension {
+  id           String      @id @db.Uuid
+  assignmentId String      @map("assignment_id") @db.Uuid
+  enrollmentId String      @map("enrollment_id") @db.Uuid
+  offeringId   String      @map("offering_id") @db.Uuid
+  personId     String      @map("person_id") @db.Uuid
+  newDueAt     DateTime    @map("new_due_at") @db.Timestamptz
+  reason       String      @db.VarChar(500)
+  createdBy    String      @map("created_by") @db.Uuid
+  changedBy    String      @map("changed_by") @db.Uuid
+  version      Int         @default(0)
+  createdAt    DateTime    @default(dbgenerated("clock_timestamp()")) @map("created_at") @db.Timestamptz
+  updatedAt    DateTime    @default(dbgenerated("clock_timestamp()")) @map("updated_at") @db.Timestamptz
+  assignment   Assignment  @relation(fields: [assignmentId, offeringId], references: [id, offeringId], onDelete: Restrict, onUpdate: NoAction)
+  enrollment   Enrollment  @relation(fields: [enrollmentId, personId, offeringId], references: [id, personId, offeringId], onDelete: Restrict, onUpdate: NoAction)
+  author       UserAccount @relation("ExtensionAuthor", fields: [createdBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  editor       UserAccount @relation("ExtensionEditor", fields: [changedBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+  @@unique([assignmentId, enrollmentId])
+  @@index([assignmentId])
+  @@index([enrollmentId])
+  @@map("extension")
 }
 
 model TeachingAssignment {
