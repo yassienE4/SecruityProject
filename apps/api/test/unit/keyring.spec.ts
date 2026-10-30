@@ -3,6 +3,8 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
+  statSync,
+  utimesSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -15,6 +17,7 @@ import {
   loadKeyring,
   parseKeyring,
   readKeyring,
+  resetKeyringCache,
   type KeyringInput,
 } from '../../src/keyring';
 import {
@@ -342,6 +345,65 @@ describe('versioned runtime key registry', () => {
       writeKeyring(path, requiredKeys());
       expect(decryptSeed(userId, before.encrypted, 1)).toBe(secret);
     } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
+  it('serves an unchanged keyring file from the parsed cache', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'aegis-keyring-cache-'));
+    const path = keyringPath(directory);
+    try {
+      writeKeyring(path, requiredKeys());
+      const first = loadKeyring(path);
+      // Identity, not equality: the second load must not have re-parsed the
+      // file. If the digest check ever disabled the cache, this fails.
+      expect(loadKeyring(path)).toBe(first);
+      expect(loadKeyring(path).active('totp')).toBe(first.active('totp'));
+    } finally {
+      resetKeyringCache();
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
+  it('observes an in-place rotation that keeps the byte length and mtime', () => {
+    // The documented rotation procedure is append-only, but its cleanup step
+    // removes retired versions, and an operator edits the file in place. A
+    // cache keyed on `mtimeMs`+`size` cannot see a same-size rewrite inside one
+    // mtime tick, so it would keep signing and decrypting with material the
+    // operator just deleted — silently, with no error and no log. Restoring the
+    // previous mtime makes that window deterministic instead of a race.
+    const directory = mkdtempSync(join(tmpdir(), 'aegis-keyring-inplace-'));
+    const path = keyringPath(directory);
+    try {
+      writeKeyring(path, requiredKeys());
+      const before = statSync(path);
+      const first = loadKeyring(path);
+      expect(first.active('totp')).toMatchObject({ version: 1, id: 'totp-a' });
+      const firstFingerprint = first.active('totp').fingerprint;
+
+      // Same number of keys, same value lengths: only the active TOTP version,
+      // its id (same length) and its material change, so the serialised file
+      // has an identical byte count.
+      const rotated = requiredKeys([
+        { version: 2, id: 'totp-b', material: material(6) },
+      ]);
+      writeKeyring(path, rotated);
+      utimesSync(path, before.atimeMs / 1000, before.mtimeMs / 1000);
+      const after = statSync(path);
+      expect(after.size).toBe(before.size);
+      expect(after.mtimeMs).toBe(before.mtimeMs);
+
+      const reloaded = loadKeyring(path);
+      expect(reloaded).not.toBe(first);
+      expect(reloaded.active('totp')).toMatchObject({
+        version: 2,
+        id: 'totp-b',
+      });
+      expect(reloaded.active('totp').fingerprint).not.toBe(firstFingerprint);
+      // The retired version is gone from memory too, not just from the file.
+      expect(() => reloaded.byVersion('totp', 1)).toThrow(KeyRegistryError);
+    } finally {
+      resetKeyringCache();
       rmSync(directory, { recursive: true, force: true });
     }
   });

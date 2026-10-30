@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import { Prisma } from './generated/prisma/client';
 import { DatabaseService } from './database.service';
+import { logger } from './logger';
 import type { AuthenticatedMfa } from './mfa.service';
 import {
   authorityRoles,
@@ -38,6 +39,16 @@ type PrivilegeRequest = PrivilegePayload & {
 const requestColumns = Prisma.sql`id, requester_user_id AS "requesterUserId", target_user_id AS "targetUserId",
   role_code AS "roleCode", scope_type AS "scopeType", COALESCE(org_unit_id,offering_id)::text AS "scopeId",
   expires_at AS "expiresAt", policy_version AS "policyVersion", version, status, assignment_id AS "assignmentId"`;
+
+/**
+ * Hard ceiling for the offering scope picker. Unlike the organisation list -
+ * which is gated by one boolean and therefore cheap to return whole - offerings
+ * fan out per delegation, so the query keeps a bound. 5000 is far beyond a
+ * realistic catalogue for one approver, and hitting it logs a warning instead
+ * of silently omitting options; the write path still re-checks eligibility, so
+ * the ceiling can never widen authority.
+ */
+const offeringScopeCeiling = 5000;
 
 @Injectable()
 export class PrivilegesService {
@@ -182,18 +193,41 @@ export class PrivilegesService {
         scopeId: delegation.scopeId ?? '',
         label: `${delegation.scopeType} ${delegation.scopeId ?? ''}`,
       }));
+      // These two queries build the scope PICKER, not the authority check: the
+      // write path re-validates the chosen scope in `eligible()`, so truncation
+      // can never grant anything. It can, however, silently hide a legitimate
+      // scope, which is what the old `ORDER BY id LIMIT 100` did to a
+      // university-scoped approver once the institution passed a hundred
+      // organisation units. Order deterministically and do not cut the
+      // organisation list at all - it is already gated by the boolean below,
+      // which is true only when the acting user holds a UNIVERSITY delegation.
       const organizations = await transaction.$queryRaw<
         { scopeType: string; scopeId: string; label: string }[]
       >`SELECT 'ORG_UNIT' AS "scopeType", id::text AS "scopeId", label FROM permission_organization
         WHERE ${actor.delegations.some((delegation) => delegation.scopeType === 'UNIVERSITY')}
-        ORDER BY id LIMIT 100`;
+        ORDER BY label, id`;
+      // Offerings stay bounded, but the bound is explicit, deterministic, and
+      // reported when reached rather than silently dropping rows. 5000 distinct
+      // offerings reachable from one person's delegations is far beyond a
+      // realistic catalogue; the extra row is fetched only to detect the
+      // overflow, and a warning is logged so an operator sees the ceiling
+      // instead of a picker that quietly lost options.
       const offerings = await transaction.$queryRaw<
         { scopeType: string; scopeId: string; label: string }[]
       >`
         SELECT 'OFFERING' AS "scopeType", offering.id::text AS "scopeId", 'Offering '||offering.id::text AS label FROM permission_offering offering
         WHERE EXISTS (SELECT 1 FROM governance_delegation delegation WHERE delegation.user_id=${actor.userId}::uuid
           AND delegation.id IN (${Prisma.join(actor.delegations.map((delegation) => delegation.id))})
-          AND (delegation.scope_type='UNIVERSITY' OR delegation.org_unit_id=offering.org_unit_id)) LIMIT 100`;
+          AND (delegation.scope_type='UNIVERSITY' OR delegation.org_unit_id=offering.org_unit_id))
+        ORDER BY offering.id LIMIT ${offeringScopeCeiling + 1}`;
+      if (offerings.length > offeringScopeCeiling) {
+        logger.warn({
+          event: 'privileges.scope-picker.truncated',
+          scopeType: 'OFFERING',
+          ceiling: offeringScopeCeiling,
+        });
+        offerings.length = offeringScopeCeiling;
+      }
       return {
         policyVersion: await this.policy(transaction),
         syntheticOnly: true,

@@ -505,6 +505,69 @@ describe('storage guard configuration', () => {
     });
   });
 
+  it('never lets either exception arm stand alone outside its own gate', () => {
+    // The predicate is deliberately an OR: `.env` (local dev) sets only the
+    // explicit guard flag and `.env.test` sets only the disposable marker, so
+    // requiring both would break `pnpm dev` and force a throwaway-database
+    // marker into a long-lived file. What must be pinned is that neither arm
+    // escalates by itself when its own gate is absent.
+    //
+    // Arm 1: the disposable marker means "throwaway database" and is only
+    // allowed in test mode. `NODE_ENV=development` is covered by the case
+    // above; these are the remaining non-test modes, where the answer must be
+    // the fail-closed `verify`.
+    for (const NODE_ENV of ['production', 'staging', undefined]) {
+      expect(
+        effectiveStorageGuardMode({
+          NODE_ENV,
+          AEGIS_DISPOSABLE_TEST_DATABASE: '1',
+        }),
+      ).toBe('verify');
+    }
+    // Arm 2: with the marker absent, test mode alone must not grant the
+    // exception - otherwise every test run would silently skip the guard.
+    expect(effectiveStorageGuardMode({ NODE_ENV: 'test' })).toBe('verify');
+    expect(
+      effectiveStorageGuardMode({
+        NODE_ENV: 'test',
+        AEGIS_STORAGE_GUARD: 'verify',
+      }),
+    ).toBe('verify');
+    // A marker value other than the literal 1 is not the marker, and no
+    // unrecognised guard value is ever promoted to the exception.
+    for (const marker of ['0', 'true', '', 'yes']) {
+      expect(
+        effectiveStorageGuardMode({
+          NODE_ENV: 'test',
+          AEGIS_DISPOSABLE_TEST_DATABASE: marker,
+        }),
+      ).toBe('verify');
+    }
+    // No unrecognised guard value is ever promoted to the exception on its own.
+    for (const guard of ['', '1', 'true', 'allow', 'off'])
+      expect(
+        effectiveStorageGuardMode({
+          AEGIS_STORAGE_GUARD: guard,
+          NODE_ENV: 'test',
+        }),
+      ).toBe('verify');
+
+    // Both legitimate arms still return the exception on their own, which is
+    // the behaviour the OR exists for.
+    expect(
+      effectiveStorageGuardMode({
+        AEGIS_STORAGE_GUARD: 'local-plaintext-exception',
+        NODE_ENV: 'development',
+      }),
+    ).toBe('local-plaintext-exception');
+    expect(
+      effectiveStorageGuardMode({
+        NODE_ENV: 'test',
+        AEGIS_DISPOSABLE_TEST_DATABASE: '1',
+      }),
+    ).toBe('local-plaintext-exception');
+  });
+
   it('does not let a stray marker downgrade the guard outside test mode', () => {
     expect(
       effectiveStorageGuardMode({
