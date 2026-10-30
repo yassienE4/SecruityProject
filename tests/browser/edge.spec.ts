@@ -129,7 +129,12 @@ test('a submit before hydration cannot leak a secret into the URL', async ({
   });
   try {
     const page = await plain.newPage();
-    for (const route of ['/sign-in', '/invitations', '/announcements']) {
+    for (const route of [
+      '/sign-in',
+      '/invitations',
+      '/announcements',
+      '/privacy',
+    ]) {
       await page.goto(route);
       const forms = await page.locator('form').evaluateAll((nodes) =>
         nodes.map((form) => ({

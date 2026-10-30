@@ -48,6 +48,11 @@ const routes = new Map([
   ['/api/grades/results', 'GET'],
   ['/api/grades/drafts', 'POST'],
   ['/api/amendments', 'GET, POST'],
+  ['/api/privacy/requests', 'GET, POST'],
+  ['/api/privacy/profiles/discussion', 'POST'],
+  ['/api/privacy/retention', 'GET'],
+  ['/api/privacy/retention/extensions', 'POST'],
+  ['/api/privacy/retention/run', 'POST'],
   ['/api/reports', 'GET'],
   ['/api/reports/assessment', 'GET'],
   ['/api/reports/exports', 'POST'],
@@ -306,6 +311,11 @@ async function proxy(request: Request) {
       ? 'GET'
       : undefined) ??
     (/^\/api\/amendments\/[0-9a-f-]{36}\/decision$/.test(url.pathname)
+      ? 'POST'
+      : undefined) ??
+    (/^\/api\/privacy\/requests\/[0-9a-f-]{36}\/(decision|complete)$/.test(
+      url.pathname,
+    )
       ? 'POST'
       : undefined) ??
     (/^\/api\/reports\/aggregate\/[0-9a-f-]{36}$/.test(url.pathname)

@@ -39,6 +39,8 @@ import { GradeController } from './grade.controller';
 import { GradeService } from './grade.service';
 import { AmendmentController } from './amendment.controller';
 import { AmendmentService } from './amendment.service';
+import { PrivacyController } from './privacy.controller';
+import { PrivacyService } from './privacy.service';
 import { ReportController } from './report.controller';
 import { ReportService } from './report.service';
 
@@ -64,6 +66,7 @@ import { ReportService } from './report.service';
     SubmissionController,
     GradeController,
     AmendmentController,
+    PrivacyController,
     ReportController,
   ],
   providers: [
@@ -84,6 +87,7 @@ import { ReportService } from './report.service';
     SubmissionService,
     GradeService,
     AmendmentService,
+    PrivacyService,
     ReportService,
     { provide: APP_GUARD, useClass: MfaGuard },
   ],

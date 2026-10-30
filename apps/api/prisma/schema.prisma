@@ -958,6 +958,118 @@ model GradeAmendment {
   @@map("grade_amendment")
 }
 
+/// One approved retention target, by name.
+///
+/// The period is configuration rather than a literal, but a CHECK bounds every
+/// row at its approved ceiling, so an operator may shorten a period and never
+/// lengthen it by editing data. A per-profile extension is a separate,
+/// individually decided `RetentionExtension`.
+model RetentionSetting {
+  name      String   @id @db.VarChar(40)
+  days      Int
+  updatedAt DateTime @default(dbgenerated("clock_timestamp()")) @map("updated_at") @db.Timestamptz
+  updatedBy String?  @map("updated_by") @db.Uuid
+
+  @@map("retention_setting")
+}
+
+/// One verified rights request and its review decision.
+///
+/// There is no note, document or narrative column: the request records *that* a
+/// person asked, through which pre-established channel they were recognised, and
+/// which closed outcome an authorised reviewer recorded. Completing an erasure
+/// request closes access; it deletes neither the account nor any retained
+/// academic, revision or audit row.
+model PrivacyRequest {
+  id                 String    @id @db.Uuid
+  subjectUserId      String    @map("subject_user_id") @db.Uuid
+  kind               String    @db.VarChar(20)
+  verificationMethod String    @map("verification_method") @db.VarChar(40)
+  channelReference   String    @map("channel_reference") @db.VarChar(40)
+  recordedBy         String    @map("recorded_by") @db.Uuid
+  status             String    @db.VarChar(20)
+  reviewedBy         String?   @map("reviewed_by") @db.Uuid
+  outcome            String?   @db.VarChar(40)
+  requestedAt        DateTime  @default(dbgenerated("clock_timestamp()")) @map("requested_at") @db.Timestamptz
+  expiresAt          DateTime  @map("expires_at") @db.Timestamptz
+  decidedAt          DateTime? @map("decided_at") @db.Timestamptz
+  completedAt        DateTime? @map("completed_at") @db.Timestamptz
+  version            Int       @default(0)
+
+  @@index([subjectUserId, requestedAt], map: "privacy_request_subject")
+  @@index([status, requestedAt], map: "privacy_request_queue")
+  @@map("privacy_request")
+}
+
+/// When one invited evaluator's final assessed discussion happened.
+///
+/// The 30-day removal clock starts from this recorded instant, never from an
+/// invented date. `null` means the discussion is not yet known, so nothing is
+/// removed on a guess.
+model EvaluatorProfile {
+  userId            String    @id @map("user_id") @db.Uuid
+  finalDiscussionAt DateTime? @map("final_discussion_at") @db.Timestamptz
+  /// Set once by the retention job when access to this profile was closed. It
+  /// records that the decision was taken; the row and its history stay.
+  removedAt         DateTime? @map("removed_at") @db.Timestamptz
+  createdAt         DateTime  @default(dbgenerated("clock_timestamp()")) @map("created_at") @db.Timestamptz
+  createdBy         String    @map("created_by") @db.Uuid
+
+  @@index([finalDiscussionAt], map: "evaluator_profile_discussion")
+  @@map("evaluator_profile")
+}
+
+/// One explicit decision to keep a single profile longer than the default
+/// period. Immutable and individually bounded; it never edits the global target.
+model RetentionExtension {
+  id            String   @id @db.Uuid
+  userId        String   @map("user_id") @db.Uuid
+  extendedUntil DateTime @map("extended_until") @db.Timestamptz
+  reason        String   @db.VarChar(40)
+  decidedBy     String   @map("decided_by") @db.Uuid
+  createdAt     DateTime @default(dbgenerated("clock_timestamp()")) @map("created_at") @db.Timestamptz
+
+  @@index([userId, extendedUntil], map: "retention_extension_user")
+  @@map("retention_extension")
+}
+
+/// Append-only evidence that a closure or a reclamation happened.
+///
+/// One row per decided profile, or one per bounded sweep batch that actually
+/// reclaimed rows. It carries an identifier, a closed code, a count and an
+/// instant — never a name, address, grade, body or token — so it can travel into
+/// later backup/export/restore reconciliation without becoming a second copy of
+/// the personal data.
+model RetentionReconciliation {
+  id            String   @id @db.Uuid
+  kind          String   @db.VarChar(32)
+  source        String   @db.VarChar(32)
+  subjectUserId String?  @map("subject_user_id") @db.Uuid
+  periodName    String?  @map("period_name") @db.VarChar(40)
+  affected      Int      @default(0)
+  batchId       String   @map("batch_id") @db.Uuid
+  occurredAt    DateTime @map("occurred_at") @db.Timestamptz
+
+  @@index([batchId, occurredAt], map: "retention_reconciliation_batch")
+  @@index([occurredAt(sort: Desc), id], map: "retention_reconciliation_time")
+  @@map("retention_reconciliation")
+}
+
+/// The local access log: method, route class and instant only.
+///
+/// No address, account, session, query string, path parameter or body, so it
+/// cannot become a shadow copy of the data it ages out. Attribution and outcomes
+/// live in the audit trail, which has its own longer period.
+model AccessLog {
+  id         String   @id @db.Uuid
+  method     String   @db.VarChar(8)
+  routeClass String   @map("route_class") @db.VarChar(24)
+  createdAt  DateTime @default(dbgenerated("clock_timestamp()")) @map("created_at") @db.Timestamptz
+
+  @@index([createdAt], map: "access_log_retention")
+  @@map("access_log")
+}
+
 /// The immutable oversight record of one generated export.
 ///
 /// This row answers "who exported which reviewed view of which assignment, how

@@ -19,6 +19,7 @@ import {
   createNotificationReconciler,
   notificationQueue,
 } from './notification';
+import { createRetentionHandler } from './retention';
 
 export const queueName = 'foundation.probe';
 const payloadSchema = z.object({ personId: z.uuid() }).strict();
@@ -67,6 +68,7 @@ export async function createQueueWorker() {
   boss.on('error', () => logger.error({ event: 'queue.failed' }));
   let janitor: ReturnType<typeof setInterval> | undefined;
   let notificationSweep: ReturnType<typeof setInterval> | undefined;
+  let retentionSweep: ReturnType<typeof setInterval> | undefined;
   try {
     await boss.start();
     await boss.work<{ personId: string }>(
@@ -107,17 +109,29 @@ export async function createQueueWorker() {
     );
     // The sweep runs on the worker's own bounded timer, not an OS cron entry:
     // this is not a persistent external schedule.
-    const sweep = createJanitorHandler(pool, resolver);
-    janitor = setInterval(() => void sweep(), 10 * 60 * 1000);
+    const fileSweep = createJanitorHandler(pool, resolver);
+    janitor = setInterval(() => void fileSweep(), 10 * 60 * 1000);
     janitor.unref?.();
-    void sweep();
+    void fileSweep();
     const noticeSweep = createNotificationReconciler(pool);
     notificationSweep = setInterval(() => void noticeSweep(), 60 * 1000);
     notificationSweep.unref?.();
     void noticeSweep();
+    // Retention runs on the worker's own bounded timer, not an OS cron entry, so
+    // no persistent external schedule is created. The sweep is idempotent and
+    // concurrency-safe: a second run over the same window finds nothing left and
+    // reports `noop` rather than double-deleting.
+    const retentionSweepHandler = createRetentionHandler(pool);
+    retentionSweep = setInterval(
+      () => void retentionSweepHandler(),
+      60 * 60 * 1000,
+    );
+    retentionSweep.unref?.();
+    void retentionSweepHandler();
   } catch (error) {
     if (janitor) clearInterval(janitor);
     if (notificationSweep) clearInterval(notificationSweep);
+    if (retentionSweep) clearInterval(retentionSweep);
     try {
       await boss.stop({ graceful: false });
     } finally {
@@ -212,6 +226,7 @@ export async function createQueueWorker() {
       clearInterval(interval);
       if (janitor) clearInterval(janitor);
       if (notificationSweep) clearInterval(notificationSweep);
+      if (retentionSweep) clearInterval(retentionSweep);
       const deadline = Date.now() + 6000;
       while (dispatching && Date.now() < deadline)
         await new Promise((resolve) => setTimeout(resolve, 20));
