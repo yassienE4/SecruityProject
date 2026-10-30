@@ -7,6 +7,7 @@ import {
 import { randomBytes, randomUUID } from 'node:crypto';
 import { DatabaseService } from './database.service';
 import { encryptInvitation, tokenDigest } from './invitation-crypto';
+import { scheduleNotification } from './notification';
 import { hashPassword, passwordAllowed } from './passwords';
 
 export type OperatorAuthority = {
@@ -127,8 +128,16 @@ export class InvitationService {
             expiresAt: new Date(Date.now() + 30 * 60 * 1000),
           },
         });
-        const encrypted = encryptInvitation(action.id, token);
-        await transaction.$executeRaw`INSERT INTO invitation_mail (token_id, encrypted_token) VALUES (${action.id}::uuid, ${encrypted})`;
+        // The transient ciphertext and its outbox event commit with the
+        // account and the token, so an invitation can never exist without a
+        // delivery attempt or the reverse.
+        await scheduleNotification(transaction, {
+          userId: targetId,
+          kind: 'invitation-activation',
+          tokenId: action.id,
+          secretPurpose: 'invitation',
+          encryptedSecret: encryptInvitation(action.id, token),
+        });
       }
       await transaction.auditEvent.create({
         data: {

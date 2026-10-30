@@ -96,7 +96,7 @@ model UserAccount {
   recoveryTargets       RecoveryRequest[]      @relation("RecoveryTarget")
   recordedRecoveries    RecoveryRequest[]      @relation("RecoveryRecorder")
   approvedRecoveries    RecoveryRequest[]      @relation("RecoveryApprover")
-  notifications         AccountNotification[]
+  notifications         Notification[]
   authoredAnnouncements Announcement[]         @relation("AnnouncementAuthor")
   publishedAnnouncements Announcement[]        @relation("AnnouncementPublisher")
   retiredAnnouncements  Announcement[]         @relation("AnnouncementRetirer")
@@ -137,31 +137,31 @@ model RecoveryRequest {
   @@map("recovery_request")
 }
 
-model SecurityMail {
-  tokenId        String      @id @map("token_id") @db.Uuid
-  encryptedToken String?     @map("encrypted_token")
-  keyVersion     Int         @default(1) @map("key_version")
-  attempts       Int         @default(0)
-  nextAttemptAt  DateTime    @default(now()) @map("next_attempt_at") @db.Timestamptz
-  finishedAt     DateTime?   @map("finished_at") @db.Timestamptz
-  outcome        String?     @db.VarChar(20)
-  token          ActionToken @relation(fields: [tokenId], references: [id], onDelete: Restrict)
+/// One server-created notification with one lifecycle. Invitations and recovery
+/// links carry a transient encrypted delivery secret; security notices do not.
+/// `encrypted_secret` is nullable only so delivery/expiry/revocation can erase
+/// it, and the database guard refuses reintroducing a secret afterwards.
+model Notification {
+  id              String       @id @db.Uuid
+  userId          String       @map("user_id") @db.Uuid
+  kind            String       @db.VarChar(32)
+  tokenId         String?      @unique @map("token_id") @db.Uuid
+  secretPurpose   String?      @map("secret_purpose") @db.VarChar(20)
+  encryptedSecret String?      @map("encrypted_secret")
+  status          String       @default("queued") @db.VarChar(16)
+  attempts        Int          @default(0) @db.SmallInt
+  reason          String?      @db.VarChar(40)
+  nextAttemptAt   DateTime     @default(dbgenerated("clock_timestamp()")) @map("next_attempt_at") @db.Timestamptz
+  createdAt       DateTime     @default(dbgenerated("clock_timestamp()")) @map("created_at") @db.Timestamptz
+  finishedAt      DateTime?    @map("finished_at") @db.Timestamptz
+  dedupeKey       String       @unique @map("dedupe_key") @db.VarChar(160)
+  user            UserAccount  @relation(fields: [userId], references: [id], onDelete: Restrict)
+  token           ActionToken? @relation(fields: [tokenId], references: [id], onDelete: Restrict)
 
-  @@map("security_mail")
-}
-
-model AccountNotification {
-  id            String      @id @default(uuid()) @db.Uuid
-  userId        String      @map("user_id") @db.Uuid
-  template      String      @db.VarChar(40)
-  attempts      Int         @default(0)
-  nextAttemptAt DateTime    @default(now()) @map("next_attempt_at") @db.Timestamptz
-  deliveredAt   DateTime?   @map("delivered_at") @db.Timestamptz
-  createdAt     DateTime    @default(dbgenerated("clock_timestamp()")) @map("created_at") @db.Timestamptz
-  user          UserAccount @relation(fields: [userId], references: [id], onDelete: Restrict)
-
-  @@index([nextAttemptAt], map: "account_notification_queue")
-  @@map("account_notification")
+  @@index([nextAttemptAt], map: "notification_queue")
+  @@index([finishedAt], map: "notification_retention")
+  @@index([userId, createdAt(sort: Desc), id], map: "notification_target")
+  @@map("notification")
 }
 
 model MfaChallenge {
@@ -216,8 +216,7 @@ model ActionToken {
   recoveryRequestId String?          @unique(map: "action_token_recovery_request") @map("recovery_request_id") @db.Uuid
   user              UserAccount      @relation(fields: [userId], references: [id], onDelete: Restrict)
   recoveryRequest   RecoveryRequest? @relation(fields: [recoveryRequestId], references: [id], onDelete: Restrict)
-  invitationMail    InvitationMail?
-  securityMail      SecurityMail?
+  notification      Notification?
 
   @@index([userId, purpose])
   @@map("action_token")
@@ -666,18 +665,6 @@ model IdentityAttempt {
   @@map("identity_attempt")
 }
 
-model InvitationMail {
-  tokenId        String      @id @map("token_id") @db.Uuid
-  encryptedToken String?     @map("encrypted_token")
-  keyVersion     Int         @default(1) @map("key_version")
-  attempts       Int         @default(0)
-  nextAttemptAt  DateTime    @default(now()) @map("next_attempt_at") @db.Timestamptz
-  finishedAt     DateTime?   @map("finished_at") @db.Timestamptz
-  outcome        String?     @db.VarChar(20)
-  token          ActionToken @relation(fields: [tokenId], references: [id], onDelete: Restrict)
-
-  @@map("invitation_mail")
-}
 
 model PrivateFile {
   id                   String            @id @db.Uuid

@@ -99,6 +99,47 @@ test('recovery and lifecycle workflows stay behind the fixed allowlist', async (
   assert.equal(forwarded.length, 9);
 });
 
+test('notification delivery status is a fixed, read-only proxy route', async () => {
+  const forwarded: string[] = [];
+  mockFetch(async (input) => {
+    forwarded.push(String(input));
+    return Response.json({ items: [], counts: {}, canRetry: false });
+  });
+  const read = await GET(
+    new Request(
+      'http://localhost:3000/api/security/notifications?limit=5&cursor=abc',
+    ),
+  );
+  assert.equal(read.status, 200);
+  assert.equal(read.headers.get('cache-control'), 'private, no-store');
+  // The only accepted method is GET: no send, retry, resend or reveal route
+  // exists to be forwarded even if a caller invents one.
+  for (const handler of [POST, PUT]) {
+    const response = await handler(
+      new Request('http://localhost:3000/api/security/notifications', {
+        method: handler === POST ? 'POST' : 'PUT',
+      }),
+    );
+    assert.equal(response.status, 405);
+    assert.equal(response.headers.get('allow'), 'GET');
+  }
+  for (const path of [
+    '/api/security/notifications/send',
+    '/api/security/notifications/retry',
+    '/api/security/notifications/10000000-0000-4000-8000-000000000001',
+    '/api/security/notifications/10000000-0000-4000-8000-000000000001/reveal',
+  ]) {
+    assert.equal(
+      (await GET(new Request(`http://localhost:3000${path}`))).status,
+      404,
+      path,
+    );
+  }
+  assert.deepEqual(forwarded, [
+    'http://127.0.0.1:3001/api/security/notifications?limit=5&cursor=abc',
+  ]);
+});
+
 test('preserves scoped filters and cursors rather than broadening upstream queries', async () => {
   const query =
     '?kind=grade&offeringId=10000000-0000-4000-8000-000000000001&limit=1&after=10000000-0000-4000-8000-000000000002';

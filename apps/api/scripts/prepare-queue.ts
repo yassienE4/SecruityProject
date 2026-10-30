@@ -23,6 +23,7 @@ async function main() {
     await boss.start();
     await boss.createQueue('foundation.probe');
     await boss.createQueue('private_file.scan');
+    await boss.createQueue('notification.deliver');
     await pool.query(
       'REVOKE ALL ON SCHEMA pgboss FROM PUBLIC; REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA pgboss FROM PUBLIC; GRANT USAGE ON SCHEMA pgboss TO aegis_worker; GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA pgboss TO aegis_worker; GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA pgboss TO aegis_worker; GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA pgboss TO aegis_worker;',
     );

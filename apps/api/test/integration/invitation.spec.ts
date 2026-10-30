@@ -7,13 +7,17 @@ import { verify } from 'argon2';
 import request from 'supertest';
 import { createApplication } from '../../src/create-app';
 import { readEnvironment } from '../../src/environment';
-import { createInvitationMailDispatcher } from '../../src/invitation-mail';
 import { tokenDigest } from '../../src/invitation-crypto';
+import {
+  localMailTransport,
+  type NotificationTransport,
+} from '../../src/notification';
+import { deliver, mailbox, workerPool } from '../helpers/notifications';
 
 describe('managed synthetic invitations through Nest and PostgreSQL', () => {
   let runtime: Awaited<ReturnType<typeof createApplication>>;
   let admin: Pool;
-  let mail: ReturnType<typeof createInvitationMailDispatcher>;
+  let worker: Pool;
   const password = 'river lantern cotton orbit 472!';
   beforeAll(async () => {
     const environment = readEnvironment();
@@ -24,16 +28,20 @@ describe('managed synthetic invitations through Nest and PostgreSQL', () => {
       throw new Error('Disposable environment required');
     admin = new Pool({ connectionString: environment.MIGRATION_DATABASE_URL });
     runtime = await createApplication();
-    mail = createInvitationMailDispatcher();
+    worker = workerPool(environment.WORKER_DATABASE_URL);
   });
   beforeEach(async () => {
     await admin.query('DELETE FROM identity_attempt');
   });
   afterAll(async () => {
-    await mail?.close();
+    await worker?.end();
     await runtime?.close();
     await admin?.end();
   });
+
+  /** The real worker delivery path, driven explicitly for determinism. */
+  const dispatch = (options: Parameters<typeof deliver>[1] = {}) =>
+    deliver(worker, { batch: 50, ...options });
 
   async function actor(
     browser = request.agent(runtime.application.getHttpServer()),
@@ -81,13 +89,24 @@ describe('managed synthetic invitations through Nest and PostgreSQL', () => {
       .expect(201, { status: 'invitation-processed' });
     const pending = (
       await admin.query(
-        `SELECT mail.encrypted_token, token.id, token.token_hash FROM invitation_mail mail JOIN action_token token ON token.id = mail.token_id JOIN user_account account ON account.id = token.user_id WHERE account.email_canonical = $1`,
+        `SELECT notification.id AS notification_id, notification.encrypted_secret,
+           token.id, token.token_hash
+         FROM notification JOIN action_token token ON token.id = notification.token_id
+         JOIN user_account account ON account.id = token.user_id
+         WHERE account.email_canonical = $1`,
         [email],
       )
     ).rows[0];
-    expect(pending.encrypted_token).toBeTruthy();
-    if (!deliver) return { email, token: '', tokenId: pending.id, manager };
-    await mail.dispatch();
+    expect(pending.encrypted_secret).toBeTruthy();
+    if (!deliver)
+      return {
+        email,
+        token: '',
+        tokenId: pending.id,
+        notificationId: pending.notification_id,
+        manager,
+      };
+    await dispatch({ only: pending.notification_id });
     const search = await fetch(
       `http://127.0.0.1:58025/api/v1/search?query=${encodeURIComponent(`to:${email}`)}`,
     ).then((response) => response.json());
@@ -98,15 +117,25 @@ describe('managed synthetic invitations through Nest and PostgreSQL', () => {
     const token = /#token=([A-Za-z0-9_-]{43})/.exec(message.Text)?.[1];
     expect(token).toBeTruthy();
     expect(pending.token_hash).toBe(tokenDigest(token!));
-    expect(pending.encrypted_token).not.toContain(token!);
+    expect(pending.encrypted_secret).not.toContain(token!);
     const delivered = (
       await admin.query(
-        'SELECT encrypted_token, outcome FROM invitation_mail WHERE token_id = $1',
+        `SELECT encrypted_secret, status, secret_purpose FROM notification WHERE token_id = $1`,
         [pending.id],
       )
     ).rows[0];
-    expect(delivered).toEqual({ encrypted_token: null, outcome: 'delivered' });
-    return { email, token: token!, tokenId: pending.id, manager };
+    expect(delivered).toEqual({
+      encrypted_secret: null,
+      status: 'sent',
+      secret_purpose: 'invitation',
+    });
+    return {
+      email,
+      token: token!,
+      tokenId: pending.id,
+      notificationId: pending.notification_id,
+      manager,
+    };
   }
 
   it('admits only the seeded narrow operator and rotates its anonymous session', async () => {
@@ -293,9 +322,9 @@ describe('managed synthetic invitations through Nest and PostgreSQL', () => {
       .expect(201);
   });
 
-  it('rolls invitation back when mail persistence or audit is unavailable', async () => {
+  it('rolls invitation back when notification persistence or audit is unavailable', async () => {
     const manager = await operator();
-    for (const table of ['invitation_mail', 'audit_event']) {
+    for (const table of ['notification', 'audit_event']) {
       const email = `rollback-${randomUUID()}@example.invalid`;
       await admin.query(`REVOKE INSERT ON ${table} FROM aegis_api`);
       try {
@@ -380,92 +409,115 @@ describe('managed synthetic invitations through Nest and PostgreSQL', () => {
       "UPDATE action_token SET created_at = now() - interval '2 hours', expires_at = now() - interval '1 hour' WHERE id = $1",
       [fixture.tokenId],
     );
-    await mail.dispatch();
+    await dispatch({ only: fixture.notificationId });
     const persisted = (
       await admin.query(
-        'SELECT encrypted_token, outcome, attempts FROM invitation_mail WHERE token_id = $1',
+        'SELECT encrypted_secret, status, reason, attempts FROM notification WHERE token_id = $1',
         [fixture.tokenId],
       )
     ).rows[0];
     expect(persisted).toEqual({
-      encrypted_token: null,
-      outcome: 'expired',
+      encrypted_secret: null,
+      status: 'expired',
+      reason: 'action-expired',
       attempts: 0,
     });
     const search = await fetch(
       `http://127.0.0.1:58025/api/v1/search?query=${encodeURIComponent(`to:${fixture.email}`)}`,
     ).then((response) => response.json());
     expect(search.messages).toHaveLength(0);
+    // A delayed or replayed job finds a terminal row and cannot resurrect it.
+    expect(await dispatch({ only: fixture.notificationId })).toMatchObject({
+      skipped: 1,
+      delivered: 0,
+    });
+    expect(
+      (
+        await admin.query(
+          'SELECT status FROM notification WHERE token_id = $1',
+          [fixture.tokenId],
+        )
+      ).rows[0].status,
+    ).toBe('expired');
   });
 
-  it('fails closed on identity-bound ciphertext tampering, retries durably, and cleans up at expiry', async () => {
+  it('never delivers undecryptable ciphertext and erases it without retrying', async () => {
     const first = await invite(false);
     const second = await invite(false);
     await admin.query(
-      'UPDATE invitation_mail SET encrypted_token = (SELECT encrypted_token FROM invitation_mail WHERE token_id = $1) WHERE token_id = $2',
+      `UPDATE notification SET encrypted_secret =
+         (SELECT encrypted_secret FROM notification WHERE token_id = $1)
+       WHERE token_id = $2`,
       [first.tokenId, second.tokenId],
     );
-    await mail.dispatch();
+    await dispatch({ only: first.notificationId });
+    await dispatch({ only: second.notificationId });
     expect(
       (
         await admin.query(
-          'SELECT encrypted_token IS NOT NULL AS retained, attempts, finished_at FROM invitation_mail WHERE token_id = $1',
+          `SELECT encrypted_secret, status, reason FROM notification
+           WHERE token_id = $1`,
           [second.tokenId],
         )
       ).rows[0],
-    ).toEqual({ retained: true, attempts: 1, finished_at: null });
-    await admin.query(
-      "UPDATE action_token SET created_at = now() - interval '2 hours', expires_at = now() - interval '1 hour' WHERE id = $1",
-      [second.tokenId],
-    );
-    await mail.dispatch();
-    expect(
-      (
-        await admin.query(
-          'SELECT encrypted_token, outcome FROM invitation_mail WHERE token_id = $1',
-          [second.tokenId],
-        )
-      ).rows[0],
-    ).toEqual({ encrypted_token: null, outcome: 'expired' });
+    ).toEqual({
+      encrypted_secret: null,
+      status: 'failed',
+      reason: 'secret-invalid',
+    });
+    const search = await fetch(
+      `http://127.0.0.1:58025/api/v1/search?query=${encodeURIComponent(
+        `to:${second.email}`,
+      )}`,
+    ).then((response) => response.json());
+    expect(search.messages).toHaveLength(0);
   });
 
-  it('reconciles a delivered message whose database acknowledgement rolled back, without claiming exactly-once mail', async () => {
+  it('reconciles a crash after the sink accepted the message, without claiming exactly-once mail', async () => {
     const fixture = await invite(false);
-    await admin.query('REVOKE UPDATE ON invitation_mail FROM aegis_worker');
-    await admin.query(
-      'GRANT UPDATE (attempts) ON invitation_mail TO aegis_worker',
-    );
-    try {
-      await expect(mail.dispatch()).rejects.toThrow(
-        'Local mail dispatch failed',
-      );
-    } finally {
-      await admin.query(
-        'REVOKE UPDATE (attempts) ON invitation_mail FROM aegis_worker',
-      );
-      await admin.query('GRANT UPDATE ON invitation_mail TO aegis_worker');
-    }
+    // The real local transport sends the message, then the process "dies"
+    // before the database acknowledgement commits. This is the honest crash
+    // window: the sink has a copy, the row is still queued, and no state is
+    // corrupted or half-written.
+    const sendThenCrash: NotificationTransport = async (mail) => {
+      await localMailTransport()(mail);
+      throw new Error('Synthetic crash after send');
+    };
+    // The transport throw is a *delivery* failure, not a crash of the caller: it
+    // is absorbed into the retry path, so the row stays queued with its secret
+    // and the next pass sends again. That is the honest crash-after-send window.
+    expect(
+      await dispatch({
+        only: fixture.notificationId,
+        transport: sendThenCrash,
+      }),
+    ).toMatchObject({ retried: 1, delivered: 0 });
     expect(
       (
         await admin.query(
-          'SELECT encrypted_token IS NOT NULL AS retained FROM invitation_mail WHERE token_id = $1',
-          [fixture.tokenId],
-        )
-      ).rows[0].retained,
-    ).toBe(true);
-    await mail.dispatch();
-    expect(
-      (
-        await admin.query(
-          'SELECT encrypted_token, outcome FROM invitation_mail WHERE token_id = $1',
+          'SELECT encrypted_secret IS NOT NULL AS retained, status FROM notification WHERE token_id = $1',
           [fixture.tokenId],
         )
       ).rows[0],
-    ).toEqual({ encrypted_token: null, outcome: 'delivered' });
-    const search = await fetch(
-      `http://127.0.0.1:58025/api/v1/search?query=${encodeURIComponent(`to:${fixture.email}`)}`,
-    ).then((response) => response.json());
-    expect(search.messages).toHaveLength(2);
+    ).toEqual({ retained: true, status: 'queued' });
+    expect(await mailbox(fixture.email)).toHaveLength(1);
+    // Recovery sends the same message a second time. Exactly-once external
+    // delivery is not claimed; the link stays single-use instead. The retry was
+    // scheduled with backoff, so make it due as the sweep would on its next pass.
+    await admin.query(
+      'UPDATE notification SET next_attempt_at = clock_timestamp() WHERE token_id = $1',
+      [fixture.tokenId],
+    );
+    await dispatch({ only: fixture.notificationId });
+    expect(
+      (
+        await admin.query(
+          'SELECT encrypted_secret, status FROM notification WHERE token_id = $1',
+          [fixture.tokenId],
+        )
+      ).rows[0],
+    ).toEqual({ encrypted_secret: null, status: 'sent' });
+    expect(await mailbox(fixture.email)).toHaveLength(2);
   });
 
   it('audits ineligible-account and persistent activation-throttle denials without consuming the token', async () => {

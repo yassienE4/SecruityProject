@@ -23,6 +23,7 @@ const routes = new Map([
   ['/api/privileges/requests', 'GET, POST'],
   ['/api/recovery/requests', 'GET, POST'],
   ['/api/recovery/complete', 'POST'],
+  ['/api/security/notifications', 'GET'],
   ['/api/credentials/password-reset', 'POST'],
   ['/api/accounts/lifecycle/suspend', 'POST'],
   ['/api/accounts/lifecycle/close', 'POST'],
