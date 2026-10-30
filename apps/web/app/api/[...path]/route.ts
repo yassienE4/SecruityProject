@@ -48,6 +48,9 @@ const routes = new Map([
   ['/api/grades/results', 'GET'],
   ['/api/grades/drafts', 'POST'],
   ['/api/amendments', 'GET, POST'],
+  ['/api/reports', 'GET'],
+  ['/api/reports/assessment', 'GET'],
+  ['/api/reports/exports', 'POST'],
 ]);
 
 /**
@@ -77,6 +80,12 @@ const jsonLimit = 16 * 1024;
 function allowedDisposition(disposition: string) {
   if (/[\r\n]/.test(disposition)) return false;
   if (disposition === 'attachment; filename="synthetic-resource.txt"')
+    return true;
+  // A generated report artifact is a server-named CSV: the only accepted shape is
+  // an ASCII name with a `.csv` suffix and no second parameter at all. A caller
+  // never chooses this name, so there is nothing here to sanitize *around* — the
+  // form is refused outright if it is not the one the export route writes.
+  if (/^attachment; filename="[A-Za-z0-9._-]{1,120}\.csv"$/.test(disposition))
     return true;
   // The RFC 5987 form is bound to exactly one value made of percent-encoded
   // octets and attr-chars. Excluding `;` and `"` is what stops a second
@@ -298,6 +307,12 @@ async function proxy(request: Request) {
       : undefined) ??
     (/^\/api\/amendments\/[0-9a-f-]{36}\/decision$/.test(url.pathname)
       ? 'POST'
+      : undefined) ??
+    (/^\/api\/reports\/aggregate\/[0-9a-f-]{36}$/.test(url.pathname)
+      ? 'GET'
+      : undefined) ??
+    (/^\/api\/reports\/exports\/[0-9a-f-]{36}\/download$/.test(url.pathname)
+      ? 'GET'
       : undefined) ??
     (/^\/api\/assignments\/[0-9a-f-]{36}$/.test(url.pathname)
       ? 'GET'

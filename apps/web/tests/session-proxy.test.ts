@@ -1007,6 +1007,155 @@ test('forwards only the allowlisted amendment routes', async () => {
   assert.equal(seen.length, forwardedBefore + 1);
 });
 
+test('forwards only the allowlisted report routes and relays a bounded CSV disposition', async () => {
+  const assignmentId = '10000000-0000-4000-8000-0000000000c1';
+  const exportId = '10000000-0000-4000-8000-0000000000c2';
+  const seen: string[] = [];
+  mockFetch(async (input) => {
+    seen.push(String(input));
+    return Response.json({ status: 'accepted' }, { status: 201 });
+  });
+
+  // The catalogue is one `GET`; a counted report names one assignment in the
+  // path; the assessment report and the export creation are each their own exact
+  // path. Nothing here is a prefix rule.
+  for (const path of [
+    '/api/reports',
+    `/api/reports/aggregate/${assignmentId}`,
+    '/api/reports/assessment',
+    '/api/reports/exports',
+    `/api/reports/exports/${exportId}/download`,
+  ]) {
+    const method =
+      path === '/api/reports/exports'
+        ? 'POST'
+        : path.endsWith('/download')
+          ? 'GET'
+          : 'GET';
+    const response =
+      method === 'POST'
+        ? await POST(
+            new Request(`http://127.0.0.1:3000${path}`, {
+              method: 'POST',
+              body: '{}',
+            }),
+          )
+        : await GET(new Request(`http://127.0.0.1:3000${path}`));
+    assert.equal(response.status, 201, `${method} ${path}`);
+    assert.equal(response.headers.get('cache-control'), 'private, no-store');
+  }
+  assert.equal(seen.length, 5);
+
+  // There is no generic export route: no path that exports a table, a filter, a
+  // format or an arbitrary scope reaches the backend at all.
+  const forwardedBefore = seen.length;
+  for (const [method, path, expected] of [
+    ['GET', '/api/reports/exports', 405],
+    ['GET', '/api/reports/export', 404],
+    ['POST', '/api/reports/export', 404],
+    ['GET', '/api/reports/roster', 404],
+    ['POST', '/api/reports/aggregate', 404],
+    ['POST', '/api/reports/assessment', 405],
+    ['GET', '/api/reports/catalogue', 404],
+    ['DELETE', `/api/reports/exports/${exportId}/download`, 405],
+    ['GET', `/api/reports/exports/${exportId}`, 404],
+    ['GET', '/api/reports/aggregate/not-an-identifier', 404],
+    ['POST', `/api/reports/exports/${exportId}/download`, 405],
+  ] as const) {
+    const response =
+      method === 'DELETE'
+        ? await PUT(new Request(`http://127.0.0.1:3000${path}`, { method }))
+        : method === 'GET'
+          ? await GET(new Request(`http://127.0.0.1:3000${path}`))
+          : await POST(new Request(`http://127.0.0.1:3000${path}`, { method }));
+    assert.equal(response.status, expected, `${method} ${path}`);
+    if (expected === 405)
+      assert.ok(
+        (response.headers.get('allow') ?? '').length > 0,
+        `${method} ${path} names the verb it allowed`,
+      );
+  }
+  assert.equal(seen.length, forwardedBefore);
+  mock.restoreAll();
+
+  // The generated artifact is a server-named CSV. Only that exact shape is
+  // relayed; an inline disposition, a path, a second parameter or another
+  // extension is dropped even when the backend sent it.
+  const artifact =
+    'attachment; filename="aegis-assessment-roster-' + exportId + '.csv"';
+  mockFetch(
+    async () =>
+      new Response('personId,displayName\r\n', {
+        headers: {
+          'Content-Type': 'text/csv; charset=utf-8',
+          'Content-Disposition': artifact,
+          'X-Content-Type-Options': 'nosniff',
+        },
+      }),
+  );
+  const served = await GET(
+    new Request(
+      `http://127.0.0.1:3000/api/reports/exports/${exportId}/download`,
+    ),
+  );
+  assert.equal(served.status, 200);
+  assert.equal(served.headers.get('content-disposition'), artifact);
+  assert.equal(served.headers.get('x-content-type-options'), 'nosniff');
+  assert.equal(served.headers.get('cache-control'), 'private, no-store');
+  assert.equal(await served.text(), 'personId,displayName\r\n');
+  mock.restoreAll();
+
+  for (const rejected of [
+    'inline; filename="aegis-assessment-roster.csv"',
+    'attachment; filename="../../etc/passwd.csv"',
+    'attachment; filename="roster.html"',
+    `attachment; filename="${exportId}.csv"; filename*=UTF-8''second.csv`,
+  ]) {
+    mock.restoreAll();
+    mockFetch(
+      async () =>
+        new Response('{}', { headers: { 'Content-Disposition': rejected } }),
+    );
+    const refused = await GET(
+      new Request(
+        `http://127.0.0.1:3000/api/reports/exports/${exportId}/download`,
+      ),
+    );
+    assert.equal(refused.status, 200, rejected);
+    assert.equal(refused.headers.get('content-disposition'), null, rejected);
+  }
+  mock.restoreAll();
+
+  // A header carrying a line break is refused by the fetch constructor itself;
+  // whichever way it fails, the proxy never relays a disposition or a second
+  // header through it.
+  mockFetch(async () => {
+    const headers = new Headers();
+    headers.set('Content-Disposition', 'attachment; filename="roster.csv"');
+    try {
+      headers.set(
+        'Content-Disposition',
+        'attachment; filename="a.csv"\r\nX-Injected: 1',
+      );
+    } catch {
+      // Node refuses the value outright; the response then carries no
+      // disposition at all, which is the same outcome the proxy enforces.
+    }
+    return new Response('{}', { headers });
+  });
+  const lineBreak = await GET(
+    new Request(
+      `http://127.0.0.1:3000/api/reports/exports/${exportId}/download`,
+    ),
+  );
+  assert.notEqual(
+    lineBreak.headers.get('x-injected'),
+    '1',
+    'a header line break is never relayed',
+  );
+  mock.restoreAll();
+});
+
 test('relays only the documented attachment dispositions and never other download headers', async () => {
   const fileId = '10000000-0000-4000-8000-0000000000ab';
   const approved =

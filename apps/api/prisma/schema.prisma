@@ -123,6 +123,7 @@ model UserAccount {
   publishedGrades       GradePublication[]     @relation("GradePublicationPublisher")
   requestedAmendments   GradeAmendment[]       @relation("GradeAmendmentRequester")
   decidedAmendments     GradeAmendment[]       @relation("GradeAmendmentDecider")
+  requestedReportExports ReportExport[]        @relation("ReportExportRequester")
 
   @@unique([id, personId])
   @@index([personId])
@@ -573,6 +574,7 @@ model Assignment {
   extensions          Extension[]
   attempts            SubmissionAttempt[]
   grades              Grade[]
+  reportExports       ReportExport[]
 
   @@unique([id, offeringId])
   @@index([offeringId, dueAt])
@@ -954,4 +956,45 @@ model GradeAmendment {
   @@index([gradeId, expectedRevision], map: "grade_amendment_grade")
   @@index([requestedBy], map: "grade_amendment_requester")
   @@map("grade_amendment")
+}
+
+/// The immutable oversight record of one generated export.
+///
+/// This row answers "who exported which reviewed view of which assignment, how
+/// many rows and when" and nothing else: it carries no student name, no mark and
+/// no artifact. The bytes live in `ReportExportBody`, so auditing an export can
+/// never become a second copy of the report. `view` is constrained by the
+/// database to the reviewed set, and the guard refuses any UPDATE or DELETE —
+/// re-running an export appends a new record rather than rewriting history.
+model ReportExport {
+  id            String            @id @db.Uuid
+  view          String            @db.VarChar(40)
+  assignmentId  String            @map("assignment_id") @db.Uuid
+  offeringId    String            @map("offering_id") @db.Uuid
+  requestedBy   String            @map("requested_by") @db.Uuid
+  rowCount      Int               @map("row_count")
+  contentSha256 String            @map("content_sha256") @db.Char(64)
+  createdAt     DateTime          @default(dbgenerated("clock_timestamp()")) @map("created_at") @db.Timestamptz
+  expiresAt     DateTime          @map("expires_at") @db.Timestamptz
+  assignment    Assignment        @relation(fields: [assignmentId, offeringId], references: [id, offeringId], onDelete: Restrict, onUpdate: NoAction)
+  requester     UserAccount       @relation("ReportExportRequester", fields: [requestedBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  body          ReportExportBody?
+
+  @@index([requestedBy, createdAt(sort: Desc)], map: "report_export_requester")
+  @@index([offeringId, createdAt(sort: Desc)], map: "report_export_offering")
+  @@map("report_export")
+}
+
+/// The artifact itself, deliberately in a sibling table.
+///
+/// Keeping the body out of the oversight record makes "audit the export without
+/// storing the report body" a property of the schema rather than a convention a
+/// future query could forget. The column is bounded, the guard refuses UPDATE and
+/// DELETE, and an artifact expires with its record.
+model ReportExportBody {
+  exportId    String       @id @map("export_id") @db.Uuid
+  contentText String       @map("content_text")
+  export      ReportExport @relation(fields: [exportId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+  @@map("report_export_body")
 }
