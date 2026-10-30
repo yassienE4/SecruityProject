@@ -30,6 +30,7 @@ import {
   workerPool,
   deliver,
 } from '../helpers/notifications';
+import { resetAttemptLedger } from '../helpers/attempts';
 
 const password = 'river lantern cotton orbit 472!';
 
@@ -54,6 +55,10 @@ describe('reliable security notifications through real PostgreSQL and local mail
       throw new Error('Disposable database required');
     admin = new Pool({ connectionString: environment.MIGRATION_DATABASE_URL });
     runtime = await createApplication();
+    // Same reason as the announcements suite: the activation ledger is keyed on
+    // the loopback address and shared by every spec, so clear it before creating
+    // actors rather than inheriting whatever a larger spec spent.
+    await resetAttemptLedger(admin);
     worker = workerPool(environment.WORKER_DATABASE_URL);
   });
   afterAll(async () => {

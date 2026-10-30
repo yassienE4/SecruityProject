@@ -6,6 +6,7 @@ import { generateSync } from 'otplib';
 import { createApplication } from '../../src/create-app';
 import { readEnvironment } from '../../src/environment';
 import { tokenDigest } from '../../src/invitation-crypto';
+import { resetAttemptLedger } from '../helpers/attempts';
 import {
   seedAcademicTerm,
   seedCourse,
@@ -49,6 +50,15 @@ describe('scoped plain-text announcements through HTTP and real PostgreSQL', () 
       throw new Error('Disposable database required');
     admin = new Pool({ connectionString: environment.MIGRATION_DATABASE_URL });
     runtime = await createApplication();
+    // Every integration suite activates synthetic actors from the same loopback
+    // address and shares the per-address activation ledger (30 per 15 minutes).
+    // Jest runs the largest spec file first, so adding a big spec to the suite
+    // reorders the runs and a later suite can inherit an already-spent bucket —
+    // an ordering failure that looks like a product regression. Clear it here,
+    // before any actor is created. The limiter itself is unchanged and is still
+    // asserted directly, including an exhausted bucket, in the invitation and
+    // MFA suites.
+    await resetAttemptLedger(admin);
     publisher = await actor('Synthetic announcement publisher');
     reader = await actor('Synthetic announcement reader');
     outsider = await actor('Synthetic unrelated reader');
