@@ -92,7 +92,12 @@ model UserAccount {
   authoredAnnouncements Announcement[]         @relation("AnnouncementAuthor")
   publishedAnnouncements Announcement[]        @relation("AnnouncementPublisher")
   retiredAnnouncements  Announcement[]         @relation("AnnouncementRetirer")
+  enrollments           Enrollment[]           @relation("EnrollmentAccount")
+  enrollmentsChanged    Enrollment[]           @relation("EnrollmentChangedBy")
+  teachingAssignments   TeachingAssignment[]   @relation("TeachingAccount")
+  teachingChanged       TeachingAssignment[]   @relation("TeachingChangedBy")
 
+  @@unique([id, personId])
   @@index([personId])
   @@map("user_account")
 }
@@ -337,6 +342,8 @@ model Offering {
   course               Course             @relation(fields: [courseId], references: [id], onDelete: Restrict, onUpdate: NoAction)
   term                 AcademicTerm       @relation(fields: [termId], references: [id], onDelete: Restrict, onUpdate: NoAction)
   orgUnit              OrgUnit            @relation(fields: [orgUnitId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  enrollments          Enrollment[]
+  teachingAssignments  TeachingAssignment[]
 
   @@unique([courseId, termId, sectionCode])
   @@index([orgUnitId, status])
@@ -477,9 +484,51 @@ model PermissionRelationship {
   revokedAt  DateTime?          @map("revoked_at") @db.Timestamptz
   person     Person             @relation(fields: [personId], references: [id], onDelete: Restrict, onUpdate: NoAction)
   offering   PermissionOffering @relation(fields: [offeringId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  enrollment Enrollment?
+  teaching   TeachingAssignment?
 
   @@index([personId, offeringId, kind], map: "permission_relationship_lookup")
   @@map("permission_relationship")
+}
+
+model Enrollment {
+  id             String                 @id @db.Uuid
+  relationshipId String                 @unique @map("relationship_id") @db.Uuid
+  offeringId     String                 @map("offering_id") @db.Uuid
+  userId         String                 @map("user_id") @db.Uuid
+  personId       String                 @map("person_id") @db.Uuid
+  status         String                 @default("ENROLLED") @db.VarChar(16)
+  enrolledAt     DateTime               @default(dbgenerated("clock_timestamp()")) @map("enrolled_at") @db.Timestamptz
+  withdrawnAt    DateTime?              @map("withdrawn_at") @db.Timestamptz
+  changedBy      String                 @map("changed_by") @db.Uuid
+  version        Int                    @default(0)
+  relationship   PermissionRelationship @relation(fields: [relationshipId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  offering       Offering               @relation(fields: [offeringId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  account        UserAccount            @relation("EnrollmentAccount", fields: [userId, personId], references: [id, personId], onDelete: Restrict, onUpdate: NoAction)
+  changedByUser  UserAccount            @relation("EnrollmentChangedBy", fields: [changedBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+  @@index([offeringId, status])
+  @@map("enrollment")
+}
+
+model TeachingAssignment {
+  id             String                 @id @db.Uuid
+  relationshipId String                 @unique @map("relationship_id") @db.Uuid
+  offeringId     String                 @map("offering_id") @db.Uuid
+  userId         String                 @map("user_id") @db.Uuid
+  personId       String                 @map("person_id") @db.Uuid
+  duty           String                 @db.VarChar(32)
+  assignedAt     DateTime               @default(dbgenerated("clock_timestamp()")) @map("assigned_at") @db.Timestamptz
+  revokedAt      DateTime?              @map("revoked_at") @db.Timestamptz
+  changedBy      String                 @map("changed_by") @db.Uuid
+  version        Int                    @default(0)
+  relationship   PermissionRelationship @relation(fields: [relationshipId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  offering       Offering               @relation(fields: [offeringId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  account        UserAccount            @relation("TeachingAccount", fields: [userId, personId], references: [id, personId], onDelete: Restrict, onUpdate: NoAction)
+  changedByUser  UserAccount            @relation("TeachingChangedBy", fields: [changedBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+  @@index([offeringId, revokedAt])
+  @@map("teaching_assignment")
 }
 
 model PermissionResource {

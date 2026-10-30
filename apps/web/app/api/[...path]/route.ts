@@ -31,6 +31,7 @@ const routes = new Map([
   ['/api/catalog', 'GET'],
   ['/api/announcements', 'GET, POST'],
   ['/api/announcements/managed', 'GET'],
+  ['/api/memberships', 'GET'],
 ]);
 
 function privateHeaders() {
@@ -148,6 +149,29 @@ async function proxy(request: Request) {
       ? 'GET'
       : undefined) ??
     (/^\/api\/announcements\/[0-9a-f-]{36}\/(update|publish|retire)$/.test(
+      url.pathname,
+    )
+      ? 'POST'
+      : undefined) ??
+    (/^\/api\/memberships\/offerings\/[0-9a-f-]{36}$/.test(url.pathname)
+      ? 'GET'
+      : undefined) ??
+    (/^\/api\/memberships\/offerings\/[0-9a-f-]{36}\/enrollments$/.test(
+      url.pathname,
+    )
+      ? 'POST'
+      : undefined) ??
+    (/^\/api\/memberships\/offerings\/[0-9a-f-]{36}\/enrollments\/[0-9a-f-]{36}\/withdraw$/.test(
+      url.pathname,
+    )
+      ? 'POST'
+      : undefined) ??
+    (/^\/api\/memberships\/offerings\/[0-9a-f-]{36}\/teaching$/.test(
+      url.pathname,
+    )
+      ? 'POST'
+      : undefined) ??
+    (/^\/api\/memberships\/offerings\/[0-9a-f-]{36}\/teaching\/[0-9a-f-]{36}\/revoke$/.test(
       url.pathname,
     )
       ? 'POST'

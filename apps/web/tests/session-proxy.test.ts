@@ -354,6 +354,81 @@ test('forwards only the allowlisted announcement routes and rejects others', asy
   }
 });
 
+test('forwards only the allowlisted membership routes and rejects others', async () => {
+  const offeringId = '10000000-0000-4000-8000-000000000001';
+  const enrollmentId = '10000000-0000-4000-8000-000000000002';
+  const seen: string[] = [];
+  mockFetch(async (input) => {
+    seen.push(String(input));
+    return Response.json({ status: 'accepted' }, { status: 201 });
+  });
+  const allowed: readonly (readonly [string, string])[] = [
+    ['GET', '/api/memberships'],
+    ['GET', `/api/memberships/offerings/${offeringId}`],
+    ['POST', `/api/memberships/offerings/${offeringId}/enrollments`],
+    [
+      'POST',
+      `/api/memberships/offerings/${offeringId}/enrollments/${enrollmentId}/withdraw`,
+    ],
+    ['POST', `/api/memberships/offerings/${offeringId}/teaching`],
+    [
+      'POST',
+      `/api/memberships/offerings/${offeringId}/teaching/${enrollmentId}/revoke`,
+    ],
+  ];
+  for (const [method, path] of allowed) {
+    const response =
+      method === 'GET'
+        ? await GET(new Request(`http://127.0.0.1:3000${path}`))
+        : await POST(
+            new Request(`http://127.0.0.1:3000${path}`, {
+              method,
+              body: '{}',
+            }),
+          );
+    assert.equal(response.status, 201, `${method} ${path}`);
+    assert.equal(response.headers.get('cache-control'), 'private, no-store');
+  }
+  assert.equal(seen.length, allowed.length);
+  assert.equal(seen[0], 'http://127.0.0.1:3001/api/memberships');
+  assert.equal(
+    seen[1],
+    `http://127.0.0.1:3001/api/memberships/offerings/${offeringId}`,
+  );
+  // There is no account directory, no address lookup and no free-form
+  // membership sub-resource to leak through the presentation proxy.
+  const rejected: readonly (readonly [string, string])[] = [
+    ['GET', '/api/memberships/accounts'],
+    ['GET', `/api/memberships/lookup?email=synthetic%40example.invalid`],
+    ['POST', `/api/memberships/offerings/${offeringId}`],
+    [
+      'POST',
+      `/api/memberships/offerings/${offeringId}/teaching/${enrollmentId}/update`,
+    ],
+    [
+      'POST',
+      `/api/memberships/offerings/${offeringId}/enrollments/${enrollmentId}`,
+    ],
+    ['DELETE', `/api/memberships/offerings/${offeringId}/enrollments`],
+  ];
+  for (const [method, path] of rejected) {
+    const forwardedBefore = seen.length;
+    const response =
+      method === 'DELETE'
+        ? await PUT(new Request(`http://127.0.0.1:3000${path}`, { method }))
+        : method === 'GET'
+          ? await GET(new Request(`http://127.0.0.1:3000${path}`))
+          : await POST(
+              new Request(`http://127.0.0.1:3000${path}`, {
+                method,
+                body: '{}',
+              }),
+            );
+    assert.ok(response.status === 404 || response.status === 405, path);
+    assert.equal(seen.length, forwardedBefore, path);
+  }
+});
+
 test('preserves individual session Set-Cookie headers including logout expiry, not arbitrary response context', async () => {
   const cookies = [
     'aegis.local-session=rotated; Path=/; HttpOnly; SameSite=Lax',

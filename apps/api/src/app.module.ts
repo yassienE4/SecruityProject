@@ -13,6 +13,8 @@ import { PermissionProbeController } from './permission-probe.controller';
 import { PermissionsService } from './permissions.service';
 import { CatalogController } from './catalog.controller';
 import { CatalogService } from './catalog.service';
+import { MembershipController } from './membership.controller';
+import { MembershipService } from './membership.service';
 import { PrivilegesController } from './privileges.controller';
 import { PrivilegesService } from './privileges.service';
 import {
@@ -33,6 +35,7 @@ import { AnnouncementService } from './announcement.service';
     LearningController,
     PermissionProbeController,
     CatalogController,
+    MembershipController,
     PrivilegesController,
     RecoveryController,
     CredentialController,
@@ -46,6 +49,7 @@ import { AnnouncementService } from './announcement.service';
     MfaService,
     PermissionsService,
     CatalogService,
+    MembershipService,
     PrivilegesService,
     RecoveryService,
     AnnouncementService,
