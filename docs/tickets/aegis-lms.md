@@ -64,3 +64,24 @@ Numbers in the first column are approved slice numbers, not GitHub issue numbers
 ## Publication artifacts
 
 Issue descriptions contain the approved behavior, concrete acceptance checklists, workflow-level verification expectations, B/E traceability and execution boundaries. No application implementation, deployment, commit, branch or recurring schedule was performed as part of this ticket-publication task.
+
+## Brief 2026/27 additions (1 November 2026)
+
+The coursework brief changed after publication (see issue #1, section "Brief 2026/27 alignment", and [ADR 0001](../adr/0001-adopt-simpsons-university-scenario.md)). Eight new native sub-issues were added under #1, and ten open tickets received an appended "Amendment — Brief 2026/27" section; their original criteria were preserved. Read back on 1 November 2026: #1 has 42 sub-issues, and the dependency sets below match GitHub. Linear synchronization has not been verified.
+
+| Slice | GitHub issue | Title | Blocked by | Triage |
+| ----- | ------------ | ----- | ---------- | ------ |
+| N1 | [#36](https://github.com/yassienE4/SecruityProject/issues/36) | Align working docs with the 2026/27 brief | None | `ready-for-agent` |
+| N2 | [#37](https://github.com/yassienE4/SecruityProject/issues/37) | Simpsons University demo dataset | None | `ready-for-agent` |
+| N3 | [#38](https://github.com/yassienE4/SecruityProject/issues/38) | Scenario baseline and compliance mapping | None | `ready-for-agent` |
+| N4 | [#39](https://github.com/yassienE4/SecruityProject/issues/39) | Risk assessment and Risk Register and Treatment Plan | [#38](https://github.com/yassienE4/SecruityProject/issues/38) | `ready-for-agent` |
+| N5 | [#40](https://github.com/yassienE4/SecruityProject/issues/40) | Mitigation plan and data-center and cloud recommendations | [#39](https://github.com/yassienE4/SecruityProject/issues/39) | `ready-for-agent` |
+| N6 | [#41](https://github.com/yassienE4/SecruityProject/issues/41) | Critical evaluation of authentication, encryption and assessment approaches | [#39](https://github.com/yassienE4/SecruityProject/issues/39) | `ready-for-agent` |
+| N7 | [#42](https://github.com/yassienE4/SecruityProject/issues/42) | Security Evaluation Report | [#40](https://github.com/yassienE4/SecruityProject/issues/40), [#41](https://github.com/yassienE4/SecruityProject/issues/41), [#31](https://github.com/yassienE4/SecruityProject/issues/31) | `ready-for-human` |
+| N8 | [#43](https://github.com/yassienE4/SecruityProject/issues/43) | Presentation and recorded demo | [#42](https://github.com/yassienE4/SecruityProject/issues/42), [#37](https://github.com/yassienE4/SecruityProject/issues/37) | `ready-for-human` |
+
+**Amended open tickets:** #3 (narrowed to the Contabo, B2, domain and monitoring decisions plus the actual checkout cost), #26 (Contabo and the VNC recovery path), #27 (GitHub Actions, DNS-only TLS, demo dataset), #28 (reduced), #29 (B2 EU), #30 (restore to a local VM), #31 (named tools, manual code review, re-recording the 21 missing artifacts, `check:evidence`), #32 (k6 at 50 sessions, now also blocked by #37), #34 (two tabletops and a ransomware-and-restore drill), #35 (now blocked by #42 and #43 instead of #33; rubric and dates filled in).
+
+**Closed:** #33 as not planned (`wontfix`). Real evaluator access is not required by the brief and is reported as a disclosed limitation.
+
+**Priority to the 29 November 2026 freeze:** report-first (#38 → #39 → #40 and #41), then #31. Infrastructure must-haves are #26, #27, #29 and #31; should-haves are #28, #30 and #32; #34 is a could-have. #36 and #37 can run in parallel at any time.

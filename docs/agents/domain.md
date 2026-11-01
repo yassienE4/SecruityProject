@@ -27,6 +27,8 @@ This is a multi-context repo:
         └── docs/adr/                  ← web-specific decisions
 ```
 
+`docs/coursework/GLOSSARY.md` holds the assessment-scenario context (Simpsons University, infrastructure, risk vocabulary). Read it before writing report, risk-register or presentation material.
+
 ## Use the glossary's vocabulary
 
 When your output names a domain concept in an issue title, refactor proposal, hypothesis, or test name, use the term defined in the relevant glossary. Don't drift to synonyms the glossary explicitly avoids.

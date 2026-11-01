@@ -4,13 +4,71 @@
 **Specification date:** 20 October 2026  
 **Author / student code / institution:** [TO BE PROVIDED BEFORE ASSESSED SUBMISSION]  
 **Actual operator / privacy contact:** [TO BE CONFIRMED WITH THE INSTITUTION]  
-**Delivery:** solo coursework; final deadline approximately December 2026, exact date and intermediate milestones unannounced  
+**Delivery:** solo coursework; due **13 December 2026** under the 2026/27 brief (see "Brief 2026/27 alignment"; the approximate-December wording elsewhere is superseded)  
 **Testing seams:** confirmed by the user on 20 October 2026  
 **Intended tracker:** GitHub Issues in yassienE4/SecruityProject, per the user's explicit publication instruction; intended triage label `ready-for-agent`
 
 **Publication status:** published and verified on 20 October 2026 as GitHub issue #1: https://github.com/yassienE4/SecruityProject/issues/1; `ready-for-agent` applied; downstream Linear synchronization not independently verified
 
 This specification synthesizes the approved design and Q1–Q62 decisions. It is not a new proposal, a claim that all features exist, or permission to provision infrastructure. Q62 authorizes local compatibility checks, implementation and tests using synthetic data only. Publishing this specification to the issue tracker does not authorize purchases, external provisioning/deployment, real-user access or persistent agent schedules. The intended triage label applies to implementation within those boundaries; human-gated work remains gated.
+
+## Brief 2026/27 alignment
+
+**Recorded:** 1 November 2026. **Source:** the KH6000CMD 2026/27 assignment brief (handed out 27 October 2026, due **13 December 2026** on Moodle, individual, 100% of the module mark). **Decision record:** [ADR 0001](../adr/0001-adopt-simpsons-university-scenario.md); vocabulary in [`docs/coursework/GLOSSARY.md`](../coursework/GLOSSARY.md).
+
+The brief changed after this specification and the Milestone-1 proposal were written. **Where this section conflicts with the rest of the specification, this section wins.** Every proposal commitment that does not conflict with the brief still stands. The submitted Milestone-1 proposal stays frozen as a historical record. The report explains each change instead of rewriting it.
+
+### Scenario and compliance
+
+- Aegis LMS is the LMS of **Simpsons University**, a fictional mid-sized university whose location is not stated. The author writes as its **CISO**. This replaces "one fictional Egyptian university".
+- The **compliance baseline** is **GDPR, FERPA and applicable state-specific privacy laws**, which the brief makes mandatory. This replaces the Egypt PDPL baseline and the earlier "do not assert GDPR/FERPA" rule. No certification or verified compliance is claimed.
+- The implemented Arabic-and-English notices stay as a feature but are no longer driven by an Egyptian legal requirement.
+- **Labelled baseline assumptions:** about 12,000 students and 1,000 staff; one main on-prem data center; the 1 TB of storage about 90% used, with data growing about 25% a year; EU-only cloud regions. The brief gives no budget, so costs use relative bands (Low, Medium, High) backed by indicative public list prices.
+
+### Scenario production versus the demo environment
+
+- **Scenario production:** Aegis LMS is a **critical workload** in the expanding on-prem data center. Cloud carries **non-critical workloads** only: **encrypted backup copies** (ciphertext only, with the keys on-prem), uptime monitoring and alerting. The **recovery site** is an EU cloud "pilot light". It runs Aegis LMS only after a formally declared disaster, for a limited time, and is the single documented exception. The proposal's controls (VPN-only administration, LUKS2, Coraza WAF, restic, segmentation) carry over as data-center design. The single VPS with no high availability is no longer the target architecture.
+- **Demo environment:** one **Contabo Cloud VPS 4** (4 vCPU, 8 GB, 100 GB SSD) in an EU region, on a 1-month prepaid term, running Ubuntu 24.04 LTS. It stands in for one data-center host. The owner purchases it and adds a dedicated agent SSH key that can be revoked afterwards. The owner authorized hardening, synthetic deployment and external security scanning of that host on 1 November 2026. Contabo's VNC console is the documented lockout recovery path.
+- Supporting services:
+  - A cheap project-owned domain with DNS-only records and Let's Encrypt.
+  - Mailpit only (reachable over WireGuard, no external email delivery).
+  - restic and the audit export to **Backblaze B2 EU**, a separate provider, using a key restricted to one bucket.
+  - **UptimeRobot** for HTTPS checks and **healthchecks.io** for backup and export heartbeats.
+  - **GitHub Actions** CI on the private repository, with manual deploy approval.
+- The public demo holds synthetic accounts only: no registration, `noindex`, and no marker logins. Real evaluator access (#33) is **not planned**.
+- The clean-host restore runs on a **local Linux VM**.
+
+### Deliverables and marks
+
+| Brief deliverable / criterion | Weight | Where it is delivered |
+| --- | --- | --- |
+| Risk assessment | 25% | N3 scenario baseline, N4 risk assessment |
+| Mitigation plan and data-center/cloud recommendations | 20% | N5 |
+| Build web application | 20% | Closed slices #2, #4–#25, plus N2 demo dataset |
+| Security testing (vulnerability scanning, code review) | 20% | #31 |
+| Presentation and reporting | 15% | N7 report, N8 presentation |
+| Risk Register and Treatment Plan | — | N4 (.xlsx, about 26 risks) |
+| All code files | — | Repository archive with N7 |
+| Learning outcomes 1 and 2 (critical evaluation) | — | N6 |
+
+- **Risk method:** NIST SP 800-39 / 800-30 r1 with the local 5×5 matrix. The severity bands are now **Low (1–4), Medium (5–9), High (10–16) and Critical (17–25)**, with "Moderate" renamed "Medium". The mitigation plan covers Critical, High and Medium. Keep R01–R14, re-scored, and add about 12 Simpsons infrastructure, cloud, business-continuity and regulatory risks. **Risk owners** are named fictional Simpsons roles, not real appointments.
+- **Security testing:**
+  - Tools: OWASP ZAP (baseline and authenticated full scan), Semgrep, Trivy, Gitleaks and `pnpm audit`, plus a manual code review against the selected ASVS 5.0.0 requirements and the OWASP Top 10, written up as a findings table.
+  - Re-run and re-record the 21 missing evidence logs, marked as captured later, and add a `pnpm check:evidence` guard.
+- **Report:** a .docx and PDF structured by the brief's marking criteria. APA 7th edition referencing, an AI-assistance statement, and no fixed length.
+  - The author writes and owns the analytical argument.
+  - Agents supply code, evidence, tables, diagrams, outlines and draft sections for the author to revise.
+- **Presentation:** a 12–15 slide .pptx with an embedded 3–4 minute recorded demo as a fallback.
+
+### Schedule
+
+Work report-first: N3–N6 first, then #31, then the remaining infrastructure, then N7–N8. **Code and testing freeze: 29 November 2026. Full draft: 6 December 2026. Submit by 11 December 2026.** Infrastructure priority:
+
+- **Must-have:** #26, #27, #29, #31.
+- **Should-have:** #28 (reduced), #30 (local VM restore), #32 (k6 at 50 sessions).
+- **Could-have:** #34 (two tabletop exercises plus a ransomware-and-restore drill).
+
+Anything unfinished at the freeze becomes a **disclosed limitation** in the report.
 
 ## Problem Statement
 
