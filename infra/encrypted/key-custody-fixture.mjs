@@ -27,7 +27,7 @@ import {
   KeyRegistryError,
   loadKeyring,
   parseKeyring,
-} from '../../apps/api/dist/keyring.js';
+} from '../../apps/api/src/keyring.ts';
 
 const workdir = resolve(process.argv[2] ?? '.local/key-custody-fixture');
 const live = join(workdir, 'live');
