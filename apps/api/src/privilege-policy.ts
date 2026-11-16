@@ -42,6 +42,10 @@ export function privilegePermissionKind(action: string) {
   // satisfied by a governance/grade/attempt grant that was authorized for a
   // different purpose — and vice versa.
   if (action.startsWith('report.')) return 'report';
+  // Match the authoring predicates used by the learning-resource services.
+  // A governed instructor grant must be usable without a fixture-only grant.
+  if (action.startsWith('material.')) return 'material';
+  if (action.startsWith('announcement.')) return 'announcement';
   if (action === 'learning.read') return 'learning';
   if (/^(organization|catalog|term|offering)\./.test(action)) return 'catalog';
   if (/^(enrollment|teaching)\./.test(action)) return 'membership';

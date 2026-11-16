@@ -12,7 +12,8 @@
     "db:seed": "tsx scripts/seed.ts",
     "benchmark:passwords": "tsx scripts/benchmark-passwords.ts",
     "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js --runInBand --testPathPatterns=unit",
-    "test:integration": "node --experimental-vm-modules node_modules/jest/bin/jest.js --runInBand --testPathPatterns=integration"
+    "test:integration": "node --experimental-vm-modules node_modules/jest/bin/jest.js --runInBand --testPathPatterns=integration",
+    "db:seed:demo": "tsx scripts/seed-demo.ts"
   },
   "dependencies": {
     "@nestjs/common": "12.1.3",

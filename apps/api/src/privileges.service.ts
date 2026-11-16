@@ -18,6 +18,7 @@ import {
   type PrivilegePayload,
 } from './privilege-policy';
 import { roleActions } from './permission-catalog';
+import { persistRoleGrant } from './role-grant';
 
 type Transaction = Prisma.TransactionClient;
 type Delegation = {
@@ -415,21 +416,14 @@ export class PrivilegesService {
             previous.id,
           );
         }
-        await transaction.$executeRaw`INSERT INTO role_assignment(id,user_id,role_id,scope_type,org_unit_id,offering_id,valid_from)
-          VALUES (${assignmentId}::uuid,${request.targetUserId}::uuid,(SELECT id FROM role WHERE code=${request.roleCode}),${request.scopeType}::"ScopeType",
-          ${request.scopeType === 'ORG_UNIT' ? request.scopeId : null}::uuid,${request.scopeType === 'OFFERING' ? request.scopeId : null}::uuid,clock_timestamp())`;
-        for (const action of roleActions[request.roleCode]) {
-          await transaction.$executeRaw`INSERT INTO permission_grant(id,assignment_id,action,resource_kind)
-            VALUES (${randomUUID()}::uuid,${assignmentId}::uuid,${action},${privilegePermissionKind(action)})`;
-        }
-        await transaction.$executeRaw`UPDATE user_account SET auth_version=auth_version+1 WHERE id=${request.targetUserId}::uuid`;
-        await transaction.$executeRaw`UPDATE mfa_challenge SET revoked_at=clock_timestamp() WHERE user_id=${request.targetUserId}::uuid AND revoked_at IS NULL`;
-        await this.audit(
-          transaction,
-          'privilege.granted',
-          approver.userId,
-          assignmentId,
-        );
+        await persistRoleGrant(transaction, {
+          id: assignmentId,
+          userId: request.targetUserId,
+          roleCode: request.roleCode,
+          scopeType: request.scopeType,
+          scopeId: request.scopeId ?? '',
+          actorId: approver.userId,
+        });
       }
       await transaction.$executeRaw`UPDATE privilege_request SET status=${input.decision === 'APPROVE' ? 'APPROVED' : 'DENIED'},version=version+1,
         decided_by=${approver.userId}::uuid,decided_at=clock_timestamp(),assignment_id=${assignmentId}::uuid WHERE id=${id}::uuid`;

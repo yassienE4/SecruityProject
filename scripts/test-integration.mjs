@@ -136,15 +136,72 @@ try {
     ],
     60000,
   );
-  if (process.argv.includes('--browser')) {
+  const runDemo = () =>
+    runCommand(
+      'pnpm',
+      [
+        '--filter',
+        '@aegis/api',
+        'exec',
+        'node',
+        '--experimental-vm-modules',
+        'node_modules/jest/bin/jest.js',
+        '--runInBand',
+        '--runTestsByPath',
+        'test/integration/demo-seed.spec.ts',
+      ],
+      {
+        env: { ...environment, AEGIS_SYNTHETIC_DEMO: '1' },
+        signal: controller.signal,
+        timeout: 360000,
+      },
+    );
+  if (process.argv.includes('--demo-only')) {
+    await runDemo();
+  } else if (process.argv.includes('--browser')) {
     await run('pnpm', ['exec', 'playwright', 'test'], 300000);
   } else {
-    await run('pnpm', ['--filter', '@aegis/api', 'test:integration'], 600000);
+    await run(
+      'pnpm',
+      [
+        '--filter',
+        '@aegis/api',
+        'test:integration',
+        '--testPathIgnorePatterns=demo-seed.spec',
+      ],
+      600000,
+    );
     await run(
       'pnpm',
       ['--filter', '@aegis/api', 'exec', 'tsx', 'scripts/check-queue.ts'],
       120000,
     );
+    // The demo is a separate operator dataset. Give its API acceptance test a
+    // fresh database, so no neutral fixture is renamed or made scenario-specific.
+    await run(
+      'docker',
+      [...compose, 'rm', '--stop', '--force', 'postgres-test'],
+      60000,
+    );
+    await run(
+      'docker',
+      [
+        ...compose,
+        'up',
+        '-d',
+        '--wait',
+        '--wait-timeout',
+        '120',
+        'postgres-test',
+      ],
+      150000,
+    );
+    await run('pnpm', ['--filter', '@aegis/api', 'db:migrate'], 90000);
+    await run('pnpm', ['--filter', '@aegis/api', 'db:migrate'], 90000);
+    await run('pnpm', ['db:seed'], 30000);
+    rmSync(privateFilesDirectory, { recursive: true, force: true });
+    mkdirSync(privateFilesDirectory, { recursive: true, mode: 0o700 });
+    await runDemo();
   }
 } catch (error) {
   console.error(error.message);
