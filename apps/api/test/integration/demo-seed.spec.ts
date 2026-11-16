@@ -94,6 +94,13 @@ describe('Simpsons University demo command against real PostgreSQL', () => {
       seedDemo({ credentialsFile }),
     ]);
     expect(
+      attempts.map((attempt) =>
+        attempt.status === 'fulfilled'
+          ? 'complete'
+          : `rejected: ${attempt.reason instanceof Error ? attempt.reason.message : 'unknown seed failure'}`,
+      ),
+    ).toContain('complete');
+    expect(
       attempts.filter((attempt) => attempt.status === 'fulfilled').length,
     ).toBe(1);
     expect(
@@ -186,6 +193,48 @@ describe('Simpsons University demo command against real PostgreSQL', () => {
     )?.id;
     await student.browser
       .get(`/api/memberships/offerings/${forbidden}`)
+      .expect(403);
+    const director = await login(accounts[3]!);
+    const all = (await director.browser.get('/api/catalog').expect(200)).body;
+    const instructorForeign = all.offerings.find(
+      (item: { id: string }) =>
+        !teaching.body.teaching.some(
+          (duty: { offeringId: string }) => duty.offeringId === item.id,
+        ),
+    );
+    expect(instructorForeign).toBeDefined();
+    const ownAssignments = await instructor.browser
+      .get('/api/assignments')
+      .expect(200);
+    expect(ownAssignments.body.items.length).toBeGreaterThan(0);
+    await instructor.browser
+      .get(`/api/assignments/${ownAssignments.body.items[0].id}`)
+      .expect(200);
+    const foreignStudent = accounts.find(
+      (account) =>
+        account.role === 'student' && account.scopeId === instructorForeign.id,
+    )!;
+    expect(foreignStudent).toBeDefined();
+    const foreignActor = await login(foreignStudent);
+    const foreignAssignments = await foreignActor.browser
+      .get('/api/assignments')
+      .expect(200);
+    expect(foreignAssignments.body.items.length).toBeGreaterThan(0);
+    await instructor.browser
+      .get(`/api/assignments/${foreignAssignments.body.items[0].id}`)
+      .expect(403);
+    const registrarForeign = all.offerings.find(
+      (item: { id: string }) =>
+        !catalog.body.offerings.some(
+          (delegated: { id: string }) => delegated.id === item.id,
+        ),
+    );
+    expect(registrarForeign).toBeDefined();
+    await registrar.browser
+      .get(`/api/memberships/offerings/${catalog.body.offerings[0].id}`)
+      .expect(200);
+    await registrar.browser
+      .get(`/api/memberships/offerings/${registrarForeign.id}`)
       .expect(403);
   });
 
@@ -286,6 +335,9 @@ describe('Simpsons University demo command against real PostgreSQL', () => {
       ),
     ).toHaveLength(4);
     expect(catalog.terms).toHaveLength(2);
+    expect(
+      catalog.terms.map((term: { timeZone: string }) => term.timeZone),
+    ).toEqual(['UTC', 'UTC']);
     expect(catalog.courses).toHaveLength(8);
     expect(catalog.offerings).toHaveLength(8);
     const persisted = await admin.query(`SELECT
@@ -311,6 +363,22 @@ describe('Simpsons University demo command against real PostgreSQL', () => {
       amendments: 1,
       identities_audited: 500,
     });
+  });
+
+  it('attributes baseline student roles to synthetic bootstrap, never to a registrar decision', async () => {
+    const grants =
+      await admin.query(`SELECT event.action,event.actor_id,event.outcome,role.code,assignment.scope_type
+      FROM audit_event event JOIN role_assignment assignment ON assignment.id=event.target_id
+      JOIN role ON role.id=assignment.role_id WHERE role.code='student'`);
+    expect(grants.rows).toHaveLength(440);
+    for (const grant of grants.rows)
+      expect(grant).toEqual({
+        action: 'demo.student-role.bootstrapped',
+        actor_id: null,
+        outcome: 'synthetic-only',
+        code: 'student',
+        scope_type: 'SELF',
+      });
   });
 
   it('refuses an occupied demo database without changing credentials or persisted account counts', async () => {

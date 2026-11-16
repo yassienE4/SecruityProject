@@ -119,7 +119,6 @@ try {
     ),
   });
   await run('pnpm', ['--filter', '@aegis/api', 'db:migrate'], 90000);
-  await run('pnpm', ['--filter', '@aegis/api', 'db:migrate'], 90000);
   await run('pnpm', ['db:seed'], 30000);
   // The migration set is always applied to empty tables here, so the legacy
   // copy statements would never meet a real old-format row. This probe rebuilds
@@ -196,7 +195,6 @@ try {
       ],
       150000,
     );
-    await run('pnpm', ['--filter', '@aegis/api', 'db:migrate'], 90000);
     await run('pnpm', ['--filter', '@aegis/api', 'db:migrate'], 90000);
     await run('pnpm', ['db:seed'], 30000);
     rmSync(privateFilesDirectory, { recursive: true, force: true });

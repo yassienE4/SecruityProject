@@ -11,6 +11,7 @@ import { MfaService, type AuthenticatedMfa } from '../src/mfa.service';
 import { DatabaseService } from '../src/database.service';
 import { persistRoleGrant } from '../src/role-grant';
 import { privilegeRoles } from '../src/privilege-policy';
+import { roleActions } from '../src/permission-catalog';
 
 export async function seedDemoAcademics(
   application: INestApplication,
@@ -18,6 +19,11 @@ export async function seedDemoAcademics(
   accounts: DemoAccount[],
 ) {
   const database = application.get(DatabaseService);
+  // Catalog setup belongs to the operator seed, never an API approval.
+  await database.$transaction(async (transaction) => {
+    for (const roleCode of Object.keys(roleActions))
+      await transaction.$executeRaw`INSERT INTO role(id,code) VALUES (${randomUUID()}::uuid,${roleCode}) ON CONFLICT(code) DO NOTHING`;
+  });
   const mfa = application.get(MfaService);
   const catalog = application.get(CatalogService);
   const membership = application.get(MembershipService);
@@ -144,7 +150,7 @@ export async function seedDemoAcademics(
     name: 'Simpsons University current synthetic teaching term',
     startsAt: new Date(now - 30 * 86400000).toISOString(),
     endsAt: new Date(now + 90 * 86400000).toISOString(),
-    timeZone: 'Europe/Berlin',
+    timeZone: 'UTC',
   }))!;
   await catalog.updateTerm(registry, term.id, {
     status: 'ACTIVE',
@@ -155,7 +161,7 @@ export async function seedDemoAcademics(
     name: 'Simpsons University next synthetic teaching term',
     startsAt: new Date(now + 100 * 86400000).toISOString(),
     endsAt: new Date(now + 200 * 86400000).toISOString(),
-    timeZone: 'Europe/Berlin',
+    timeZone: 'UTC',
   });
   const offerings = [];
   const courseTitles = [
@@ -260,7 +266,8 @@ export async function seedDemoAcademics(
         roleCode: 'student',
         scopeType: 'SELF',
         scopeId: '',
-        actorId: duty.registrar.userId,
+        actorId: null,
+        bootstrap: 'synthetic-demo',
       }),
     );
     student.scopeId = duty.offering.id;

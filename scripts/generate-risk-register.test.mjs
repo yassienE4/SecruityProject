@@ -36,11 +36,19 @@ with zipfile.ZipFile(sys.argv[1]) as z:
 
 test('generates the four required workbook sheets with scored register rows', () => {
   const output = mkdtempSync(join(tmpdir(), 'aegis-workbook-'));
+  const emptyHome = mkdtempSync(join(tmpdir(), 'aegis-fresh-home-'));
   try {
     const generated = spawnSync(
       process.execPath,
       [generator, '--output-dir', output],
-      { encoding: 'utf8', timeout: 60000 },
+      {
+        encoding: 'utf8',
+        timeout: 60000,
+        env: {
+          ...process.env,
+          RISK_ARTIFACT_MODULES: join(emptyHome, 'missing-runtime'),
+        },
+      },
     );
     assert.equal(generated.status, 0, generated.stdout + generated.stderr);
     const inspected = spawnSync(
@@ -91,6 +99,7 @@ test('generates the four required workbook sheets with scored register rows', ()
     );
   } finally {
     rmSync(output, { recursive: true, force: true });
+    rmSync(emptyHome, { recursive: true, force: true });
   }
 });
 
