@@ -335,6 +335,9 @@ describe('Simpsons University demo command against real PostgreSQL', () => {
       ),
     ).toHaveLength(4);
     expect(catalog.terms).toHaveLength(2);
+    expect(
+      catalog.terms.map((term: { timeZone: string }) => term.timeZone),
+    ).toEqual(['UTC', 'UTC']);
     expect(catalog.courses).toHaveLength(8);
     expect(catalog.offerings).toHaveLength(8);
     const persisted = await admin.query(`SELECT

@@ -150,7 +150,7 @@ export async function seedDemoAcademics(
     name: 'Simpsons University current synthetic teaching term',
     startsAt: new Date(now - 30 * 86400000).toISOString(),
     endsAt: new Date(now + 90 * 86400000).toISOString(),
-    timeZone: 'Europe/Berlin',
+    timeZone: 'UTC',
   }))!;
   await catalog.updateTerm(registry, term.id, {
     status: 'ACTIVE',
@@ -161,7 +161,7 @@ export async function seedDemoAcademics(
     name: 'Simpsons University next synthetic teaching term',
     startsAt: new Date(now + 100 * 86400000).toISOString(),
     endsAt: new Date(now + 200 * 86400000).toISOString(),
-    timeZone: 'Europe/Berlin',
+    timeZone: 'UTC',
   });
   const offerings = [];
   const courseTitles = [

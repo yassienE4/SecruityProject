@@ -61,7 +61,9 @@ decisions are not human appointments, legal clearance or evidence of actual
 independent people.
 
 The academic catalog contains two faculties, four departments, two terms and eight
-courses/offerings. Each offering has a published, genuinely scanned synthetic PDF,
+courses/offerings. Both terms use UTC as a neutral display timezone; this does not
+locate Simpsons University or choose a jurisdiction (scenario-baseline assumption
+A09). Each offering has a published, genuinely scanned synthetic PDF,
 a published announcement, a current assignment with an extension, and a completed
 assignment with retained attempts and both draft and published results. One
 published result has an independently decided **synthetic** amendment. PDFs contain
