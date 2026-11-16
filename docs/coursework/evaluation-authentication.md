@@ -144,7 +144,7 @@ The recovery code is well matched to guidance: 128 random bits sit above NIST's 
 **Limitations to disclose, not repair.**
 
 1. **Independence is a mechanism, not a fact.** The tests prove person-level comparison with synthetic fixtures. No real approver has been appointed, so "genuine independent approvers" is still the register's own treatment for R13 (`docs/security/recovery-lifecycle-evidence.md`, open findings).
-2. **A single-authority deployment cannot recover a privileged account at all**, by design (a held request has no escape hatch). The scenario needs at least two independent people before that state is useful. This is a business-continuity cost the author should weigh against R22.
+2. **A demo environment with only one designated authority cannot recover a privileged account at all**, by design (a held request has no escape hatch). The scenario needs at least two independent people before that state is useful. This is a business-continuity cost the author should weigh against R22.
 3. **Social engineering is a human control.** No tool in #31 can test a persuasive caller; the tabletop exercises in #34 (a could-have) would. If #34 does not run, R13's target residual stays an unevidenced target.
 4. **Notifications, mail delivery and key rotation for in-flight mail are placeholders** (`docs/security/recovery-lifecycle-evidence.md`).
 

@@ -26,7 +26,7 @@ The brief wins, and the report states each change openly. The submitted Mileston
 | Institution | One fictional university in Egypt | Simpsons University, a fictional mid-sized university whose location is not stated |
 | Compliance baseline | Egyptian personal-data law as the review input; GDPR and FERPA not asserted | GDPR, FERPA and applicable state-specific privacy laws, mandatory; still no certification claimed |
 | Target architecture | One hardened VPS, no high availability | An expanding on-prem data center. Cloud carries non-critical workloads, plus a minimal recovery site after a declared disaster |
-| Single VPS | The deployment | Only the **demo environment**, a stand-in for one data-center host. Its limits are reported, not presented as scenario production |
+| Single VPS | The proposal's single-host target architecture | Only the **demo environment**, a stand-in for one data-center host. Its limits are reported, not presented as scenario production |
 | Budget | A US$30 per month ceiling | No budget in the brief. Costs use relative bands, and the baseline gives no price |
 | Real evaluator access | Possible, behind human gates | Not planned (#33 closed as not planned). The demo environment holds synthetic accounts only |
 | Arabic-and-English notices | Driven by an Egyptian notice requirement | Kept as a feature, with no legal driver (see GD01) |
