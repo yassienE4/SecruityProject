@@ -19,7 +19,6 @@ export async function persistRoleGrant(
     actorId: string;
   },
 ) {
-  await transaction.$executeRaw`INSERT INTO role(id,code) VALUES (${randomUUID()}::uuid,${input.roleCode}) ON CONFLICT(code) DO NOTHING`;
   await transaction.$executeRaw`INSERT INTO role_assignment(id,user_id,role_id,scope_type,org_unit_id,offering_id,valid_from)
     VALUES (${input.id}::uuid,${input.userId}::uuid,(SELECT id FROM role WHERE code=${input.roleCode}),${input.scopeType}::"ScopeType",
       ${input.scopeType === 'ORG_UNIT' ? input.scopeId : null}::uuid,${input.scopeType === 'OFFERING' ? input.scopeId : null}::uuid,clock_timestamp())`;

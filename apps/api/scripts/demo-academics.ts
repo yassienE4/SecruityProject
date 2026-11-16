@@ -11,6 +11,7 @@ import { MfaService, type AuthenticatedMfa } from '../src/mfa.service';
 import { DatabaseService } from '../src/database.service';
 import { persistRoleGrant } from '../src/role-grant';
 import { privilegeRoles } from '../src/privilege-policy';
+import { roleActions } from '../src/permission-catalog';
 
 export async function seedDemoAcademics(
   application: INestApplication,
@@ -18,6 +19,11 @@ export async function seedDemoAcademics(
   accounts: DemoAccount[],
 ) {
   const database = application.get(DatabaseService);
+  // Catalog setup belongs to the operator seed, never an API approval.
+  await database.$transaction(async (transaction) => {
+    for (const roleCode of Object.keys(roleActions))
+      await transaction.$executeRaw`INSERT INTO role(id,code) VALUES (${randomUUID()}::uuid,${roleCode}) ON CONFLICT(code) DO NOTHING`;
+  });
   const mfa = application.get(MfaService);
   const catalog = application.get(CatalogService);
   const membership = application.get(MembershipService);

@@ -156,6 +156,31 @@ describe('independent privilege governance through HTTP and PostgreSQL', () => {
     });
   }
 
+  it('approves a configured role when catalog writes are unavailable', async () => {
+    // Request creation configures the role; approval must only assign it.
+    const id = await pending();
+    await admin.query(`CREATE FUNCTION review_role_catalog_read_only() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN RAISE EXCEPTION 'synthetic read-only role catalog'; END $$;
+      CREATE TRIGGER review_role_catalog_read_only BEFORE INSERT ON role FOR EACH ROW EXECUTE FUNCTION review_role_catalog_read_only()`);
+    try {
+      expect((await decide(id)).status).toBe(201);
+      const requests = await requester.browser
+        .get(`${root}/requests`)
+        .expect(200);
+      expect(
+        requests.body.items.find((item: { id: string }) => item.id === id),
+      ).toMatchObject({
+        status: 'APPROVED',
+        version: 1,
+      });
+      await recipient.browser.get('/api/learning').expect(403);
+    } finally {
+      await admin.query(
+        'DROP TRIGGER review_role_catalog_read_only ON role; DROP FUNCTION review_role_catalog_read_only()',
+      );
+    }
+  });
+
   it('creates an immutable request, independently approves once, audits the exact grant and invalidates target sessions', async () => {
     const context = await requester.browser.get(root).expect(200);
     expect(context.body.syntheticOnly).toBe(true);
