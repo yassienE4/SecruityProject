@@ -35,7 +35,8 @@
     "verify:encrypted-runtime": "bash infra/encrypted/rehearse-encrypted-runtime.sh",
     "verify:key-custody": "node infra/encrypted/key-custody-fixture.mjs .local/key-custody-fixture",
     "format:check": "prettier --check --ignore-unknown apps scripts tests infra '*.json' '*.yml' '*.ts' README.md docs/local-foundation.md",
-    "format": "prettier --write --ignore-unknown apps scripts tests infra '*.json' '*.yml' '*.ts' README.md docs/local-foundation.md"
+    "format": "prettier --write --ignore-unknown apps scripts tests infra '*.json' '*.yml' '*.ts' README.md docs/local-foundation.md",
+    "db:seed:demo": "pnpm --filter @aegis/api db:seed:demo"
   },
   "devDependencies": {
     "@playwright/test": "1.64.1",

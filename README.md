@@ -13,6 +13,7 @@ This repository contains the proposed design and initial local foundation for KH
 - [Implementation backlog](docs/implementation-plan.md): dependency-ordered work packages, acceptance criteria, evidence mapping and release gates; local execution authorized by Q62.
 - [Implementation specification](docs/specs/aegis-lms.md): consolidated user stories, implementation/testing decisions, exclusions and gates; published as GitHub issue #1. GitHub Issues is the authoritative tracker; downstream Linear synchronization is not independently verified.
 - [Local foundation](docs/local-foundation.md): setup, implemented boundaries, checks and remaining compatibility gaps.
+- [Synthetic Simpsons University demo dataset](docs/demo-dataset.md): separate opt-in seed, generated local credentials, scoped actors and PostgreSQL/API verification.
 - [Encrypted-runtime evidence](docs/security/encrypted-runtime-evidence.md): issue #25's fail-closed storage guard, versioned runtime key registry, encrypted Compose overlay and disposable-Linux LUKS2 rehearsal, with the host/human gates it does not close.
 - [Scoped permission evidence](docs/security/permission-evidence.md): issue #8's persisted synthetic policy, immediate revocation, linked-person conflicts and workflow checks.
 - [Privilege governance](docs/security/privilege-governance.md): issue #9's one-time signed synthetic bootstrap, independent request/review flows and real-operation hold.
