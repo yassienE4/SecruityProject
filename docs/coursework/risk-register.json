@@ -1,0 +1,1029 @@
+{
+  "version": 1,
+  "asOf": "2026-11-16",
+  "institution": "Simpsons University",
+  "scope": "Scenario production; synthetic local evidence only. All ratings and target dates are planning assumptions.",
+  "method": {
+    "framing": "NIST SP 800-39 frame, assess, respond, monitor; SP 800-30 Rev. 1 prepare, conduct, communicate, maintain.",
+    "scoring": "Local 5×5 ordinal likelihood × impact. Not probabilities, expected losses or a NIST-mandated formula.",
+    "horizon": "Next academic year, with proposed evidence review at the 29 November 2026 freeze.",
+    "bands": {
+      "Low": [1, 4],
+      "Medium": [5, 9],
+      "High": [10, 16],
+      "Critical": [17, 25]
+    },
+    "likelihoodAnchors": [
+      "1 Rare: exceptional preconditions and little plausible exposure.",
+      "2 Unlikely: plausible but needs several difficult preconditions.",
+      "3 Possible: credible route with material gaps or uncertain exposure.",
+      "4 Likely: repeated exposure and significant weaknesses across the scenario.",
+      "5 Almost certain: continuing pressure or expected exhaustion under the labelled assumptions."
+    ],
+    "impactAnchors": [
+      "1 Negligible: isolated inconvenience, no material record or rights harm.",
+      "2 Minor: short local disruption or limited reversible harm.",
+      "3 Significant: a course or service disrupted; material but recoverable individual harm.",
+      "4 Major: multiple courses or many people affected, serious confidentiality, integrity, availability or rights harm.",
+      "5 Severe: university-wide critical workload loss, authoritative grade compromise or widespread lasting harm."
+    ],
+    "priorityKey": {
+      "P1": "Critical; immediate planning and proposed evidence review by 22 November 2026.",
+      "P2": "High; proposed review by the 29 November 2026 freeze.",
+      "P3": "Medium; proposed review by the freeze; include in N5."
+    },
+    "costKey": {
+      "Low": "Existing staff/process change; no substantial new capacity assumed.",
+      "Medium": "Cross-team engineering, training or modest service/configuration change.",
+      "High": "Capacity, facility, resilience or substantial staff effort."
+    },
+    "acceptance": "No acceptance granted. Fictional risk owners propose treatment; the author reviews coursework judgments. Institutional authority/legal review remains necessary for scenario operation. Never accept away legal duties or human approval gates."
+  },
+  "owners": [
+    "Marge Simpson — CISO (fictional Simpsons University role)",
+    "Montgomery Burns — Head of IT Infrastructure (fictional Simpsons University role)",
+    "Lisa Simpson — Data Protection Officer (fictional Simpsons University role)",
+    "Seymour Skinner — Academic Registrar (fictional Simpsons University role)",
+    "Professor Frink — Release and Application Security Lead (fictional Simpsons University role)",
+    "Waylon Smithers — Recovery Manager (fictional Simpsons University role)",
+    "Edna Krabappel — Student Support Manager (fictional Simpsons University role)"
+  ],
+  "risks": [
+    {
+      "id": "R01",
+      "title": "Credential theft and account takeover",
+      "assets": "AS24, AS30, AS31",
+      "threat": "Phishing or credential replay by an external attacker",
+      "vulnerability": "Public authentication and reusable credentials across a large population",
+      "existingControls": "Implemented locally: mandatory TOTP, Argon2id, bounded attempts and revocable sessions",
+      "likelihood": 4,
+      "impact": 5,
+      "score": 20,
+      "band": "Critical",
+      "ratingRationale": "C: stolen grades and identity; I: fraudulent actions; A: lockout. A01–A02 increase exposure; impact includes academic harm.",
+      "riskOwner": "Marge Simpson — CISO (fictional Simpsons University role)",
+      "baseline": "A01, A02; GD06",
+      "evidence": [
+        "docs/security/mfa-evidence.md",
+        "docs/security/recovery-lifecycle-evidence.md"
+      ],
+      "treatment": {
+        "option": "mitigate",
+        "plannedControls": "Re-record MFA and phishing/recovery abuse tests; train staff; monitor takeover and revoke compromised factors.",
+        "priority": "P1",
+        "costBand": "Medium",
+        "targetDate": "2026-11-22",
+        "verification": "Fresh adversarial sign-in, replay, revocation and recovery evidence; institution-owned training and response review.",
+        "status": "Proposed; not approved"
+      },
+      "residual": {
+        "likelihood": 2,
+        "impact": 5,
+        "score": 10,
+        "band": "High",
+        "status": "not yet verified",
+        "control": "Re-record MFA and phishing/recovery abuse tests; train staff; monitor takeover and revoke compromised factors.",
+        "evidence": [],
+        "acceptance": "Not accepted; author and institutional decision pending"
+      }
+    },
+    {
+      "id": "R02",
+      "title": "Cross-student or cross-course record access",
+      "assets": "AS08, AS32, AS33, AS34",
+      "threat": "Authenticated user enumerates another student’s identifiers",
+      "vulnerability": "Identifiers cross trust boundaries; scope or query filters can regress",
+      "existingControls": "Implemented locally: default-deny scoped permissions and immediate revocation",
+      "likelihood": 4,
+      "impact": 5,
+      "score": 20,
+      "band": "Critical",
+      "ratingRationale": "C: education-record disclosure; I: wrong-student actions. Population-wide scope errors can harm many students.",
+      "riskOwner": "Professor Frink — Release and Application Security Lead (fictional Simpsons University role)",
+      "baseline": "FE01, FE02; GD02",
+      "evidence": [
+        "docs/security/permission-evidence.md",
+        "docs/security/reports-evidence.md",
+        "docs/security/evidence-artifact-gaps.md"
+      ],
+      "treatment": {
+        "option": "mitigate",
+        "plannedControls": "Re-run wrong-student, offering, download, report and linked-account denial cases; review every new read path.",
+        "priority": "P1",
+        "costBand": "Medium",
+        "targetDate": "2026-11-22",
+        "verification": "Current denial/race tests and authenticated manual review, including lists and SSR.",
+        "status": "Proposed; not approved"
+      },
+      "residual": {
+        "likelihood": 2,
+        "impact": 5,
+        "score": 10,
+        "band": "High",
+        "status": "not yet verified",
+        "control": "Re-run wrong-student, offering, download, report and linked-account denial cases; review every new read path.",
+        "evidence": [],
+        "acceptance": "Not accepted; author and institutional decision pending"
+      }
+    },
+    {
+      "id": "R03",
+      "title": "Grade tampering or conflicted approval",
+      "assets": "AS25, AS34",
+      "threat": "Staff member or compromised teaching account changes a grade improperly",
+      "vulnerability": "Academic authority and concurrent revision decisions can conflict",
+      "existingControls": "Implemented locally: immutable publication revisions, person-independent approval and relational constraints",
+      "likelihood": 3,
+      "impact": 5,
+      "score": 15,
+      "band": "High",
+      "ratingRationale": "I dominates: unfair assessment and appeals; C: exposed feedback; A: results withheld. Scenario has no independent operating assurance.",
+      "riskOwner": "Seymour Skinner — Academic Registrar (fictional Simpsons University role)",
+      "baseline": "FE06; AS25",
+      "evidence": [
+        "docs/security/publication-evidence.md",
+        "docs/security/amendment-evidence.md",
+        "docs/security/evidence-artifact-gaps.md"
+      ],
+      "treatment": {
+        "option": "mitigate",
+        "plannedControls": "Re-record grade and amendment races; review delegated academic duties and resolve genuine independent approval arrangements.",
+        "priority": "P2",
+        "costBand": "Medium",
+        "targetDate": "2026-11-29",
+        "verification": "Exact approved payload, stale revision and same-person denials with current artifacts; real approval cannot be simulated.",
+        "status": "Proposed; not approved"
+      },
+      "residual": {
+        "likelihood": 2,
+        "impact": 5,
+        "score": 10,
+        "band": "High",
+        "status": "not yet verified",
+        "control": "Re-record grade and amendment races; review delegated academic duties and resolve genuine independent approval arrangements.",
+        "evidence": [],
+        "acceptance": "Not accepted; author and institutional decision pending"
+      }
+    },
+    {
+      "id": "R04",
+      "title": "Malicious PDF or scanner and queue abuse",
+      "assets": "AS09, AS11, AS12, AS33",
+      "threat": "Uploader supplies malware or floods expensive scanning",
+      "vulnerability": "Untrusted PDFs and shared disk/scan resources",
+      "existingControls": "Implemented locally: private quarantine, quotas, 20 MiB bound, hash-bound fail-closed scanning",
+      "likelihood": 4,
+      "impact": 4,
+      "score": 16,
+      "band": "High",
+      "ratingRationale": "C/I: malware affects submitted work; A: blocked teaching submissions. Clean verdicts cannot guarantee harmless PDFs.",
+      "riskOwner": "Professor Frink — Release and Application Security Lead (fictional Simpsons University role)",
+      "baseline": "F05; AS12",
+      "evidence": ["docs/security/private-files-evidence.md"],
+      "treatment": {
+        "option": "mitigate",
+        "plannedControls": "Revalidate real ClamAV clean/EICAR and stale/unavailable cases; isolate and patch scanner; monitor backlog and disk.",
+        "priority": "P2",
+        "costBand": "Medium",
+        "targetDate": "2026-11-29",
+        "verification": "Real scanner fault and bounded-upload evidence plus capacity exercise under five simultaneous uploads.",
+        "status": "Proposed; not approved"
+      },
+      "residual": {
+        "likelihood": 2,
+        "impact": 4,
+        "score": 8,
+        "band": "Medium",
+        "status": "not yet verified",
+        "control": "Revalidate real ClamAV clean/EICAR and stale/unavailable cases; isolate and patch scanner; monitor backlog and disk.",
+        "evidence": [],
+        "acceptance": "Not accepted; author and institutional decision pending"
+      }
+    },
+    {
+      "id": "R05",
+      "title": "CSRF, XSS or session theft",
+      "assets": "AS07, AS08, AS31",
+      "threat": "Browser attacker induces actions or steals a session",
+      "vulnerability": "Authenticated browser boundary and personalized content/caches",
+      "existingControls": "Implemented locally: CSRF/origin checks, escaping, CSP, private/no-store responses, idle and absolute session expiry",
+      "likelihood": 4,
+      "impact": 4,
+      "score": 16,
+      "band": "High",
+      "ratingRationale": "C/I: account-bound records and unauthorized actions; A: forced logout. Widespread browser use creates repeated exposure.",
+      "riskOwner": "Professor Frink — Release and Application Security Lead (fictional Simpsons University role)",
+      "baseline": "F01–F03; GD06",
+      "evidence": [
+        "docs/security/session-evidence.md",
+        "docs/security/edge-integration-evidence.md"
+      ],
+      "treatment": {
+        "option": "mitigate",
+        "plannedControls": "Test session rotation, CSRF, CSP and cache isolation through the integrated HTTPS edge; complete public TLS assessment.",
+        "priority": "P2",
+        "costBand": "Medium",
+        "targetDate": "2026-11-29",
+        "verification": "Authenticated dynamic and manual browser checks with current boundary configuration.",
+        "status": "Proposed; not approved"
+      },
+      "residual": {
+        "likelihood": 2,
+        "impact": 4,
+        "score": 8,
+        "band": "Medium",
+        "status": "not yet verified",
+        "control": "Test session rotation, CSRF, CSP and cache isolation through the integrated HTTPS edge; complete public TLS assessment.",
+        "evidence": [],
+        "acceptance": "Not accepted; author and institutional decision pending"
+      }
+    },
+    {
+      "id": "R06",
+      "title": "SQL injection or invalid academic references",
+      "assets": "AS08, AS10, AS34",
+      "threat": "Attacker injects queries or staff submits mismatched references",
+      "vulnerability": "Complex writes and same-offering wrong-student associations",
+      "existingControls": "Implemented locally: parameterized SQL, strict inputs, narrow database grants and composite constraints",
+      "likelihood": 3,
+      "impact": 5,
+      "score": 15,
+      "band": "High",
+      "ratingRationale": "C/I: mass disclosure or corrupt grades; A: database outage. Highest consequence is authoritative record loss.",
+      "riskOwner": "Professor Frink — Release and Application Security Lead (fictional Simpsons University role)",
+      "baseline": "GD06; AS10",
+      "evidence": [
+        "docs/security/local-skeleton-evidence.md",
+        "docs/security/publication-evidence.md"
+      ],
+      "treatment": {
+        "option": "mitigate",
+        "plannedControls": "Review dynamic SQL and raw queries; re-run invalid-write, wrong-student and rollback tests against disposable PostgreSQL.",
+        "priority": "P2",
+        "costBand": "Medium",
+        "targetDate": "2026-11-29",
+        "verification": "Manual code review and real-database negative/race evidence for exact release.",
+        "status": "Proposed; not approved"
+      },
+      "residual": {
+        "likelihood": 2,
+        "impact": 5,
+        "score": 10,
+        "band": "High",
+        "status": "not yet verified",
+        "control": "Review dynamic SQL and raw queries; re-run invalid-write, wrong-student and rollback tests against disposable PostgreSQL.",
+        "evidence": [],
+        "acceptance": "Not accepted; author and institutional decision pending"
+      }
+    },
+    {
+      "id": "R07",
+      "title": "Exposed database, management or container ports",
+      "assets": "AS03, AS05, AS10, AS15",
+      "threat": "Internet attacker reaches a management or database listener",
+      "vulnerability": "Published ports, IPv6 or firewall paths bypass intended perimeter",
+      "existingControls": "Implemented locally: edge-only publishing rehearsal; scenario VPN-only administration remains planned",
+      "likelihood": 3,
+      "impact": 5,
+      "score": 15,
+      "band": "High",
+      "ratingRationale": "C/I: database and host compromise; A: teaching outage. A local listener check cannot prove external isolation.",
+      "riskOwner": "Montgomery Burns — Head of IT Infrastructure (fictional Simpsons University role)",
+      "baseline": "F07; #26, #27",
+      "evidence": [
+        "docs/security/edge-integration-evidence.md",
+        "docs/specs/aegis-lms.md"
+      ],
+      "treatment": {
+        "option": "mitigate",
+        "plannedControls": "Implement VPN-only SSH, segmentation and host/provider rules; test external IPv4/IPv6 and container paths.",
+        "priority": "P2",
+        "costBand": "Medium",
+        "targetDate": "2026-11-29",
+        "verification": "Authorized external reachability record for deployed configuration plus lockout recovery rehearsal.",
+        "status": "Proposed; not approved"
+      },
+      "residual": {
+        "likelihood": 2,
+        "impact": 5,
+        "score": 10,
+        "band": "High",
+        "status": "not yet verified",
+        "control": "Implement VPN-only SSH, segmentation and host/provider rules; test external IPv4/IPv6 and container paths.",
+        "evidence": [],
+        "acceptance": "Not accepted; author and institutional decision pending"
+      }
+    },
+    {
+      "id": "R08",
+      "title": "Host loss or inconsistent recovery set",
+      "assets": "AS01, AS06, AS10, AS11, AS19",
+      "threat": "Host loss or ransomware destroys submissions and grades",
+      "vulnerability": "Database/files may be copied at different times; recovery site and backups not running",
+      "existingControls": "Implemented locally: encrypted-runtime rehearsal only; consistent encrypted backup copy and recovery site are planned",
+      "likelihood": 3,
+      "impact": 5,
+      "score": 15,
+      "band": "High",
+      "ratingRationale": "A/I: teaching halted and acknowledged work lost. A16 RPO ≤24h and RTO ≤4h are targets, never measurements.",
+      "riskOwner": "Waylon Smithers — Recovery Manager (fictional Simpsons University role)",
+      "baseline": "A16; GD07; #29, #30",
+      "evidence": [
+        "docs/security/encrypted-runtime-evidence.md",
+        "docs/specs/aegis-lms.md"
+      ],
+      "treatment": {
+        "option": "mitigate",
+        "plannedControls": "Create consistent database/file manifests; encrypted off-site copies at least daily (proposed 12-hour cadence); rehearse clean-host restore and key recovery.",
+        "priority": "P2",
+        "costBand": "High",
+        "targetDate": "2026-11-29",
+        "verification": "Measured consistency-point age and full RTO on a clean local VM with hash reconciliation; cadence is a proposal only.",
+        "status": "Proposed; not approved"
+      },
+      "residual": {
+        "likelihood": 2,
+        "impact": 5,
+        "score": 10,
+        "band": "High",
+        "status": "not yet verified",
+        "control": "Create consistent database/file manifests; encrypted off-site copies at least daily (proposed 12-hour cadence); rehearse clean-host restore and key recovery.",
+        "evidence": [],
+        "acceptance": "Not accepted; author and institutional decision pending"
+      }
+    },
+    {
+      "id": "R09",
+      "title": "Dependency, CI or secret compromise",
+      "assets": "AS22, AS08, AS14",
+      "threat": "Supply-chain attacker poisons a build or steals a release credential",
+      "vulnerability": "Third-party packages and CI tokens reach trusted artifacts",
+      "existingControls": "Implemented locally: pinned package lock and restricted runtime design; release pipeline remains planned",
+      "likelihood": 3,
+      "impact": 5,
+      "score": 15,
+      "band": "High",
+      "ratingRationale": "C/I/A: malicious release can reach all records. A non-critical workload can compromise a critical workload through artifacts.",
+      "riskOwner": "Professor Frink — Release and Application Security Lead (fictional Simpsons University role)",
+      "baseline": "AS22; #27, #31",
+      "evidence": ["pnpm-lock.yaml", "docs/security/acceptance-map.md"],
+      "treatment": {
+        "option": "mitigate",
+        "plannedControls": "Review pinned builds; run Semgrep, Trivy, Gitleaks and dependency audit; least CI authority and manual deploy approval.",
+        "priority": "P2",
+        "costBand": "Medium",
+        "targetDate": "2026-11-29",
+        "verification": "Current scan findings and remediation decisions, provenance and credential-scope review; no clean-scan claim yet.",
+        "status": "Proposed; not approved"
+      },
+      "residual": {
+        "likelihood": 2,
+        "impact": 5,
+        "score": 10,
+        "band": "High",
+        "status": "not yet verified",
+        "control": "Review pinned builds; run Semgrep, Trivy, Gitleaks and dependency audit; least CI authority and manual deploy approval.",
+        "evidence": [],
+        "acceptance": "Not accepted; author and institutional decision pending"
+      }
+    },
+    {
+      "id": "R10",
+      "title": "Host or provider compromise bypasses audit and keys",
+      "assets": "AS14, AS28, AS36",
+      "threat": "External attacker with root or provider control rewrites records and local audit",
+      "vulnerability": "Resident keys and host-level authority bypass application separation",
+      "existingControls": "Implemented locally: separated key roles and audit writes; off-host checkpoints and isolated custody remain planned",
+      "likelihood": 3,
+      "impact": 5,
+      "score": 15,
+      "band": "High",
+      "ratingRationale": "C/I: plaintext and audit integrity compromised; A: key loss. Encryption at rest cannot constrain a running privileged attacker.",
+      "riskOwner": "Marge Simpson — CISO (fictional Simpsons University role)",
+      "baseline": "AS14; #28, #34",
+      "evidence": [
+        "docs/security/encrypted-runtime-evidence.md",
+        "docs/security/privilege-evidence.md"
+      ],
+      "treatment": {
+        "option": "mitigate",
+        "plannedControls": "Separate recoverable key custody; restrict named operators; export authenticated off-host checkpoints and practice containment.",
+        "priority": "P2",
+        "costBand": "High",
+        "targetDate": "2026-11-29",
+        "verification": "Custody recovery and tamper-detection exercise with independently controlled copy; acknowledge root bypass remains.",
+        "status": "Proposed; not approved"
+      },
+      "residual": {
+        "likelihood": 2,
+        "impact": 5,
+        "score": 10,
+        "band": "High",
+        "status": "not yet verified",
+        "control": "Separate recoverable key custody; restrict named operators; export authenticated off-host checkpoints and practice containment.",
+        "evidence": [],
+        "acceptance": "Not accepted; author and institutional decision pending"
+      }
+    },
+    {
+      "id": "R11",
+      "title": "Processing without lawful basis or rights procedures",
+      "assets": "AS24, AS30, AS36",
+      "threat": "Governance omission leaves personal-data processing unjustified or rights unmet",
+      "vulnerability": "No reviewed purposes/bases, full notice, ROPA, DPIA decision or complete rights/breach workflow",
+      "existingControls": "Implemented locally: synthetic-only privacy request/closure workflow; institutional legal controls not implemented",
+      "likelihood": 4,
+      "impact": 4,
+      "score": 16,
+      "band": "High",
+      "ratingRationale": "C/I: unjustified retention or processing and lost student rights; A: mandated suspension. Legal and individual harm drives impact, not invented fines.",
+      "riskOwner": "Lisa Simpson — Data Protection Officer (fictional Simpsons University role)",
+      "baseline": "A09, A12, A13; GD08, GD11, GD14–GD16, GD19",
+      "evidence": [
+        "docs/coursework/scenario-baseline.md",
+        "docs/security/privacy-retention-evidence.md",
+        "docs/security/notifications-evidence.md"
+      ],
+      "treatment": {
+        "option": "mitigate",
+        "plannedControls": "Map lawful bases and public-authority status, notices, ROPA, DPIA/DPO decisions; design missing rectification/restriction/portability/objection and 72-hour breach assessment plus subject communication. Establish state-specific coverage/exemptions, breach deadlines, student rights and vendor duties once the location is known.",
+        "priority": "P2",
+        "costBand": "Medium",
+        "targetDate": "2026-11-29",
+        "verification": "Institutional legal review and procedure exercise covering GD01, GD08–GD11, GD14–GD16, GD19; closure is not deletion.",
+        "status": "Proposed; not approved"
+      },
+      "residual": {
+        "likelihood": 2,
+        "impact": 4,
+        "score": 8,
+        "band": "Medium",
+        "status": "not yet verified",
+        "control": "Map lawful bases and public-authority status, notices, ROPA, DPIA/DPO decisions; design missing rectification/restriction/portability/objection and 72-hour breach assessment plus subject communication. Establish state-specific coverage/exemptions, breach deadlines, student rights and vendor duties once the location is known.",
+        "evidence": [],
+        "acceptance": "Not accepted; author and institutional decision pending"
+      }
+    },
+    {
+      "id": "R12",
+      "title": "Compute, queue or network resource exhaustion",
+      "assets": "AS01, AS09, AS12, AS13",
+      "threat": "Malicious traffic or peak submissions overwhelm shared services",
+      "vulnerability": "Unmeasured CPU/RAM/queue capacity; inline edge and scanner dependencies",
+      "existingControls": "Implemented locally: request/file limits and bounded workers; monitoring and load objectives unverified",
+      "likelihood": 4,
+      "impact": 4,
+      "score": 16,
+      "band": "High",
+      "ratingRationale": "A: deadlines and teaching interrupted; I: incomplete receipt handling. Re-scored for university-wide critical workload rather than the demo environment alone.",
+      "riskOwner": "Montgomery Burns — Head of IT Infrastructure (fictional Simpsons University role)",
+      "baseline": "A01, A02; #28, #32",
+      "evidence": [
+        "docs/security/private-files-evidence.md",
+        "docs/security-verification.md"
+      ],
+      "treatment": {
+        "option": "mitigate",
+        "plannedControls": "Measure critical workload demand; enforce budgets/backpressure and alerting; assess redundancy, maintenance and load shedding in N5.",
+        "priority": "P2",
+        "costBand": "High",
+        "targetDate": "2026-11-29",
+        "verification": "k6 50-session ordinary mix and five-upload exercise with error/latency and scan-queue metrics; not proof of 12,000 concurrent users.",
+        "status": "Proposed; not approved"
+      },
+      "residual": {
+        "likelihood": 2,
+        "impact": 4,
+        "score": 8,
+        "band": "Medium",
+        "status": "not yet verified",
+        "control": "Measure critical workload demand; enforce budgets/backpressure and alerting; assess redundancy, maintenance and load shedding in N5.",
+        "evidence": [],
+        "acceptance": "Not accepted; author and institutional decision pending"
+      }
+    },
+    {
+      "id": "R13",
+      "title": "Social engineering of recovery bypasses MFA",
+      "assets": "AS26, AS31",
+      "threat": "Impersonator persuades support to reset factors",
+      "vulnerability": "Known-person checks depend on real people and reliable channels",
+      "existingControls": "Implemented locally: restricted recovery state, person-independent privileged approval and notifications",
+      "likelihood": 3,
+      "impact": 5,
+      "score": 15,
+      "band": "High",
+      "ratingRationale": "C/I: takeover through recovery defeats strong sign-in; A: lockout. Two synthetic accounts are not independent oversight.",
+      "riskOwner": "Edna Krabappel — Student Support Manager (fictional Simpsons University role)",
+      "baseline": "GD06; AS26",
+      "evidence": [
+        "docs/security/recovery-lifecycle-evidence.md",
+        "docs/security/privilege-governance.md"
+      ],
+      "treatment": {
+        "option": "mitigate",
+        "plannedControls": "Define known-person callback and offline verification, appoint genuine independent approvers, rehearse deceptive recovery requests.",
+        "priority": "P2",
+        "costBand": "Medium",
+        "targetDate": "2026-11-29",
+        "verification": "Recovery abuse exercise and actual authority/custody review before enabling corresponding real operations.",
+        "status": "Proposed; not approved"
+      },
+      "residual": {
+        "likelihood": 2,
+        "impact": 5,
+        "score": 10,
+        "band": "High",
+        "status": "not yet verified",
+        "control": "Define known-person callback and offline verification, appoint genuine independent approvers, rehearse deceptive recovery requests.",
+        "evidence": [],
+        "acceptance": "Not accepted; author and institutional decision pending"
+      }
+    },
+    {
+      "id": "R14",
+      "title": "Restore resurrects revoked access or stale jobs",
+      "assets": "AS19, AS31, AS36",
+      "threat": "Recovery operator restores stale permissions, deleted profiles or recovery mail",
+      "vulnerability": "Backup predates revocations; reconciliation beyond backup may be absent",
+      "existingControls": "Implemented locally: access closure/revocation and reconciliation records; clean-host restore safety not verified",
+      "likelihood": 3,
+      "impact": 5,
+      "score": 15,
+      "band": "High",
+      "ratingRationale": "C/I: former users regain records or stale tokens; A: unsafe recovery delays teaching. Re-scored for the wider recovery-site boundary.",
+      "riskOwner": "Waylon Smithers — Recovery Manager (fictional Simpsons University role)",
+      "baseline": "F10; #30",
+      "evidence": [
+        "docs/security/privacy-retention-evidence.md",
+        "docs/specs/aegis-lms.md"
+      ],
+      "treatment": {
+        "option": "mitigate",
+        "plannedControls": "Restore in recovery-hold; invalidate sessions/tokens, reconcile post-backup closures and grants and suppress stale outbox jobs before access.",
+        "priority": "P2",
+        "costBand": "Medium",
+        "targetDate": "2026-11-29",
+        "verification": "Clean-host negative tests for post-backup revocation, fresh MFA, privileged restoration and old mail; no solo approval override.",
+        "status": "Proposed; not approved"
+      },
+      "residual": {
+        "likelihood": 2,
+        "impact": 5,
+        "score": 10,
+        "band": "High",
+        "status": "not yet verified",
+        "control": "Restore in recovery-hold; invalidate sessions/tokens, reconcile post-backup closures and grants and suppress stale outbox jobs before access.",
+        "evidence": [],
+        "acceptance": "Not accepted; author and institutional decision pending"
+      }
+    },
+    {
+      "id": "R15",
+      "title": "Storage capacity exhaustion",
+      "assets": "AS02, AS06, AS11",
+      "threat": "Ordinary data growth exhausts storage",
+      "vulnerability": "Assumptions A04–A06 leave about 100 GB headroom, with no measured workload allocation",
+      "existingControls": "Implemented locally: upload bounds; data-center capacity monitoring/expansion not implemented",
+      "likelihood": 5,
+      "impact": 4,
+      "score": 20,
+      "band": "Critical",
+      "ratingRationale": "A/I: writes and backups fail, threatening assessment receipts. Assumed 900 GB at 25% growth reaches 1 TB in about 5.7 months; this is derived arithmetic.",
+      "riskOwner": "Montgomery Burns — Head of IT Infrastructure (fictional Simpsons University role)",
+      "baseline": "A04–A06, A17; #32",
+      "evidence": ["docs/coursework/scenario-baseline.md"],
+      "treatment": {
+        "option": "mitigate",
+        "plannedControls": "Inventory growth and retention; alert on free space and forecast; expand capacity before exhaustion and test failure handling.",
+        "priority": "P1",
+        "costBand": "High",
+        "targetDate": "2026-11-22",
+        "verification": "Measured per-category growth, tested thresholds, expansion and backup headroom plan; A17 LMS allocation remains unknown.",
+        "status": "Proposed; not approved"
+      },
+      "residual": {
+        "likelihood": 2,
+        "impact": 4,
+        "score": 8,
+        "band": "Medium",
+        "status": "not yet verified",
+        "control": "Inventory growth and retention; alert on free space and forecast; expand capacity before exhaustion and test failure handling.",
+        "evidence": [],
+        "acceptance": "Not accepted; author and institutional decision pending"
+      }
+    },
+    {
+      "id": "R16",
+      "title": "Natural disaster or physical damage to the data center",
+      "assets": "AS01, AS02, AS03, AS06, AS19",
+      "threat": "Fire, flood, power or cooling incident destroys the main facility",
+      "vulnerability": "One main on-prem data center and co-located backup systems",
+      "existingControls": "No facility survey or physical-control evidence; recovery site is planned data-center design",
+      "likelihood": 3,
+      "impact": 5,
+      "score": 15,
+      "band": "High",
+      "ratingRationale": "A: prolonged teaching outage; I: loss of records; C: stolen media. Likelihood is an assumption without site or hazard information.",
+      "riskOwner": "Montgomery Burns — Head of IT Infrastructure (fictional Simpsons University role)",
+      "baseline": "A03, A14, A16; GD07",
+      "evidence": [
+        "docs/coursework/scenario-baseline.md",
+        "docs/specs/aegis-lms.md"
+      ],
+      "treatment": {
+        "option": "mitigate",
+        "plannedControls": "Survey physical hazards; assess access, power/cooling/fire protection, independent encrypted copies and declared-disaster recovery site.",
+        "priority": "P2",
+        "costBand": "High",
+        "targetDate": "2026-11-29",
+        "verification": "Facility review and timed disaster/restore exercise; verify location independence and key availability.",
+        "status": "Proposed; not approved"
+      },
+      "residual": {
+        "likelihood": 2,
+        "impact": 5,
+        "score": 10,
+        "band": "High",
+        "status": "not yet verified",
+        "control": "Survey physical hazards; assess access, power/cooling/fire protection, independent encrypted copies and declared-disaster recovery site.",
+        "evidence": [],
+        "acceptance": "Not accepted; author and institutional decision pending"
+      }
+    },
+    {
+      "id": "R17",
+      "title": "Misconfigured or unpatched network devices",
+      "assets": "AS03, AS04, AS05",
+      "threat": "Attacker exploits router/switch/firewall weakness or operator misroutes traffic",
+      "vulnerability": "No device inventory, configuration review or patch evidence",
+      "existingControls": "Segmentation and restricted administration are planned data-center design; no network-device assurance",
+      "likelihood": 4,
+      "impact": 4,
+      "score": 16,
+      "band": "High",
+      "ratingRationale": "C/I: lateral access and interception; A: routing outage affects every critical workload. No assumption of a specific vulnerable device.",
+      "riskOwner": "Montgomery Burns — Head of IT Infrastructure (fictional Simpsons University role)",
+      "baseline": "AS03–AS05; F07",
+      "evidence": ["docs/coursework/scenario-baseline.md"],
+      "treatment": {
+        "option": "mitigate",
+        "plannedControls": "Inventory firmware/support dates; restricted management network, peer-reviewed configurations and patch/rollback windows; audit segmentation.",
+        "priority": "P2",
+        "costBand": "Medium",
+        "targetDate": "2026-11-29",
+        "verification": "Configuration and patch records plus authorized segmentation and rollback tests.",
+        "status": "Proposed; not approved"
+      },
+      "residual": {
+        "likelihood": 2,
+        "impact": 4,
+        "score": 8,
+        "band": "Medium",
+        "status": "not yet verified",
+        "control": "Inventory firmware/support dates; restricted management network, peer-reviewed configurations and patch/rollback windows; audit segmentation.",
+        "evidence": [],
+        "acceptance": "Not accepted; author and institutional decision pending"
+      }
+    },
+    {
+      "id": "R18",
+      "title": "Ransomware reaches encrypted backup copies",
+      "assets": "AS06, AS14, AS18",
+      "threat": "Compromised backup identity deletes or encrypts every recoverable copy",
+      "vulnerability": "Shared administrative access or deletable versions defeat off-site separation",
+      "existingControls": "Encryption and separate-provider backup intent exist in design only; no immutable-copy claim",
+      "likelihood": 4,
+      "impact": 5,
+      "score": 20,
+      "band": "Critical",
+      "ratingRationale": "A/I: restore becomes impossible; C: keys stolen. Encrypted bytes can still be destroyed by authorized delete credentials.",
+      "riskOwner": "Waylon Smithers — Recovery Manager (fictional Simpsons University role)",
+      "baseline": "AS18; #29, #34",
+      "evidence": ["docs/specs/aegis-lms.md", "docs/sources.md"],
+      "treatment": {
+        "option": "mitigate",
+        "plannedControls": "Separate backup/prune identities and keys; evaluate immutable/offline copies against retention; test deny-delete and isolated restoration.",
+        "priority": "P1",
+        "costBand": "High",
+        "targetDate": "2026-11-22",
+        "verification": "Ransomware-and-restore drill proving independent surviving copy and keys; reconcile lock/pruning with R26 retention first.",
+        "status": "Proposed; not approved"
+      },
+      "residual": {
+        "likelihood": 2,
+        "impact": 5,
+        "score": 10,
+        "band": "High",
+        "status": "not yet verified",
+        "control": "Separate backup/prune identities and keys; evaluate immutable/offline copies against retention; test deny-delete and isolated restoration.",
+        "evidence": [],
+        "acceptance": "Not accepted; author and institutional decision pending"
+      }
+    },
+    {
+      "id": "R19",
+      "title": "Cloud misconfiguration and shared-responsibility gaps",
+      "assets": "AS18, AS19, AS20",
+      "threat": "Operator makes a bucket public or starts readable recovery workloads prematurely",
+      "vulnerability": "No responsibility matrix, cloud access review or recovery-site shutdown rule",
+      "existingControls": "EU-only ciphertext/non-personal design is planned; no cloud configuration evidence",
+      "likelihood": 4,
+      "impact": 4,
+      "score": 16,
+      "band": "High",
+      "ratingRationale": "C: exposed records or keys; I: copy tampering; A: unavailable recovery. Region selection does not enforce data handling.",
+      "riskOwner": "Montgomery Burns — Head of IT Infrastructure (fictional Simpsons University role)",
+      "baseline": "A07, A14, A15; GD18",
+      "evidence": [
+        "docs/coursework/scenario-baseline.md",
+        "docs/adr/0001-adopt-simpsons-university-scenario.md"
+      ],
+      "treatment": {
+        "option": "mitigate",
+        "plannedControls": "Define provider/university duties; private buckets, narrow identities, on-prem keys; formal declaration and time-limited recovery-site activation with shutdown review.",
+        "priority": "P2",
+        "costBand": "Medium",
+        "targetDate": "2026-11-29",
+        "verification": "Cloud configuration/permission checks and recovery activation/deactivation exercise with no readable personal data before declaration.",
+        "status": "Proposed; not approved"
+      },
+      "residual": {
+        "likelihood": 2,
+        "impact": 4,
+        "score": 8,
+        "band": "Medium",
+        "status": "not yet verified",
+        "control": "Define provider/university duties; private buckets, narrow identities, on-prem keys; formal declaration and time-limited recovery-site activation with shutdown review.",
+        "evidence": [],
+        "acceptance": "Not accepted; author and institutional decision pending"
+      }
+    },
+    {
+      "id": "R20",
+      "title": "GDPR international-transfer exposure",
+      "assets": "AS18, AS19, AS20, AS22",
+      "threat": "Provider or subprocessor accesses data from outside agreed regions",
+      "vulnerability": "EU storage does not settle remote support, onward transfer or disaster processing",
+      "existingControls": "EU-only region assumption and local synthetic-only controls; no signed processing/transfer terms",
+      "likelihood": 3,
+      "impact": 4,
+      "score": 12,
+      "band": "High",
+      "ratingRationale": "C: uncontrolled recipients and student-rights impact; I: accountability lost. No assertion that encryption or EU location clears Chapter V.",
+      "riskOwner": "Lisa Simpson — Data Protection Officer (fictional Simpsons University role)",
+      "baseline": "A07, A09, A15; GD17, GD18; #3",
+      "evidence": [
+        "docs/coursework/scenario-baseline.md",
+        "docs/coursework/scenario-sources.md"
+      ],
+      "treatment": {
+        "option": "mitigate",
+        "plannedControls": "Inventory recipients, support access, subprocessors and recovery-site flows; assess Art. 28 and Art. 44–49 route with qualified review before real processing.",
+        "priority": "P2",
+        "costBand": "Medium",
+        "targetDate": "2026-11-29",
+        "verification": "Reviewed actual terms, access paths and transfer assessment; no jurisdiction or approval inferred.",
+        "status": "Proposed; not approved"
+      },
+      "residual": {
+        "likelihood": 2,
+        "impact": 4,
+        "score": 8,
+        "band": "Medium",
+        "status": "not yet verified",
+        "control": "Inventory recipients, support access, subprocessors and recovery-site flows; assess Art. 28 and Art. 44–49 route with qualified review before real processing.",
+        "evidence": [],
+        "acceptance": "Not accepted; author and institutional decision pending"
+      }
+    },
+    {
+      "id": "R21",
+      "title": "FERPA disclosure and student-rights failures",
+      "assets": "AS24, AS32, AS33, AS34",
+      "threat": "Staff or outsourced party discloses records without consent or a valid exception",
+      "vulnerability": "No institutional consent/exception procedure, annual notice or student amendment/hearing route",
+      "existingControls": "Implemented locally: scoped reads and small-cell suppression; no institutional FERPA procedure",
+      "likelihood": 4,
+      "impact": 4,
+      "score": 16,
+      "band": "High",
+      "ratingRationale": "C: education-record disclosure; I: inability to contest errors and loss of rights. Existing academic correction is not the student hearing process.",
+      "riskOwner": "Seymour Skinner — Academic Registrar (fictional Simpsons University role)",
+      "baseline": "A10, A11; FE03, FE04, FE06–FE09",
+      "evidence": [
+        "docs/coursework/scenario-baseline.md",
+        "docs/security/reports-evidence.md",
+        "docs/security/evidence-artifact-gaps.md"
+      ],
+      "treatment": {
+        "option": "mitigate",
+        "plannedControls": "Review legitimate educational interest and outsourced-party direct control; establish consent/exception review, annual notice, amendment/hearing and directory-information decisions; link disclosures to R26.",
+        "priority": "P2",
+        "costBand": "Medium",
+        "targetDate": "2026-11-29",
+        "verification": "FERPA procedure and rights/request exercise covering FE03–FE09; do not assume an outward disclosure feature exists.",
+        "status": "Proposed; not approved"
+      },
+      "residual": {
+        "likelihood": 2,
+        "impact": 4,
+        "score": 8,
+        "band": "Medium",
+        "status": "not yet verified",
+        "control": "Review legitimate educational interest and outsourced-party direct control; establish consent/exception review, annual notice, amendment/hearing and directory-information decisions; link disclosures to R26.",
+        "evidence": [],
+        "acceptance": "Not accepted; author and institutional decision pending"
+      }
+    },
+    {
+      "id": "R22",
+      "title": "Privileged-administrator abuse",
+      "assets": "AS27, AS28, AS34, AS36",
+      "threat": "Authorized administrator deliberately abuses otherwise legitimate authority",
+      "vulnerability": "Real independent approval, staff oversight and root accountability absent",
+      "existingControls": "Implemented locally: person-independent grant approval; no actual appointments or independent operational review",
+      "likelihood": 3,
+      "impact": 5,
+      "score": 15,
+      "band": "High",
+      "ratingRationale": "C/I: targeted grade theft or tampering; A: deliberate suspension. Distinct from R10 external root compromise; application roles cannot restrain root.",
+      "riskOwner": "Marge Simpson — CISO (fictional Simpsons University role)",
+      "baseline": "AS27, AS28; #28",
+      "evidence": [
+        "docs/security/privilege-evidence.md",
+        "docs/security/privilege-governance.md"
+      ],
+      "treatment": {
+        "option": "mitigate",
+        "plannedControls": "Separate academic/platform duties; use named operator identities, dual review of sensitive changes and independently held audit copies; resolve real custody/authority.",
+        "priority": "P2",
+        "costBand": "Medium",
+        "targetDate": "2026-11-29",
+        "verification": "Independent-person duty review and misuse/tamper exercise; synthetic identities cannot clear human gates.",
+        "status": "Proposed; not approved"
+      },
+      "residual": {
+        "likelihood": 2,
+        "impact": 5,
+        "score": 10,
+        "band": "High",
+        "status": "not yet verified",
+        "control": "Separate academic/platform duties; use named operator identities, dual review of sensitive changes and independently held audit copies; resolve real custody/authority.",
+        "evidence": [],
+        "acceptance": "Not accepted; author and institutional decision pending"
+      }
+    },
+    {
+      "id": "R23",
+      "title": "Vendor or third-party service failure",
+      "assets": "AS18, AS20, AS21, AS22",
+      "threat": "DNS, TLS, storage, monitoring or CI provider fails or changes service",
+      "vulnerability": "External dependencies and exit/renewal procedures unreviewed",
+      "existingControls": "Candidate services named; no contracts, renewal controls or tested exit path",
+      "likelihood": 3,
+      "impact": 4,
+      "score": 12,
+      "band": "High",
+      "ratingRationale": "A: name/TLS failure prevents teaching despite non-critical workload classification; C/I: provider compromise affects artifacts and metadata.",
+      "riskOwner": "Montgomery Burns — Head of IT Infrastructure (fictional Simpsons University role)",
+      "baseline": "AS18, AS20–AS22; #3, #28",
+      "evidence": [
+        "docs/specs/aegis-lms.md",
+        "docs/coursework/scenario-baseline.md"
+      ],
+      "treatment": {
+        "option": "mitigate",
+        "plannedControls": "Review service terms, renewal and credentials; document provider exit/export and DNS/TLS recovery; separate alerts from affected service.",
+        "priority": "P2",
+        "costBand": "Medium",
+        "targetDate": "2026-11-29",
+        "verification": "Dependency outage tabletop and export/renewal recovery test, actual supplier review; no availability promises.",
+        "status": "Proposed; not approved"
+      },
+      "residual": {
+        "likelihood": 2,
+        "impact": 4,
+        "score": 8,
+        "band": "Medium",
+        "status": "not yet verified",
+        "control": "Review service terms, renewal and credentials; document provider exit/export and DNS/TLS recovery; separate alerts from affected service.",
+        "evidence": [],
+        "acceptance": "Not accepted; author and institutional decision pending"
+      }
+    },
+    {
+      "id": "R24",
+      "title": "Legacy or unsupported servers",
+      "assets": "AS01, AS10, AS12",
+      "threat": "Attacker exploits an unsupported component or failing hardware",
+      "vulnerability": "Initial multiple-server estate has no measured lifecycle or patch inventory",
+      "existingControls": "Supported demo OS is a design choice; no evidence of data-center server support status",
+      "likelihood": 3,
+      "impact": 4,
+      "score": 12,
+      "band": "High",
+      "ratingRationale": "C/I: exploit exposes records; A: hardware or patch failure interrupts assessment. Legacy exposure is an assumption to inventory.",
+      "riskOwner": "Montgomery Burns — Head of IT Infrastructure (fictional Simpsons University role)",
+      "baseline": "AS01; A03",
+      "evidence": [
+        "docs/coursework/scenario-baseline.md",
+        "docs/specs/aegis-lms.md"
+      ],
+      "treatment": {
+        "option": "mitigate",
+        "plannedControls": "Discover server/software support and firmware; isolate unsupported hosts, prioritize replacement and test migration/rollback with critical workload owners.",
+        "priority": "P2",
+        "costBand": "High",
+        "targetDate": "2026-11-29",
+        "verification": "Signed-off inventory and support/patch records plus isolated migration and rollback rehearsal.",
+        "status": "Proposed; not approved"
+      },
+      "residual": {
+        "likelihood": 2,
+        "impact": 4,
+        "score": 8,
+        "band": "Medium",
+        "status": "not yet verified",
+        "control": "Discover server/software support and firmware; isolate unsupported hosts, prioritize replacement and test migration/rollback with critical workload owners.",
+        "evidence": [],
+        "acceptance": "Not accepted; author and institutional decision pending"
+      }
+    },
+    {
+      "id": "R25",
+      "title": "Cost pressure weakens controls",
+      "assets": "AS06, AS18, AS28",
+      "threat": "Budget decisions remove backup, patching or staff assurance",
+      "vulnerability": "No scenario budget or approved total cost of ownership; workload and storage growth uncertain",
+      "existingControls": "Relative cost bands only; no prices, budget adequacy or approved spend assumed",
+      "likelihood": 3,
+      "impact": 3,
+      "score": 9,
+      "band": "Medium",
+      "ratingRationale": "A/I: unaffordable renewal or deferred maintenance erodes recoverability; C: cheaper controls may weaken privacy. This planning uncertainty warrants Medium.",
+      "riskOwner": "Marge Simpson — CISO (fictional Simpsons University role)",
+      "baseline": "A08; BR10; #40",
+      "evidence": ["docs/decisions.md", "docs/coursework/scenario-baseline.md"],
+      "treatment": {
+        "option": "mitigate",
+        "plannedControls": "In N5 compare indicative public list prices and operating effort; protect minimum backup/security capabilities and record trade-offs for human review.",
+        "priority": "P3",
+        "costBand": "Low",
+        "targetDate": "2026-11-29",
+        "verification": "Dated cost assumptions and sensitivity review with owner decision; no purchase or implied approved budget.",
+        "status": "Proposed; not approved"
+      },
+      "residual": {
+        "likelihood": 2,
+        "impact": 3,
+        "score": 6,
+        "band": "Medium",
+        "status": "not yet verified",
+        "control": "In N5 compare indicative public list prices and operating effort; protect minimum backup/security capabilities and record trade-offs for human review.",
+        "evidence": [],
+        "acceptance": "Not accepted; author and institutional decision pending"
+      }
+    },
+    {
+      "id": "R26",
+      "title": "Disclosure-record and education-record retention conflict",
+      "assets": "AS32, AS33, AS34, AS36",
+      "threat": "Required disclosure history is missing or purged while education records survive",
+      "vulnerability": "audit_event omits reads and has a 90-day ceiling; no §99.32 log or academic-record retention schedule",
+      "existingControls": "Implemented locally: minimised 14/90/30/7-day sweep and access closure; FE09 is not implemented",
+      "likelihood": 4,
+      "impact": 4,
+      "score": 16,
+      "band": "High",
+      "ratingRationale": "I/C: university cannot account for required disclosures or defend rights; A: inspection history unavailable. GDPR minimisation and FERPA record-life duties need a category-specific decision.",
+      "riskOwner": "Lisa Simpson — Data Protection Officer (fictional Simpsons University role)",
+      "baseline": "GD05, GD10; FE09; #23, #30",
+      "evidence": [
+        "apps/api/src/retention.ts",
+        "apps/api/src/audit.service.ts",
+        "docs/security/privacy-retention-evidence.md",
+        "docs/coursework/scenario-baseline.md"
+      ],
+      "treatment": {
+        "option": "mitigate",
+        "plannedControls": "Design a distinct §99.32 record for covered requests/disclosures with exceptions, recipients and interests, retained with education records; obtain legal retention schedule/holds and align exports, encrypted backup copies and restore.",
+        "priority": "P2",
+        "costBand": "Medium",
+        "targetDate": "2026-11-29",
+        "verification": "FE09 coverage/exception review and retention-boundary/restore tests after an approved category policy; do not silently lengthen generic 90-day audit retention.",
+        "status": "Proposed; not approved"
+      },
+      "residual": {
+        "likelihood": 2,
+        "impact": 4,
+        "score": 8,
+        "band": "Medium",
+        "status": "not yet verified",
+        "control": "Design a distinct §99.32 record for covered requests/disclosures with exceptions, recipients and interests, retained with education records; obtain legal retention schedule/holds and align exports, encrypted backup copies and restore.",
+        "evidence": [],
+        "acceptance": "Not accepted; author and institutional decision pending"
+      }
+    }
+  ]
+}
