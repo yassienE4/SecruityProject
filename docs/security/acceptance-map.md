@@ -89,6 +89,8 @@ Issue #2 / B00, 20 October 2026. Source: approved [parent specification](../spec
 
 Each row inventories a proposal section; linked backlog owners must preserve its entire approved scope, not just the example below. The parent implementation decisions and non-goals remain authoritative where the older proposal differs. In particular Q55 requires Arabic **and** English notices, not English-only notices.
 
+**Brief 2026/27:** where a row below names the Egyptian regulatory context, a single VPS as the target, real evaluator access or approximate dates, [ADR 0001](../adr/0001-adopt-simpsons-university-scenario.md) and decisions BR01–BR10 supersede it: Simpsons University, a GDPR/FERPA/state-specific compliance baseline, an on-prem data center for scenario production with the VPS as the demo environment, synthetic-only access, and a 13 December 2026 deadline. The rows' non-conflicting obligations stand; anything not delivered is reported as a disclosed limitation.
+
 | Commitment | Approved proposal section and acceptance obligation | Tickets | B backlog | Evidence |
 | --- | --- | --- | --- | --- |
 | C01 | §1 Purpose: limited assessed synthetic LMS; eight assessed security layers; no certification/production/compliance assertion | #2/#31/#33/#35 | B00/B25/B28 | E21/E23/E24 |
@@ -144,15 +146,30 @@ Splitting a B item across tickets does not remove its shared acceptance criteria
 | B27 | #34 |
 | B28 | #35 |
 
+## Brief 2026/27 ticket crosswalk
+
+The 2026/27 brief added N1–N8 under #1 on 1 November 2026. They extend the existing obligations rather than replacing them; the B items and E checkpoints below are the closest existing owners. #33 is closed as not planned, so its share of B02, C14 and US69/US70 is reported as a disclosed limitation: there is no real evaluator access.
+
+| Slice | Ticket | Brief deliverable and obligations extended | B backlog | Evidence |
+| --- | --- | --- | --- | --- |
+| N1 | #36 | Working docs and app copy name Simpsons University and the GDPR/FERPA baseline; superseded statements marked; Medium severity band (C01/C14/C15) | B00/B28 | E23/E24 |
+| N2 | #37 | Simpsons University demo dataset: 500 scoped synthetic accounts for the demo and load test (C12, US67) | B26 | E20/E24 |
+| N3 | #38 | Scenario baseline and GDPR/FERPA/state-law mapping with labelled assumptions (C14) | B02 | E23 |
+| N4 | #39 | Risk assessment and standalone Risk Register and Treatment Plan: R01–R14 re-scored plus Simpsons risks, Medium band, fictional risk owners (C13, US74) | B00/B28 | E21/E22 |
+| N5 | #40 | Mitigation plan for Critical, High and Medium risks; data-center, cloud and business-continuity recommendations (C04/C10/C12) | B19/B24/B27 | E15/E19/E22 |
+| N6 | #41 | Learning outcomes 1 and 2: critical evaluation of authentication, encryption and assessment approaches (C08/C09/C13) | B28 | E02/E17/E21 |
+| N7 | #42 | Security Evaluation Report structured by the brief's criteria, with disclosed limitations (C15, US73/US75) | B28 | E21/E23/E24 |
+| N8 | #43 | Presentation and recorded demo of the synthetic demo environment (US76) | B28 | E24 |
+
 ## Evidence execution and honest gaps
 
 For each implemented workflow, create sanitized records using the full evidence format in `docs/security-verification.md`: requirement/story/P/W/ASVS IDs, threat, owner, exact commit/image/config revision, environment, preconditions, procedure, expected/actual result, timestamp, reviewer, artifacts and open findings. “Planned” is not “passed”; document-check results only demonstrate mapping structure, not security behavior. Use real PostgreSQL for constraints, atomic rollback and concurrency; isolated synthetic browser actors for UI/SSR. Repeatable migrations/config, allow/deny, replay/races and audit rollback belong in their implementing tickets, not a fixture-only B00 success claim.
 
-- **GAP01 — supplied rubric and dates:** actual marking rubric, exact due date/milestones and lecturer's finite-position/ASVS interpretation are not available. #35/B28 owns incorporation; this map is not assessed-proposal freeze. Exact dates must not be invented.
-- **GAP02 — human and legal readiness:** author/student/institution **[TO BE PROVIDED BEFORE ASSESSED SUBMISSION]**, actual operator/privacy contact **[TO BE CONFIRMED WITH THE INSTITUTION]**, actual independent approvers/custodians and reviewed notices/processing permissions remain #3/#33 gates. Risk acceptance, synthetic accounts or labels cannot clear them.
+- **GAP01 — supplied rubric and dates:** _Brief 2026/27: the marking criteria and the 13 December 2026 deadline are now supplied (BR08); the lecturer's finite-position/ASVS interpretation is still unconfirmed._ Originally: actual marking rubric, exact due date/milestones and lecturer's finite-position/ASVS interpretation are not available. #35/B28 owns incorporation; this map is not assessed-proposal freeze. Exact dates must not be invented.
+- **GAP02 — human and legal readiness:** author/student/institution **[TO BE PROVIDED BEFORE ASSESSED SUBMISSION]**, actual operator/privacy contact **[TO BE CONFIRMED WITH THE INSTITUTION]**, actual independent approvers/custodians and reviewed notices/processing permissions remain #3/#33 gates. Risk acceptance, synthetic accounts or labels cannot clear them. _Brief 2026/27: #33 is closed as not planned, so the real-user gates are not opened; they stay as disclosed limitations._
 - **GAP03 — implementation/evidence:** all mapped workflows and full E01–E24 checkpoints remain planned. Historical partial local tests are only [foundation evidence](../local-foundation.md). Real scanner, fully integrated TLS/WAF, encrypted Linux volume, external exposure, restore and capacity must still be proven in their tickets.
 - **GAP04 — selected-standard detail:** consult the ASVS applicability gap register before declaring O06 resolved or an L2 subset implemented; selected requirements may require explicit downstream design decisions and tests beyond the terse original ticket text. Unselected L3 is not a claim of inapplicability or permission to drop an independently approved commitment.
-- **GAP05 — residual risk:** keep NIST framing→assessment→response→monitoring and the existing local 5×5 anchors/bands unchanged (1–4 low, 5–9 moderate, 10–16 high, 17–25 critical). R01–R14 and O01–O10 are not closed here; residual scores/owner acceptance stay unverified/TBD. Single-host, privileged-root and recovery-person dependencies remain disclosed limitations.
+- **GAP05 — residual risk:** keep NIST framing→assessment→response→monitoring and the existing local 5×5 anchors/bands unchanged (1–4 Low, 5–9 Medium, 10–16 High, 17–25 Critical; the 5–9 band was called "moderate" before the 2026/27 brief). R01–R14 and O01–O10 are not closed here; residual scores/owner acceptance stay unverified/TBD. Single-host, privileged-root and recovery-person dependencies remain disclosed limitations.
 
 No missing story, proposal section, B item or E checkpoint is intentionally omitted. Semantic completeness still requires reviewer judgment; the executable checker cannot certify the correctness of a policy or a legal decision.
 

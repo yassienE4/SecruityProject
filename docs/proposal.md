@@ -2,7 +2,7 @@
 
 **Module:** KH6000CMD-Security
 
-**Revision:** 0.2, 19 October 2026
+**Revision:** 0.3, 16 November 2026 (0.2 of 19 October 2026 was the submitted Milestone-1 basis)
 
 **Status:** design baseline approved; partial local foundation evidence recorded separately; submission/deployment gates open
 
@@ -12,13 +12,17 @@
 
 **Actual operator / privacy contact:** [TO BE CONFIRMED WITH THE INSTITUTION]
 
-**Final deadline:** approximately December 2026; exact date and intervening milestones unannounced.
+**Final deadline:** 13 December 2026 under the 2026/27 brief. This supersedes "approximately December 2026; exact date and intervening milestones unannounced".
 
 References such as [S01] resolve in `sources.md`. Engineering defaults selected under Q50 were approved as the validation baseline in Q59. Q60 authorized planning; Q62 subsequently authorized local synthetic-data implementation and testing. Partial version/integration results are recorded in `local-foundation.md`, not represented as full production verification. Interview agreements and open items are recorded in `decisions.md`.
+
+> **Brief 2026/27 status (recorded 1 November 2026).** The coursework brief changed after this proposal was submitted. Under [ADR 0001](adr/0001-adopt-simpsons-university-scenario.md), Aegis LMS is the LMS of **Simpsons University**, the compliance baseline is **GDPR, FERPA and applicable state-specific privacy laws**, and Aegis LMS is a **critical workload** in Simpsons University's on-prem data center. Where the brief and this proposal conflict, the brief wins. Each superseded passage below is marked in place rather than rewritten, so the change stays visible. Every commitment that does not conflict with the brief still stands: it is delivered, or the report states it as a **disclosed limitation**. The submitted copy in `output/milestone-1/` is frozen. The working rules are in the [specification's "Brief 2026/27 alignment" section](specs/aegis-lms.md) and the vocabulary in [`coursework/GLOSSARY.md`](coursework/GLOSSARY.md).
 
 ## 1. Purpose and deployment claim
 
 Aegis LMS will demonstrate a secure, usable learning-management system for one fictional Egyptian university. Academic identities, grades, course content, and submissions will be synthetic. Real access will be restricted to invited adult assessors and project staff.
+
+> **Superseded by ADR 0001:** the institution is now Simpsons University, a fictional mid-sized university whose location is not stated, not a fictional Egyptian university. Real evaluator access (#33) is not planned: the publicly reachable demo environment holds synthetic accounts only.
 
 The project will demonstrate deployment readiness through implemented controls, repeatable configuration, abuse-case tests, and operational exercises. It does not claim certification, a university production-service assurance level, perfect security, or that fictional records exempt operational personal data from applicable law.
 
@@ -35,12 +39,15 @@ Included:
 - Draft/published grades, recorded post-publication amendment requests, and independent academic approval.
 - Account/security audit events, privileged-role approval, quarantined file scanning, backups, monitoring, and incident/recovery exercises.
 - English-first application and account-security guidance; privacy or other notices requiring Arabic include both Arabic and English. Full bilingual application UI remains excluded; notice content/presentation review remains a gate in section 10.
+  - _Brief 2026/27:_ the Arabic-and-English notices are implemented and stay as a feature, but no Egyptian legal requirement drives them any more (ADR 0001).
 
 Excluded from the assessed initial scope: online exams/proctoring, live video, chat/forums, payments, AI features, plagiarism detection, group submissions, automatic late penalties, non-PDF uploads, archive extraction, document conversion, public/mobile API support, external university-system integration, cross-listed courses, public registration, SMS MFA, passkeys, full bilingual UI, microservices, Kubernetes, high availability, and a staffed 24/7 operations service.
 
 ## 3. Architecture and trust boundaries
 
 The system is one modular application with separate frontend, backend, and worker processes, deployed through Docker Compose on one Linux VPS. It is not a collection of independently deployed business microservices.
+
+> **Superseded by ADR 0001:** the single Linux VPS is no longer the target architecture. In **scenario production**, Aegis LMS runs in Simpsons University's on-prem data center, and cloud carries only non-critical workloads (encrypted backup copies, uptime monitoring and alerting) plus an EU **recovery site** used only after a declared disaster. The one-VPS Compose deployment below now describes the **demo environment**: a single Contabo VPS standing in for one data-center host. Its trust boundaries and controls carry over as data-center design.
 
 ```mermaid
 flowchart TB
@@ -92,6 +99,8 @@ Boundaries to evaluate: browser→edge; edge→services; authenticated user→co
 | Domain / DNS | Project-owned domain and DNS; automatic ACME TLS | Registrar not selected; domain costs excluded from monthly infrastructure ceiling |
 
 ### Hosting and capacity gate
+
+> **Superseded by the 2026/27 brief:** the demo environment is a Contabo Cloud VPS 4 (4 vCPU, 8 GB, 100 GB SSD) in an EU region, purchased by the owner; the German-region preference, the Hetzner/DigitalOcean candidates and the US$30/month ceiling below no longer select the host. The brief gives no budget, so the report uses relative cost bands (Low, Medium, High) backed by indicative public list prices, and quotes the actual checkout total only once the owner supplies it. Backblaze B2 EU remains the encrypted-backup-copy target. Mail is Mailpit only, with no external delivery. See the specification's "Brief 2026/27 alignment" section.
 
 Germany is preferred; Frankfurt is not mandatory. Target candidate: x86 VPS with 8 GiB RAM, approximately 4 shared vCPUs and at least 80 GB disk, subject to benchmark and procurement review. ClamAV's published RAM recommendation makes a 4 GiB all-services plan an unverified risk, not an accepted sizing conclusion [S13].
 
@@ -238,7 +247,7 @@ Targets, not achieved measurements:
 | Upload/scanning | Measure upload receipt, queue wait and scan duration separately; no one-second scan promise |
 | RPO | At most 24 hours of accepted data loss; consistent backups at least daily, with a proposed 12-hour schedule and consistency-point age monitoring |
 | RTO | At most four hours from declared recovery start to verified service on a clean machine, with required keys and provider access available |
-| Availability | Single VPS; no high-availability or uptime-SLA promise |
+| Availability | Single VPS; no high-availability or uptime-SLA promise. _Brief 2026/27:_ this now describes the demo environment only; business-continuity recommendations for the data center (N5, #40) address scenario production |
 
 Backups run at least daily, with a proposed 12-hour schedule to leave export/retry margin against the 24-hour RPO. Use a coordinated maintenance window: drain relevant workers/mutations, obtain a consistent PostgreSQL dump and matching accepted-file manifest/snapshot, encrypt/export, verify, then resume. Measure recoverable-point age from the snapshot's consistency time, not the upload completion time; a last-good recoverable point older than 24 hours is an RPO breach, even if a backup job recently ran. Do not claim a live `pg_dump` plus arbitrarily changing file copy is necessarily consistent. Keep the most recent successful backup until a newer verified one exists, alert on age/failure, and preserve the 30-day deletion boundary.
 
@@ -260,7 +269,11 @@ Release gates: passing permission/abuse tests; reviewed dependency/secret/static
 
 The initial risk register, evidence catalog, workload definition and mandatory negative tests are in `security-verification.md`.
 
+> **Brief 2026/27:** the severity bands are Low (1–4), **Medium** (5–9, formerly "moderate"), High (10–16) and Critical (17–25), with unchanged score ranges. The standalone Risk Register and Treatment Plan (.xlsx) keeps R01–R14, re-scored, and adds Simpsons University infrastructure, cloud, business-continuity and regulatory risks with fictional Simpsons **risk owners** (N4, #39).
+
 ## 10. Egyptian privacy/regulatory boundary
+
+> **Superseded by ADR 0001.** The compliance baseline is now **GDPR, FERPA and applicable state-specific privacy laws**, which the brief makes mandatory for Simpsons University. The Egypt PDPL references, PDPC guidance and the closing statement that GDPR and FERPA are not asserted no longer apply. Designing against the baseline is still not a claim of certification or verified compliance; the scenario baseline and its GDPR/FERPA mapping are N3 (#38). The non-conflicting commitments in this section still stand: synthetic academic data, no sensitive categories, the 14-day/90-day/30-day retention limits, and no live personal records sent to agents, third-party AI or CI artifacts. The section is kept below as the submitted text.
 
 Design with reference to Egypt's Personal Data Protection Law No. 151/2020 and applicable Executive Regulations (Decision No. 816/2025), subject to authoritative current applicability checks. Legal compliance depends on the actual operator, processing, purposes, permissions and circumstances; this technical design is not legal advice [S20].
 
@@ -282,7 +295,7 @@ GDPR, FERPA and ISO/IEC 27001 certification are not asserted to apply or be achi
 | M1 — identity/authorization | Provisioning, password/MFA/recovery/session flows, scoped grants, bootstrap, negative permission tests | After M0 |
 | M2 — academic vertical slice | Offerings/enrollment, materials/announcements, PDF quarantine/scan, attempt history, grades/amendments; real PostgreSQL integration tests | After identity boundary works |
 | M3 — deployment/operations | Hardened VPS, TLS/WAF/VPN/firewall, isolated services, secret/key custody, backup/export/alerts, release pipeline | Legal gates before real evaluator access |
-| M4 — verification/discussion | ASVS evidence, risk reassessment, authenticated testing, load results, clean-host restore, incident exercise, user/operator guidance, recorded limitations | Before the approximately December 2026 final discussion |
+| M4 — verification/discussion | ASVS evidence, risk reassessment, authenticated testing, load results, clean-host restore, incident exercise, user/operator guidance, recorded limitations | Before the approximately December 2026 final discussion. _Brief 2026/27:_ submission due 13 December 2026; code and testing freeze 29 November, full draft 6 December, submit by 11 December |
 
 Nightly agent execution may assist after a separately approved implementation plan. It does not create test evidence, authorize deployments or remove the author's duty to explain the code and security boundaries. No recurring job is scheduled by this proposal.
 

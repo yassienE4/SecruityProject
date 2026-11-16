@@ -12,6 +12,19 @@ test('foundation page clearly distinguishes verification from authentication', a
   await expect(page.getByRole('status')).toContainText('not authentication');
 });
 
+test('home page presents Simpsons University with synthetic data and no planned-notice claim', async ({
+  page,
+}) => {
+  await page.goto('/');
+  // The footer sits inside <main>, so it carries no contentinfo landmark.
+  const footer = page.locator('footer');
+  await expect(footer).toContainText('Simpsons University');
+  await expect(footer).toContainText('synthetic data only');
+  await expect(page.getByRole('main')).not.toContainText(
+    'required Arabic notices planned',
+  );
+});
+
 test('same-origin forwarding keeps anonymous CSRF state isolated between browsers', async ({
   browser,
 }) => {

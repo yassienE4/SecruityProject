@@ -1,10 +1,12 @@
 # Aegis LMS — implementation backlog and acceptance criteria
 
-**Revision:** 0.2, 19 October 2026.
+**Revision:** 0.3, 16 November 2026 (brief 2026/27 annotations; the B-item acceptance criteria are unchanged).
 **Status:** planning deliverable authorized by Q60; Q62 authorizes local synthetic-data execution. B01/B03/B04 have partial foundation work; no complete backlog item or E01–E24 checkpoint is declared passed. See [local foundation](local-foundation.md).
 **Execution authority:** local checks, scaffolding, implementation and tests only. Provisioning, purchases, deployment, real-user access and recurring schedules remain separately gated.
 
 This backlog implements the approved [proposal](proposal.md), [data model](data-model.md) and [decisions](decisions.md); it does not expand assessed scope. The project is solo coursework. Dates/rubric remain unknown beyond an approximately December 2026 final deadline. Work is ordered by dependencies and exit evidence, not invented weekly promises or assumed unlimited human review capacity.
+
+> **Brief 2026/27 (recorded 1 November 2026).** The brief now supplies the marking criteria and a **13 December 2026** deadline, which supersedes the "approximately December 2026" wording above and in §5. Aegis LMS is the LMS of **Simpsons University** under a **GDPR, FERPA and state-specific privacy** baseline, and is a **critical workload** in its on-prem data center ([ADR 0001](adr/0001-adopt-simpsons-university-scenario.md); decisions BR01–BR10 in [decisions](decisions.md)). Read "VPS" below as the **demo environment** (one Contabo VPS standing in for a data-center host), not scenario production. The B items keep their acceptance criteria. The new brief work (doc alignment, demo dataset, scenario baseline, risk register, mitigation plan, LO1/LO2 evaluation, report and presentation) is tracked as N1–N8 (#36–#43) in the [ticket index](tickets/aegis-lms.md), and the order is: N3–N6 first, then B25, then the remaining infrastructure, then the report and presentation. Code and testing freeze on 29 November 2026; anything unfinished becomes a **disclosed limitation**.
 
 ## 1. Working rules and gates
 
@@ -19,7 +21,7 @@ This backlog implements the approved [proposal](proposal.md), [data model](data-
 | G0 — execution | Satisfied by Q62 for local synthetic-data implementation and compatibility spikes | Does not authorize purchases, external provisioning, deployment, real-user access or schedules |
 | G1 — assessed proposal | O01/O02/O03/O06/O07 resolved or expressly permissible stated assumptions; scoped permission/ASVS matrices, credible stack and priced candidate documented | Calling milestone one submission-ready; real legal/operator gates remain explicit even if the lecturer accepts a constrained prototype |
 | G2 — infrastructure action | Approved resource acquisition, final cost/region/account eligibility and processing inventory; applicable operator/legal permissions for data used | Purchase, provider provisioning and uploading real operational data; private hosting is not an exemption |
-| G3 — real-user access | O04/O05 plus actual operator/contact, reviewed Arabic-and-English notice, rights/retention procedure and necessary permissions; O08/O09 arrangements for enabled operations | Inviting real assessors or opening access; real privileged operations requiring independence stay blocked if independent people are unavailable |
+| G3 — real-user access | O04/O05 plus actual operator/contact, reviewed Arabic-and-English notice, rights/retention procedure and necessary permissions; O08/O09 arrangements for enabled operations. _Brief 2026/27: not pursued; real evaluator access (#33) is not planned and the publicly reachable demo environment holds synthetic accounts only (BR07)_ | Inviting real assessors or opening access; real privileged operations requiring independence stay blocked if independent people are unavailable |
 | G4 — release evidence | Relevant E01–E24 passed, findings reviewed, no unresolved project-classified critical/high security findings, external exposure and clean-host recovery verified | Reporting a verified deployment-ready release; measurements remain conditional and limitations explicit |
 
 Missing exact dates may remain a disclosed planning assumption. A scope/permission/legal failure cannot be cleared merely by accepting a risk score. Submit no unverified certification, blanket ASVS L2, uptime or legal-compliance claim.
@@ -43,6 +45,7 @@ Dependencies: B00; G0. Evidence: E03, E12, E14, E17, E21.
 **B02 — Provider, privacy, custody and duty readiness**
 
 Dependencies: none for document research; G2/G3 before corresponding external actions. Evidence: E17, E19, E22, E23.
+- _Brief 2026/27:_ the demo-environment providers are chosen (BR05: Contabo EU, Backblaze B2 EU, UptimeRobot, healthchecks.io, Mailpit only), the Frankfurt preference is superseded, and the regulatory review is the GDPR/FERPA scenario baseline (N3, #38) rather than an Egyptian legal review. The cost inventory uses relative bands until the owner supplies the checkout total.
 - Acceptance: produce a current complete candidate cost/processing inventory for VPS, backup/audit storage, mail, DNS/domain, uptime and CI. Keep Frankfurt preferred, not fixed. Identify actual operator/privacy contact and permissions; draft/review Arabic-and-English notices and rights handling. Record key custodian, separately recoverable copy, offline recovery authority and independent-person feasibility. An unanswered gate stays open; solo status is not a second approver or a legal clearance.
 
 ### M1 — secure foundation and identity
@@ -208,10 +211,10 @@ Every implementation item is done only when its acceptance criteria, allow/deny/
 
 No more framework, ORM, queue or WAF-library preference questions are needed to prepare this plan. Research/compatibility evidence is engineering work after the applicable authorization.
 
-1. Before submission: actual author/student/institution details; exact rubric and dates when announced. Marked placeholders remain until then.
+1. Before submission: actual author/student/institution details; exact rubric and dates when announced. Marked placeholders remain until then. _The brief now supplies the criteria and the 13 December 2026 deadline (BR08); the author details are still needed._
 2. Before real independent operations: Q61 confirms a trusted adult can participate; document their actual identity, confirmed duties/authority, eligibility/conflicts, availability and offline recovery role/procedure. Availability alone does not appoint an approver, confer academic/legal authority or establish key custody.
-3. Before real-user hosting: actual operator/privacy contact and necessary institutional/legal permissions, including the reviewed bilingual notices and actual processing locations/recipients.
-4. Before expenditure/external provisioning: approved accounts/providers and final invoice; no existing resources or automatic purchasing permission assumed.
+3. Before real-user hosting: actual operator/privacy contact and necessary institutional/legal permissions, including the reviewed bilingual notices and actual processing locations/recipients. _Not pursued under the 2026/27 brief (BR07)._
+4. Before expenditure/external provisioning: approved accounts/providers and final invoice; no existing resources or automatic purchasing permission assumed. _Brief 2026/27: the owner buys the Contabo VPS and domain and creates the B2 and monitoring accounts; BR06 then authorizes agent hardening, synthetic deployment and external scanning of that host._
 5. Local implementation authorization is granted by Q62. Before recurring agents: separate requested schedule and boundaries; Q62 does not grant a schedule.
 
 The initial executable slice is B01 compatibility work supported by B00 traceability, followed by B03–B04 foundation—not a wide unattended build of all features at once. Partial local results do not close B00, the Linux encrypted-volume proof, scanner integration or the full foundation acceptance criteria.

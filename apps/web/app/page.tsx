@@ -34,8 +34,9 @@ export default function HomePage() {
           <span>Learning comes next.</span>
         </h1>
         <p className="lead">
-          A local, synthetic-data workspace for building the university LMS. The
-          application is not ready for real students, staff, or public access.
+          A synthetic-data workspace for building Aegis LMS for Simpsons
+          University, a fictional university. The application is not ready for
+          real students, staff, or public access.
         </p>
       </section>
       <section className="panel" aria-labelledby="boundary-title">
@@ -82,10 +83,8 @@ export default function HomePage() {
         foundation.
       </aside>
       <footer>
-        <span>Aegis LMS / engineering workspace</span>
-        <span>
-          English-first · required Arabic notices planned with English
-        </span>
+        <span>Aegis LMS / Simpsons University · synthetic data only</span>
+        <span>English-first · Arabic-and-English notices</span>
       </footer>
     </main>
   );
