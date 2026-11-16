@@ -266,7 +266,8 @@ export async function seedDemoAcademics(
         roleCode: 'student',
         scopeType: 'SELF',
         scopeId: '',
-        actorId: duty.registrar.userId,
+        actorId: null,
+        bootstrap: 'synthetic-demo',
       }),
     );
     student.scopeId = duty.offering.id;

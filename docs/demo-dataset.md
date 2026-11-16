@@ -71,7 +71,11 @@ Catalog, membership, teaching, learning, scanning, marking, publication and amen
 state are created through the API's domain services and transactions, including
 mandatory audit. Only generated identities and baseline student roles use the
 explicit local bootstrap; student grants share the API's grant persistence
-transaction. Staff roles use the signed synthetic bootstrap and normal privilege
+transaction but record `demo.student-role.bootstrapped`, a null system actor and
+`synthetic-only` outcome, targeting the exact SELF assignment. These events identify
+seed provenance rather than claiming a registrar's privilege decision. Enrollment
+is separately performed and audited by the synthetic registrar through the ordinary
+membership service. Staff roles use the signed synthetic bootstrap and normal privilege
 request/decision services. Completed assignment deadlines are changed through the
 ordinary versioned assignment edit after real receipts and scans complete. Nothing
 backdates a submission or inserts an already published grade.

@@ -6,7 +6,8 @@ import { privilegePermissionKind } from './privilege-policy';
 /** Persistence half of an authorized grant. Callers establish authority first;
  * the assignment, action projection, revocation and mandatory audit commit in
  * their existing transaction. The local demo uses this same transaction for
- * baseline student roles, which are not privileged approval requests.
+ * baseline student roles, with explicit synthetic bootstrap provenance and no
+ * human actor. These are not privileged approval requests.
  */
 export async function persistRoleGrant(
   transaction: Prisma.TransactionClient,
@@ -16,8 +17,10 @@ export async function persistRoleGrant(
     roleCode: keyof typeof roleActions;
     scopeType: 'UNIVERSITY' | 'ORG_UNIT' | 'OFFERING' | 'SELF';
     scopeId: string;
-    actorId: string;
-  },
+  } & (
+    | { actorId: string; bootstrap?: never }
+    | { actorId: null; roleCode: 'student'; bootstrap: 'synthetic-demo' }
+  ),
 ) {
   await transaction.$executeRaw`INSERT INTO role_assignment(id,user_id,role_id,scope_type,org_unit_id,offering_id,valid_from)
     VALUES (${input.id}::uuid,${input.userId}::uuid,(SELECT id FROM role WHERE code=${input.roleCode}),${input.scopeType}::"ScopeType",
@@ -28,11 +31,15 @@ export async function persistRoleGrant(
   await transaction.$executeRaw`UPDATE mfa_challenge SET revoked_at=clock_timestamp() WHERE user_id=${input.userId}::uuid AND revoked_at IS NULL`;
   await transaction.auditEvent.create({
     data: {
-      action: 'privilege.granted',
+      action:
+        input.bootstrap === 'synthetic-demo'
+          ? 'demo.student-role.bootstrapped'
+          : 'privilege.granted',
       actorId: input.actorId,
       targetId: input.id,
       correlationId: randomUUID(),
-      outcome: 'success',
+      outcome:
+        input.bootstrap === 'synthetic-demo' ? 'synthetic-only' : 'success',
     },
   });
 }

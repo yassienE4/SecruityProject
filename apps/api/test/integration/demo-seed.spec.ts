@@ -362,6 +362,22 @@ describe('Simpsons University demo command against real PostgreSQL', () => {
     });
   });
 
+  it('attributes baseline student roles to synthetic bootstrap, never to a registrar decision', async () => {
+    const grants =
+      await admin.query(`SELECT event.action,event.actor_id,event.outcome,role.code,assignment.scope_type
+      FROM audit_event event JOIN role_assignment assignment ON assignment.id=event.target_id
+      JOIN role ON role.id=assignment.role_id WHERE role.code='student'`);
+    expect(grants.rows).toHaveLength(440);
+    for (const grant of grants.rows)
+      expect(grant).toEqual({
+        action: 'demo.student-role.bootstrapped',
+        actor_id: null,
+        outcome: 'synthetic-only',
+        code: 'student',
+        scope_type: 'SELF',
+      });
+  });
+
   it('refuses an occupied demo database without changing credentials or persisted account counts', async () => {
     const digest = () =>
       createHash('sha256').update(readFileSync(path)).digest('hex');
