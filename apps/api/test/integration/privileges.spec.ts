@@ -15,6 +15,11 @@ import { tokenDigest } from '../../src/invitation-crypto';
 import { seedGovernanceDelegation } from '../helpers/privileges';
 import { resetAttemptLedger } from '../helpers/attempts';
 import { bootstrapGovernance } from '../../src/governance-bootstrap';
+import {
+  seedMaterialScope,
+  seedMaterialMembership,
+} from '../helpers/materials';
+import { syntheticPdf } from '../helpers/private-files';
 
 describe('independent privilege governance through HTTP and PostgreSQL', () => {
   let runtime: Awaited<ReturnType<typeof createApplication>>;
@@ -129,7 +134,13 @@ describe('independent privilege governance through HTTP and PostgreSQL', () => {
         })
       ).status,
     ).toBe(201);
-    return { userId, personId, browser, post };
+    return {
+      userId,
+      personId,
+      browser,
+      post,
+      totpSeed: enrollment.body.secret as string,
+    };
   }
   function payload(overrides: object = {}) {
     return {
@@ -223,6 +234,83 @@ describe('independent privilege governance through HTTP and PostgreSQL', () => {
     const second = await pending();
     expect((await decide(second, { decision: 'DENY' })).status).toBe(201);
     expect((await decide(second)).status).toBe(409);
+  });
+
+  it('lets an approved instructor author materials and announcements only within the granted offering, even with teaching duties elsewhere', async () => {
+    const author = await actor();
+    const own = await seedMaterialScope(admin);
+    const foreign = await seedMaterialScope(admin);
+    for (const scope of [own, foreign])
+      await seedMaterialMembership(admin, {
+        personId: author.personId,
+        offeringId: scope.offering,
+        kind: 'TEACHING',
+      });
+    for (const acting of [requester, reviewer])
+      await seedGovernanceDelegation(admin, {
+        userId: acting.userId,
+        family: 'ACADEMIC',
+        scopeType: 'OFFERING',
+        scopeId: own.offering,
+      });
+    const id = await pending({
+      targetUserId: author.userId,
+      scopeType: 'OFFERING',
+      scopeId: own.offering,
+    });
+    expect((await decide(id)).status).toBe(201);
+    // Approval revoked the old session. Reauthenticate through the HTTP MFA flow.
+    expect(
+      (
+        await author.post('/api/auth/password', {
+          email: `privilege-${author.userId}@example.invalid`,
+          password: 'river lantern cotton orbit 472!',
+        })
+      ).status,
+    ).toBe(201);
+    expect(
+      (
+        await author.post('/api/auth/factor', {
+          method: 'totp',
+          code: generateSync({ secret: author.totpSeed }),
+        })
+      ).status,
+    ).toBe(201);
+    async function upload(offeringId: string) {
+      const csrf = (await author.browser.get('/api/auth/csrf')).body.csrfToken;
+      return author.browser
+        .post('/api/materials/upload')
+        .set('origin', 'http://127.0.0.1:3000')
+        .set('x-csrf-token', csrf)
+        .field('offeringId', offeringId)
+        .field('filename', 'synthetic-notes.pdf')
+        .attach('file', syntheticPdf(), 'synthetic-notes.pdf');
+    }
+    expect((await upload(own.offering)).status).toBe(201);
+    expect((await upload(foreign.offering)).status).toBe(403);
+    for (const [scope, status] of [
+      [own, 201],
+      [foreign, 403],
+    ] as const)
+      expect(
+        (
+          await author.post('/api/announcements', {
+            offeringId: scope.offering,
+            title: 'Synthetic governed announcement',
+            body: 'Synthetic plain-text teaching note.',
+          })
+        ).status,
+      ).toBe(status);
+    // The ordinary student recipient has neither authoring grant nor duty.
+    expect(
+      (
+        await recipient.post('/api/announcements', {
+          offeringId: own.offering,
+          title: 'Denied synthetic announcement',
+          body: 'No authoring authority.',
+        })
+      ).status,
+    ).toBe(403);
   });
 
   it('rejects unknown input, invalid expiry, stale policy and missing CSRF', async () => {
