@@ -1,9 +1,10 @@
 import { createQueueWorker } from './queue';
+import { readEnvironment } from './environment';
 import { logger } from './logger';
 
 async function main() {
   const worker = await createQueueWorker();
-  logger.info({ event: 'worker.started', mode: 'synthetic-local-only' });
+  logger.info({ event: 'worker.started', mode: readEnvironment().APP_MODE });
   let stopping = false;
   const stop = async () => {
     if (stopping) return;

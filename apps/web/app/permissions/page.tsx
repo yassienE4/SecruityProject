@@ -7,11 +7,13 @@ export default async function PermissionsPage() {
   const cookieStore = await cookies();
   const cookie =
     cookieStore.get('__Host-aegis-session') ??
-    cookieStore.get('aegis.local-session');
+    (process.env.AEGIS_RELEASE === '1'
+      ? undefined
+      : cookieStore.get('aegis.local-session'));
   let items: { id: string; label: string }[] | undefined;
   try {
     const response = await fetch(
-      'http://127.0.0.1:3001/api/permission-probe/resources?kind=grade',
+      `${process.env.AEGIS_API_BASE ?? 'http://127.0.0.1:3001'}/api/permission-probe/resources?kind=grade`,
       {
         headers: cookie ? { Cookie: `${cookie.name}=${cookie.value}` } : {},
         cache: 'no-store',

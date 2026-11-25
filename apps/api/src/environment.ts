@@ -174,7 +174,75 @@ export const environmentSchema = z
     }
   });
 
-export type LocalEnvironment = z.infer<typeof environmentSchema>;
+/**
+ * The publicly reachable demo environment: synthetic data only, behind the edge,
+ * inside the release Compose network. It is a second closed contract, not a
+ * relaxation of the local one, so neither mode can drift into the other. Each
+ * container receives only the database identities it needs; an omitted URL
+ * becomes an identity PostgreSQL does not know. Secrets come from the keyring.
+ */
+const notGranted = 'postgresql://not-granted@postgres:5432/aegis_local';
+const releaseDatabaseUrl = z
+  .url()
+  .refine((value) => {
+    if (!URL.canParse(value)) return false;
+    const url = new URL(value);
+    return (
+      ['postgres:', 'postgresql:'].includes(url.protocol) &&
+      url.hostname === 'postgres' &&
+      url.port === '5432' &&
+      url.pathname === '/aegis_local' &&
+      url.search === '' &&
+      url.hash === ''
+    );
+  }, 'Only the release Compose database is allowed')
+  .default(notGranted);
+
+export const releaseEnvironmentSchema = z.object({
+  APP_MODE: z.literal('synthetic-release'),
+  NODE_ENV: z.literal('production'),
+  API_PORT: z.coerce.number().int().min(1024).max(65535),
+  APP_ORIGIN: z
+    .string()
+    .regex(/^https:\/\/[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9-]+)+$/),
+  TRUSTED_PROXY_ADDRESSES: z.ipv4(),
+  AEGIS_EDGE_TOKEN: z.string().regex(/^[a-f0-9]{64}$/),
+  DATABASE_URL: releaseDatabaseUrl,
+  WORKER_DATABASE_URL: releaseDatabaseUrl,
+  MIGRATION_DATABASE_URL: releaseDatabaseUrl,
+  AEGIS_STORAGE_GUARD: z.literal('verify').default('verify'),
+  AEGIS_DATA_ROOT: z.string().startsWith('/'),
+  AEGIS_KEYRING_FILE: z.string().startsWith('/'),
+  AEGIS_PRIVATE_FILES_DIR: z.undefined().optional(),
+  AEGIS_CLAMD_HOST: z.literal('clamav').optional(),
+  AEGIS_CLAMD_PORT: z.coerce.number().int().min(1024).max(65535).optional(),
+  AEGIS_CLAMD_MAX_SIGNATURE_AGE_HOURS: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(168)
+    .optional(),
+  AEGIS_DISPOSABLE_TEST_DATABASE: z.undefined().optional(),
+});
+
+export type LocalEnvironment =
+  z.infer<typeof environmentSchema> | z.infer<typeof releaseEnvironmentSchema>;
+
+/**
+ * Commands that create synthetic actors or sign synthetic authority. A release
+ * additionally needs the explicit opt-in on the one command being run.
+ */
+export function syntheticCommandAllowed(
+  environment: Record<string, string | undefined> = process.env,
+) {
+  if (environment.APP_MODE === 'local')
+    return ['development', 'test'].includes(environment.NODE_ENV ?? '');
+  return (
+    environment.APP_MODE === 'synthetic-release' &&
+    environment.NODE_ENV === 'production' &&
+    environment.AEGIS_SYNTHETIC_DEMO === '1'
+  );
+}
 
 /**
  * The guarded default is `verify`: a Linux host must prove that the configured
@@ -226,13 +294,17 @@ export function assertStartupStorage(environment = readEnvironment()) {
 
 export function readEnvironment(): LocalEnvironment {
   config({ path: resolve(__dirname, '../../../.env'), quiet: true });
-  const result = environmentSchema.safeParse(process.env);
+  const result = (
+    process.env.APP_MODE === 'synthetic-release'
+      ? releaseEnvironmentSchema
+      : environmentSchema
+  ).safeParse(process.env);
   if (!result.success) {
     const keys = [
       ...new Set(result.error.issues.map((issue) => issue.path.join('.'))),
     ];
     throw new Error(
-      `Invalid local configuration: ${keys.join(', ')}. Run local:setup; production mode is not implemented.`,
+      `Invalid configuration: ${keys.join(', ')}. Run local:setup for local mode; only the synthetic release mode may be deployed.`,
     );
   }
   return result.data;

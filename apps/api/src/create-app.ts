@@ -26,6 +26,7 @@ import {
 
 export async function createApplication() {
   const environment = readEnvironment();
+  const release = environment.APP_MODE === 'synthetic-release';
   // Fail closed before any database, session or file work: a missing, unmounted
   // or mis-mounted encrypted volume must not degrade to an ordinary directory.
   const storage = assertStartupStorage(environment);
@@ -78,6 +79,21 @@ export async function createApplication() {
         token: environment.AEGIS_EDGE_TOKEN,
       }),
     );
+    if (release)
+      application.use(
+        (
+          request: import('express').Request,
+          _response: import('express').Response,
+          next: import('express').NextFunction,
+        ) => {
+          // The public edge speaks only HTTPS. Express-session needs that fact to
+          // issue a Secure cookie; it is asserted only for a request carrying a
+          // surviving edge attestation, after every client copy was deleted.
+          if (request.headers['x-aegis-client-address'])
+            request.headers['x-forwarded-proto'] = 'https';
+          next();
+        },
+      );
     application.use(helmet({ strictTransportSecurity: false }));
     application.use(
       (
@@ -119,7 +135,8 @@ export async function createApplication() {
     application.use(
       session({
         store,
-        ...sessionCookie(false),
+        ...sessionCookie(release),
+        ...(release ? { proxy: true } : {}),
         secret: sessionSecret,
         resave: false,
         saveUninitialized: false,

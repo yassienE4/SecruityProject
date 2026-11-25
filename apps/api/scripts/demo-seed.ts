@@ -16,7 +16,7 @@ import { execFileSync } from 'node:child_process';
 import { Pool } from 'pg';
 import { createApplication } from '../src/create-app';
 import { DatabaseService } from '../src/database.service';
-import { readEnvironment } from '../src/environment';
+import { readEnvironment, syntheticCommandAllowed } from '../src/environment';
 import { encryptSeed, generateSecret } from '../src/mfa-crypto';
 import { createMfaChallenge } from '../src/mfa.service';
 import { hashPassword } from '../src/passwords';
@@ -40,13 +40,9 @@ export type DemoAccount = {
 export async function seedDemo({
   credentialsFile = 'demo-credentials.json',
 } = {}) {
-  // Deliberately separate from the bootstrap command. No production adapter is
-  // implemented by Aegis yet; even a demo opt-in cannot bypass readEnvironment.
-  if (
-    process.env.AEGIS_SYNTHETIC_DEMO !== '1' ||
-    process.env.APP_MODE !== 'local' ||
-    !['development', 'test'].includes(process.env.NODE_ENV ?? '')
-  )
+  // Deliberately separate from the bootstrap command. The demo opt-in cannot
+  // bypass readEnvironment, in local mode or in the synthetic release.
+  if (process.env.AEGIS_SYNTHETIC_DEMO !== '1' || !syntheticCommandAllowed())
     throw new Error('Demo seed requires explicit local synthetic mode.');
   if (!/^demo-credentials[\w-]*\.json$/.test(credentialsFile))
     throw new Error('Invalid local credential filename.');
@@ -92,11 +88,14 @@ export async function seedDemo({
     mkdirSync(directory, { recursive: true, mode: 0o700 });
     if (lstatSync(directory).isSymbolicLink())
       throw new Error('Local credential directory must not be a symlink.');
-    execFileSync(
-      'git',
-      ['check-ignore', '--quiet', resolve(directory, credentialsFile)],
-      { stdio: 'ignore' },
-    );
+    // A release image has no repository; .local is a bind from the encrypted
+    // volume there, so nothing can be committed by accident.
+    if (environment.APP_MODE === 'local')
+      execFileSync(
+        'git',
+        ['check-ignore', '--quiet', resolve(directory, credentialsFile)],
+        { stdio: 'ignore' },
+      );
     descriptor = openSync(
       resolve(directory, credentialsFile),
       constants.O_WRONLY |

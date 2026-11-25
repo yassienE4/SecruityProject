@@ -3,9 +3,9 @@ import type { ReactNode } from 'react';
 import './styles.css';
 
 export const metadata: Metadata = {
-  title: 'Aegis LMS · Local foundation',
+  title: 'Aegis LMS · Synthetic demonstration',
   description:
-    'Synthetic-data local development environment. Not a deployed learning service.',
+    'Synthetic-data demonstration environment. Not a live learning service.',
   robots: { index: false, follow: false },
 };
 
