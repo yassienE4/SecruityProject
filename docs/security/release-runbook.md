@@ -37,13 +37,13 @@ Contabo VNC console. Public SSH is not a recovery shortcut once it is closed.
 - **Administrative access is not VPN-only.** WireGuard is provisioned, but by the
   owner's decision (25 November 2026) public key-only SSH stays open for now. T3
   Code stays on the host with its Cloudflare tunnel; the owner may pause it for the
-  submission.
+  submission. Deferred to #45.
 - **Shared host.** The login user has passwordless sudo and runs coding agents, so a
   compromise of that account is root on the Aegis host while the volume is unlocked.
 - **Disk-encryption scope.** A locked or powered-off disk image protects the data; a
   running, unlocked host does not resist its own root user.
 - **Hostname.** `sslip.io` replaces the project-owned domain of #27. DNS depends on
-  that third party.
+  that third party. Accepted for now; deferred to #45.
 - **Agent key.** The owner's existing SSH key was used; no separate revocable agent
   key exists yet.
 - **IPv6.** Nothing is published on IPv6. No external IPv6 vantage point was
@@ -65,5 +65,4 @@ refusal, pre-MFA refusal, PDF download and logout passed. Image rollback and ret
 wrong LUKS passphrase, locked-volume start refusal and unlock without a reboot passed.
 
 The open authorization audit findings F1-F22
-(`apps/api/test/integration/authorization-audit.spec.ts`, not yet committed) also
-apply to this release.
+(#44, branch `audit/authorization-findings`) also apply to this release.
