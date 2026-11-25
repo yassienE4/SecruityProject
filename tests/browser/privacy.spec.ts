@@ -2,6 +2,7 @@ import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { previousTotpStep } from './totp-step';
 
 const apiRequire = createRequire(resolve('apps/api/package.json'));
 const { Pool } = apiRequire('pg');
@@ -20,7 +21,7 @@ function authenticatorCode(secret: string) {
     (bits.match(/.{8}/g) ?? []).map((byte) => parseInt(byte, 2)),
   );
   const counter = Buffer.alloc(8);
-  counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30000) - 1));
+  counter.writeBigUInt64BE(BigInt(previousTotpStep()));
   const digest = createHmac('sha1', bytes).update(counter).digest();
   const offset = digest[digest.length - 1]! & 15;
   return String((digest.readUInt32BE(offset) & 0x7fffffff) % 1000000).padStart(

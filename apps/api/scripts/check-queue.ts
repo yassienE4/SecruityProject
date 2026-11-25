@@ -379,7 +379,14 @@ async function main() {
   }
 }
 
-void main().catch(() => {
+void main().catch((error: unknown) => {
   console.error('Local queue compatibility probe failed.');
+  // Assertion messages are fixed strings written in this file; any other error
+  // could carry a connection string, so only its class is printed.
+  console.error(
+    error instanceof assert.AssertionError
+      ? error.message
+      : `Unexpected ${error instanceof Error ? error.name : typeof error}`,
+  );
   process.exitCode = 1;
 });

@@ -20,6 +20,7 @@ import {
   academicReaderPredicate,
   authority,
   authorityFor,
+  conflictFree,
   constraintMessage,
   membership,
   roleKind,
@@ -203,7 +204,8 @@ export class AssignmentService {
 
   /**
    * True when this session holds `action` on this exact offering **and** a live
-   * membership row of the kind its role requires. Both are re-read on every
+   * membership row of the kind its role requires, and the acting person is not
+   * assessed in that same offering (F4, F15). Both are re-read on every
    * request, so a withdrawn student or an ended duty is denied immediately.
    */
   private async allowedOnOffering(
@@ -227,6 +229,7 @@ export class AssignmentService {
         WHERE ${authorityFor(this.sessionActor(session), pairs)}
         AND ${scopeBranches()}
         AND ${membership(actor, roleKind(kinds))}
+        AND ${conflictFree(actor, Prisma.sql`offering.id`)}
       ) AS allowed`,
     );
     return rows[0]?.allowed === true;
@@ -449,6 +452,7 @@ export class AssignmentService {
         WHERE ${authorityFor(this.sessionActor(session), managedGrantPairs)}
         AND ${scopeBranches(offeringIdExpression, orgUnitIdExpression)}
         AND ${membership(actor, roleKind(teachingKind), offeringIdExpression)}
+        AND ${conflictFree(actor, offeringIdExpression)}
       )`;
       const rows = await transaction.$queryRaw<AssignmentRow[]>(
         Prisma.sql`SELECT ${assignmentColumns} FROM assignment course_assignment
@@ -731,6 +735,7 @@ export class AssignmentService {
           transaction,
           id,
           state.eligibilityVersion,
+          null,
         );
       await this.success(transaction, 'assignment.updated', actor.userId, id);
       return this.find(transaction, id);
@@ -810,6 +815,7 @@ export class AssignmentService {
         transaction,
         assignmentId,
         state.eligibilityVersion,
+        target.id,
       );
       await this.success(transaction, 'extension.recorded', actor.userId, id);
       const rows = await transaction.$queryRaw<ExtensionRow[]>(
@@ -846,8 +852,9 @@ export class AssignmentService {
       const state = await lockAssignment(transaction, assignmentId);
       if (!state) throw new ForbiddenException();
       const existing = (
-        await transaction.$queryRaw<{ version: number }[]>`
-          SELECT version FROM extension
+        await transaction.$queryRaw<
+          { version: number; enrollmentId: string }[]
+        >`SELECT version, enrollment_id AS "enrollmentId" FROM extension
           WHERE id = ${extensionId}::uuid
           AND assignment_id = ${assignmentId}::uuid FOR UPDATE`
       )[0];
@@ -883,6 +890,7 @@ export class AssignmentService {
         transaction,
         assignmentId,
         state.eligibilityVersion,
+        existing.enrollmentId,
       );
       await this.success(
         transaction,

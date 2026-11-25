@@ -12,7 +12,7 @@ import {
 
 /**
  * Bounded retention sweep: the local access log, audit rows, expired action
- * tokens, transient delivery secrets and expired evaluator profiles.
+ * tokens, browser sessions, transient delivery secrets and evaluator profiles.
  *
  * Five properties this job is built to have rather than to claim:
  *
@@ -49,6 +49,8 @@ import {
 
 export const retentionQueue = 'privacy.retention';
 
+const sessionBatch = 5000;
+
 export type RetentionOptions = {
   /** Periods keyed by the approved names. */
   periods?: RetentionPeriods;
@@ -67,6 +69,8 @@ export type RetentionSummary = {
   auditEvents: number;
   actionTokens: number;
   deliverySecrets: number;
+  /** Browser session rows past their own expiry. */
+  sessions: number;
   profilesClosed: number;
   /** Receipts the private-file janitor erased since the last acknowledgement. */
   filesErased: number;
@@ -212,15 +216,11 @@ async function closeProfile(
     now: Date;
   },
 ) {
-  const marked = await client.query(
-    `UPDATE evaluator_profile SET removed_at = $2
-     WHERE user_id = $1 AND removed_at IS NULL RETURNING user_id`,
+  const closed = await client.query<{ closed: boolean }>(
+    'SELECT retention_remove_profile($1::uuid, $2::timestamptz) AS closed',
     [input.userId, input.instant],
   );
-  if (!marked.rowCount) return false;
-  await client.query('SELECT retention_close_profile($1::uuid)', [
-    input.userId,
-  ]);
+  if (closed.rows[0]?.closed !== true) return false;
   await acknowledge(client, {
     kind: 'PROFILE_CLOSED',
     subject: input.userId,
@@ -251,6 +251,7 @@ export async function sweepRetention(
     auditEvents: 0,
     actionTokens: 0,
     deliverySecrets: 0,
+    sessions: 0,
     profilesClosed: 0,
     filesErased: 0,
     noop: false,
@@ -259,6 +260,16 @@ export async function sweepRetention(
   try {
     await client.query('BEGIN');
     await setClock(client, now);
+    // The reclaim runs as the schema owner behind one bounded function, so no
+    // runtime identity holds DELETE on evidence. The database re-reads the clock:
+    // for a runtime identity an injected instant can only move it backwards.
+    const expire = async (kind: 'access-log' | 'audit-event' | 'transient') => {
+      const result = await client.query<{ removed: number }>(
+        'SELECT retention_expire($1, $2, $3) AS removed',
+        [kind, periods[kind], batch],
+      );
+      return result.rows[0]!.removed;
+    };
 
     // --- evaluator profiles -------------------------------------------------
     for (const profile of await dueProfiles(
@@ -285,29 +296,13 @@ export async function sweepRetention(
     }
 
     // --- access log ---------------------------------------------------------
-    const accessRows = await client.query<{ id: string }>(
-      `DELETE FROM access_log WHERE id IN (
-         SELECT id FROM access_log
-         WHERE created_at <= $1::timestamptz - make_interval(days => $2)
-         ORDER BY created_at LIMIT $3
-       ) RETURNING id`,
-      [now.toISOString(), periods['access-log'], batch],
-    );
-    summary.accessLog = accessRows.rowCount ?? 0;
+    summary.accessLog = await expire('access-log');
 
     // --- audit events -------------------------------------------------------
     // Reclaimed only past the configured audit period. The row recording this
     // reclamation is written at `now`, so it is newer than the window and cannot
     // delete itself.
-    const auditRows = await client.query<{ id: string }>(
-      `DELETE FROM audit_event WHERE id IN (
-         SELECT id FROM audit_event
-         WHERE created_at <= $1::timestamptz - make_interval(days => $2)
-         ORDER BY created_at LIMIT $3
-       ) RETURNING id`,
-      [now.toISOString(), periods['audit-event'], batch],
-    );
-    summary.auditEvents = auditRows.rowCount ?? 0;
+    summary.auditEvents = await expire('audit-event');
 
     // --- transient delivery secrets ----------------------------------------
     // A finished notification is required to hold no ciphertext; this is the
@@ -328,17 +323,16 @@ export async function sweepRetention(
     // --- expired action tokens ---------------------------------------------
     // `action_token_retention_guard` refuses an unexpired token and a token any
     // notification still references, so referential integrity survives.
-    const tokens = await client.query<{ id: string }>(
-      `DELETE FROM action_token WHERE id IN (
-         SELECT token.id FROM action_token token
-         WHERE token.expires_at <= $1::timestamptz - make_interval(days => $2)
-           AND NOT EXISTS (
-             SELECT 1 FROM notification WHERE notification.token_id = token.id)
-         ORDER BY token.expires_at LIMIT $3
-       ) RETURNING id`,
-      [now.toISOString(), periods.transient, batch],
+    summary.actionTokens = await expire('transient');
+
+    // --- expired browser sessions -------------------------------------------
+    // Anonymous visits each leave a row and nothing else prunes them. The batch
+    // is larger because a session row is tiny and cheap to create from outside.
+    const sessions = await client.query<{ removed: number }>(
+      'SELECT retention_expire_sessions($1) AS removed',
+      [sessionBatch],
     );
-    summary.actionTokens = tokens.rowCount ?? 0;
+    summary.sessions = sessions.rows[0]!.removed;
 
     // --- rejected and orphaned uploads -------------------------------------
     // The bytes and the `private_file` receipt belong to the janitor; this is
@@ -358,7 +352,7 @@ export async function sweepRetention(
     );
     summary.filesErased = erasedFiles.rows[0]?.total ?? 0;
 
-    const batches: [RetentionName, number, string, string][] = [
+    const batches: [RetentionName | undefined, number, string, string][] = [
       [
         'access-log',
         summary.accessLog,
@@ -382,6 +376,13 @@ export async function sweepRetention(
         summary.actionTokens,
         'ACTION_TOKEN_EXPIRED',
         'privacy.token.expired',
+      ],
+      [
+        // A session carries its own expiry, so no named period applies.
+        undefined,
+        summary.sessions,
+        'SESSION_EXPIRED',
+        'privacy.session.expired',
       ],
     ];
     for (const [period, affected, kind, action] of batches) {
@@ -411,6 +412,7 @@ export async function sweepRetention(
       summary.auditEvents +
       summary.actionTokens +
       summary.deliverySecrets +
+      summary.sessions +
       summary.profilesClosed +
       summary.filesErased;
     if (changed > 0) {
@@ -469,6 +471,7 @@ export function createRetentionHandler(
         auditEvents: summary.auditEvents,
         actionTokens: summary.actionTokens,
         deliverySecrets: summary.deliverySecrets,
+        sessions: summary.sessions,
         profilesClosed: summary.profilesClosed,
         filesErased: summary.filesErased,
         noop: summary.noop,

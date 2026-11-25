@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { canonicalInstant } from './cursor-instant';
 
 const identifier = z.uuid();
 
@@ -148,7 +149,6 @@ export const materialIdSchema = identifier;
 export type MaterialCursor = { publishedAt: string; id: string };
 
 const CURSOR_VERSION = 'v1';
-const ISO_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 
 /**
  * The cursor carries only the position of the last row already authorized for
@@ -172,8 +172,7 @@ export function decodeMaterialCursor(value: string) {
   if (parts.length !== 3) return null;
   const [version, publishedAt, id] = parts as [string, string, string];
   if (version !== CURSOR_VERSION) return null;
-  if (!ISO_INSTANT.test(publishedAt) || !identifier.safeParse(id).success)
-    return null;
-  if (Number.isNaN(Date.parse(publishedAt))) return null;
+  if (!identifier.safeParse(id).success) return null;
+  if (!canonicalInstant(publishedAt)) return null;
   return { publishedAt, id };
 }

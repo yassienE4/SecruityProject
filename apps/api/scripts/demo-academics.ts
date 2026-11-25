@@ -29,14 +29,17 @@ export async function seedDemoAcademics(
   const membership = application.get(MembershipService);
   const privileges = application.get(PrivilegesService);
   const { privateKey, publicKey } = generateKeyPairSync('ed25519');
+  // One clock read: two would let the expiry land a millisecond past the
+  // one-hour ceiling the bootstrap check enforces.
+  const issuedAt = Date.now();
   const manifest = Buffer.from(
     JSON.stringify({
       ceremonyId: randomUUID(),
       operatorName:
         'Synthetic Simpsons University demo bootstrap (not human approval)',
       syntheticOnly: true,
-      issuedAt: new Date().toISOString(),
-      expiresAt: new Date(Date.now() + 3600000).toISOString(),
+      issuedAt: new Date(issuedAt).toISOString(),
+      expiresAt: new Date(issuedAt + 3600000).toISOString(),
       approvers: accounts.slice(0, 2).map((account, index) => ({
         userId: account.userId,
         personId: account.personId,

@@ -7,7 +7,7 @@ import { json, type ErrorRequestHandler } from 'express';
 import helmet from 'helmet';
 import { Pool } from 'pg';
 import { AppModule } from './app.module';
-import { readEnvironment } from './environment';
+import { readApiEnvironment } from './environment';
 import { databaseTimeouts } from './database-timeouts';
 import { SafeErrorFilter } from './error.filter';
 import { logger } from './logger';
@@ -25,7 +25,7 @@ import {
 } from './privacy-policy';
 
 export async function createApplication() {
-  const environment = readEnvironment();
+  const environment = readApiEnvironment();
   const release = environment.APP_MODE === 'synthetic-release';
   // Fail closed before any database, session or file work: a missing, unmounted
   // or mis-mounted encrypted volume must not degrade to an ordinary directory.

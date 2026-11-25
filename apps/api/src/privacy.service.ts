@@ -7,10 +7,12 @@ import {
 } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { Pool } from 'pg';
+import { z } from 'zod';
 import { Prisma } from './generated/prisma/client';
 import { DatabaseService } from './database.service';
+import { canonicalInstant } from './cursor-instant';
 import { databaseTimeouts } from './database-timeouts';
-import { readEnvironment } from './environment';
+import { readApiEnvironment } from './environment';
 import { logger } from './logger';
 import type { AuthenticatedMfa } from './mfa.service';
 import { isRoleActionAllowed } from './permission-catalog';
@@ -114,19 +116,16 @@ export class PrivacyService implements OnModuleDestroy {
    * transaction on, and Prisma's adapter exposes none. This pool is created
    * lazily, bounded, and closed with the module.
    *
-   * It connects as the *retention* identity, not the API identity, and that is
-   * deliberate rather than incidental: the API role holds `SELECT, INSERT` on
-   * `audit_event` and no `DELETE` anywhere, so an operator-triggered run cannot
-   * erase evidence. The reclaim statements only work as the worker role, whose
-   * grants are narrow (column `SELECT` plus `DELETE`) and whose every delete is
-   * bounded by the period guards. Running the operator path through the same
-   * identity as the worker timer is also what makes the two paths one
-   * implementation instead of two with different powers.
+   * It connects as the API's own identity: this process holds no other database
+   * credential (F22). Neither runtime role can delete evidence directly. Both
+   * call the same owner-run `retention_expire` functions, which are bounded by
+   * the configured periods and the real clock, so the operator path and the
+   * worker timer remain one implementation with the same powers.
    */
   private retentionPool() {
     if (!this.pool) {
       const pool = new Pool({
-        connectionString: readEnvironment().WORKER_DATABASE_URL,
+        connectionString: readApiEnvironment().DATABASE_URL,
         max: 2,
         ...databaseTimeouts,
       });
@@ -521,11 +520,23 @@ export class PrivacyService implements OnModuleDestroy {
       const subject = await this.subject(transaction, input.accountEmail);
       if (subject.personId === officer.personId) throw new ForbiddenException();
       const existing = await transaction.$queryRaw<
-        { finalDiscussionAt: Date | null }[]
-      >`SELECT profile.final_discussion_at AS "finalDiscussionAt"
+        {
+          finalDiscussionAt: Date | null;
+          createdAt: Date;
+          registrarPerson: string;
+        }[]
+      >`SELECT profile.final_discussion_at AS "finalDiscussionAt",
+          profile.created_at AS "createdAt",
+          registrar.person_id AS "registrarPerson"
         FROM evaluator_profile profile
+        JOIN user_account registrar ON registrar.id = profile.created_by
         WHERE profile.user_id = ${subject.id}::uuid`;
-      if (existing[0]?.finalDiscussionAt) {
+      // The clock ends somebody's access, so one officer never owns both ends of
+      // it: the profile must already have been registered by a different person,
+      // and a discussion cannot predate that registration (F19).
+      if (!existing[0] || existing[0].registrarPerson === officer.personId)
+        throw new ForbiddenException();
+      if (existing[0].finalDiscussionAt) {
         if (
           existing[0].finalDiscussionAt.getTime() !==
           new Date(input.finalDiscussionAt).getTime()
@@ -533,16 +544,12 @@ export class PrivacyService implements OnModuleDestroy {
           throw new ConflictException();
         return { status: 'recorded' as const };
       }
-      if (existing[0]) {
-        await transaction.$executeRaw`
-          UPDATE evaluator_profile SET final_discussion_at = ${input.finalDiscussionAt}::timestamptz
-          WHERE user_id = ${subject.id}::uuid`;
-      } else {
-        await transaction.$executeRaw`
-          INSERT INTO evaluator_profile(user_id, final_discussion_at, created_by)
-          VALUES (${subject.id}::uuid, ${input.finalDiscussionAt}::timestamptz,
-            ${officer.userId}::uuid)`;
-      }
+      const discussed = new Date(input.finalDiscussionAt).getTime();
+      if (discussed < existing[0].createdAt.getTime() || discussed > Date.now())
+        throw new ConflictException();
+      await transaction.$executeRaw`
+        UPDATE evaluator_profile SET final_discussion_at = ${input.finalDiscussionAt}::timestamptz
+        WHERE user_id = ${subject.id}::uuid`;
       await this.audit(
         transaction,
         'privacy.profile.discussion',
@@ -729,7 +736,9 @@ function decodeCursor(value: string) {
   const occurredAt = text.slice(0, separator);
   const id = text.slice(separator + 1);
   if (encodeCursor({ occurredAt, id }) !== value) return null;
-  if (Number.isNaN(new Date(occurredAt).getTime())) return null;
-  if (!/^[0-9a-f-]{36}$/.test(id)) return null;
+  // Canonical on both halves: anything JavaScript tolerates but PostgreSQL does
+  // not would otherwise become a server fault.
+  if (!canonicalInstant(occurredAt)) return null;
+  if (!z.uuid().safeParse(id).success) return null;
   return { occurredAt, id };
 }

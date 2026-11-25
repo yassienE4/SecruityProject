@@ -10,7 +10,12 @@ import { Prisma } from './generated/prisma/client';
 import { DatabaseService } from './database.service';
 import type { AuthenticatedMfa } from './mfa.service';
 import { formatInstant } from './assignment-policy';
-import { advanceEligibilityVersion, lockAssignment } from './eligibility';
+import {
+  advanceEligibilityVersion,
+  eligibilityFloor,
+  lockAssignment,
+  type AssignmentEligibilityState,
+} from './eligibility';
 import {
   academicPredicate,
   academicStaffReaderPredicate,
@@ -52,6 +57,11 @@ type Transaction = Prisma.TransactionClient;
 const gradeReaderPairs: readonly GrantPair[] = [
   { action: 'grade.draft', kind: GRADE_KIND },
   { action: 'grade.read', kind: GRADE_KIND },
+];
+
+/** Writing a draft needs the drafting grant itself; reading one is not enough. */
+const draftPairs: readonly GrantPair[] = [
+  { action: 'grade.draft', kind: GRADE_KIND },
 ];
 
 const publishPairs: readonly GrantPair[] = [
@@ -129,6 +139,8 @@ type DraftRow = {
   score: number;
   feedback: string;
   eligibilityVersion: number;
+  /** The revision this draft must be bound at or above to be current. */
+  eligibilityFloor: number;
   maximumScore: number;
   version: number;
   createdBy: string;
@@ -161,7 +173,6 @@ type AmendmentRow = AmendmentRecord & { attemptNumber: number | null };
 
 /** The values a draft is bound to, as read under the assignment row lock. */
 type CurrentBinding = {
-  eligibilityVersion: number;
   maximumScore: number;
   resultsPublished: boolean;
 };
@@ -183,6 +194,7 @@ const draftColumns = Prisma.sql`draft.id, draft.grade_id AS "gradeId",
   draft.attempt_id AS "attemptId", draft.score,
   draft.feedback_plaintext AS feedback,
   draft.eligibility_version AS "eligibilityVersion",
+  eligibility_floor(draft.assignment_id, draft.enrollment_id) AS "eligibilityFloor",
   draft.maximum_score AS "maximumScore", draft.version,
   draft.created_by AS "createdBy", draft.confirmed_by AS "confirmedBy",
   draft.confirmed_at AS "confirmedAt"`;
@@ -525,7 +537,7 @@ export class GradeService {
         maximumScore: row.maximumScore,
       },
       {
-        eligibilityVersion: current.eligibilityVersion,
+        eligibilityVersion: row.eligibilityFloor,
         maximumScore: current.maximumScore,
       },
     );
@@ -597,9 +609,9 @@ export class GradeService {
       due,
     );
     const current: CurrentBinding = {
-      eligibilityVersion: row.eligibilityVersion,
       maximumScore: row.maxScore,
-      resultsPublished: row.resultsPublishedAt !== null,
+      // This student's container, never the assignment-wide marker.
+      resultsPublished: published.length > 0,
     };
     const readiness = publicationReadiness({
       now,
@@ -620,7 +632,7 @@ export class GradeService {
           }
         : null,
       current: {
-        eligibilityVersion: row.eligibilityVersion,
+        eligibilityVersion: draft?.eligibilityFloor ?? row.eligibilityVersion,
         maximumScore: row.maxScore,
       },
       eligibleAttemptId: assessment.eligibleAttemptId,
@@ -1088,23 +1100,18 @@ export class GradeService {
       );
       const state = await lockAssignment(transaction, input.assignmentId);
       if (!state) await this.deny('grade.draft.denied', actor.userId);
-      if (state!.resultsPublishedAt !== null)
-        throw new ConflictException(
-          'A result has been published for this assignment; ordinary grading is closed',
-        );
-      if (state!.eligibilityVersion !== input.expectedEligibilityVersion)
-        throw new ConflictException(
-          'Stale eligibility revision: recheck the attempt selection before saving a draft',
-        );
-      if (state!.maxScore !== input.expectedMaximumScore)
-        throw new ConflictException(
-          'Stale maximum score: recheck the denominator before saving a draft',
-        );
       const enrollment = await this.liveEnrollment(
         transaction,
         offeringId,
         input.enrollmentId,
         actor.userId,
+      );
+      await this.assertGradingOpen(
+        transaction,
+        state!,
+        enrollment.id,
+        input,
+        'recheck the attempt selection before saving a draft',
       );
       const extended = await this.extensionFor(
         transaction,
@@ -1177,7 +1184,6 @@ export class GradeService {
       return this.presentDraft(
         row!,
         {
-          eligibilityVersion: state!.eligibilityVersion,
           maximumScore: state!.maxScore,
           resultsPublished: false,
         },
@@ -1185,6 +1191,55 @@ export class GradeService {
         await this.canPublish(transaction, session, actor, offeringId),
       );
     });
+  }
+
+  /**
+   * Whether ordinary grading of this one student is open and the caller has seen
+   * everything that concerns them. Read under the assignment lock.
+   *
+   * The expected revision may lag the counter — a classmate's upload between the
+   * read and this write is not this student's business (F13) — but never the
+   * student's own floor, and it can never claim a revision that does not exist.
+   */
+  private async assertGradingOpen(
+    transaction: Transaction,
+    state: AssignmentEligibilityState,
+    enrollmentId: string,
+    expected: {
+      expectedEligibilityVersion: number;
+      expectedMaximumScore: number;
+    },
+    advice: string,
+  ) {
+    const published = await transaction.$queryRaw<{ total: number }[]>`
+      SELECT count(*)::int AS total FROM grade_publication
+      WHERE assignment_id = ${state.id}::uuid
+      AND enrollment_id = ${enrollmentId}::uuid`;
+    if ((published[0]?.total ?? 0) > 0)
+      throw new ConflictException(
+        'A result has been published for this student; ordinary grading is closed',
+      );
+    const floor = await eligibilityFloor(transaction, state.id, enrollmentId);
+    this.assertSeen(state, floor, expected, advice);
+    return floor;
+  }
+
+  private assertSeen(
+    state: AssignmentEligibilityState,
+    floor: number,
+    expected: {
+      expectedEligibilityVersion: number;
+      expectedMaximumScore: number;
+    },
+    advice: string,
+  ) {
+    if (
+      expected.expectedEligibilityVersion < floor ||
+      expected.expectedEligibilityVersion > state.eligibilityVersion
+    )
+      throw new ConflictException(`Stale eligibility revision: ${advice}`);
+    if (state.maxScore !== expected.expectedMaximumScore)
+      throw new ConflictException(`Stale maximum score: ${advice}`);
   }
 
   /**
@@ -1235,7 +1290,7 @@ export class GradeService {
           Prisma.sql`SELECT EXISTS (
             SELECT 1 FROM offering course_offering
             WHERE course_offering.id = ${existing.offeringId}::uuid
-            AND ${this.staffPredicate(session, actor, Prisma.sql`course_offering.id`)}
+            AND ${this.staffPredicate(session, actor, Prisma.sql`course_offering.id`, draftPairs)}
           ) AS allowed`,
         )
       )[0];
@@ -1243,18 +1298,13 @@ export class GradeService {
         await this.deny('grade.draft.denied', actor.userId, draftId);
       const state = await lockAssignment(transaction, existing.assignmentId);
       if (!state) throw new ForbiddenException();
-      if (state.resultsPublishedAt !== null)
-        throw new ConflictException(
-          'A result has been published for this assignment; ordinary grading is closed',
-        );
-      if (state.eligibilityVersion !== input.expectedEligibilityVersion)
-        throw new ConflictException(
-          'Stale eligibility revision: recheck the attempt selection before saving this draft',
-        );
-      if (state.maxScore !== input.expectedMaximumScore)
-        throw new ConflictException(
-          'Stale maximum score: recheck the denominator before saving this draft',
-        );
+      await this.assertGradingOpen(
+        transaction,
+        state,
+        existing.enrollmentId,
+        input,
+        'recheck the attempt selection before saving this draft',
+      );
       if (existing.version !== input.expectedVersion)
         throw new ConflictException();
       const enrollment = {
@@ -1307,7 +1357,6 @@ export class GradeService {
       return this.presentDraft(
         row!,
         {
-          eligibilityVersion: state.eligibilityVersion,
           maximumScore: state.maxScore,
           resultsPublished: false,
         },
@@ -1353,18 +1402,13 @@ export class GradeService {
         await this.deny('grade.publish.denied', actor.userId, draftId);
       const state = await lockAssignment(transaction, existing.assignmentId);
       if (!state) throw new ForbiddenException();
-      if (state.resultsPublishedAt !== null)
-        throw new ConflictException(
-          'A result has been published for this assignment; ordinary grading is closed',
-        );
-      if (state.eligibilityVersion !== input.expectedEligibilityVersion)
-        throw new ConflictException(
-          'Stale eligibility revision: the draft must be rechecked before it can be signed off',
-        );
-      if (state.maxScore !== input.expectedMaximumScore)
-        throw new ConflictException(
-          'Stale maximum score: the draft must be rechecked before it can be signed off',
-        );
+      const floor = await this.assertGradingOpen(
+        transaction,
+        state,
+        existing.enrollmentId,
+        input,
+        'the draft must be rechecked before it can be signed off',
+      );
       if (existing.version !== input.expectedVersion)
         throw new ConflictException();
       // The *stored* binding must also still be the current one: passing the
@@ -1376,10 +1420,7 @@ export class GradeService {
             eligibilityVersion: existing.eligibilityVersion,
             maximumScore: existing.maximumScore,
           },
-          {
-            eligibilityVersion: state.eligibilityVersion,
-            maximumScore: state.maxScore,
-          },
+          { eligibilityVersion: floor, maximumScore: state.maxScore },
         ) !== null
       )
         throw new ConflictException(
@@ -1409,7 +1450,6 @@ export class GradeService {
       return this.presentDraft(
         row!,
         {
-          eligibilityVersion: state.eligibilityVersion,
           maximumScore: state.maxScore,
           resultsPublished: false,
         },
@@ -1488,14 +1528,12 @@ export class GradeService {
 
       // The caller must be releasing exactly the state it read. Each mismatch is
       // its own conflict so the UI can name the reason rather than guess.
-      if (state!.eligibilityVersion !== input.expectedEligibilityVersion)
-        throw new ConflictException(
-          'Stale eligibility revision: recheck the attempt selection before publishing',
-        );
-      if (state!.maxScore !== input.expectedMaximumScore)
-        throw new ConflictException(
-          'Stale maximum score: recheck the denominator before publishing',
-        );
+      this.assertSeen(
+        state!,
+        existing!.eligibilityFloor,
+        input,
+        'recheck the draft before publishing',
+      );
       if (existing!.version !== input.expectedVersion)
         throw new ConflictException(
           'Stale draft version: recheck the draft before publishing',
@@ -1554,7 +1592,7 @@ export class GradeService {
           confirmedAt: existing!.confirmedAt,
         },
         current: {
-          eligibilityVersion: state!.eligibilityVersion,
+          eligibilityVersion: existing!.eligibilityFloor,
           maximumScore: state!.maxScore,
         },
         eligibleAttemptId: assessment.eligibleAttemptId,
@@ -1612,7 +1650,7 @@ export class GradeService {
             ${existing!.personId}::uuid, ${existing!.offeringId}::uuid,
             ${existing!.attemptId}::uuid, 1, ${existing!.score},
             ${existing!.feedback}, ${state!.maxScore},
-            ${state!.eligibilityVersion}, ${actor.userId}::uuid,
+            ${existing!.eligibilityVersion}, ${actor.userId}::uuid,
             ${publishedAt}::timestamptz
           )`;
       } catch (error) {
@@ -1626,6 +1664,7 @@ export class GradeService {
         transaction,
         existing!.assignmentId,
         state!.eligibilityVersion,
+        existing!.enrollmentId,
       );
 
       await this.success(
@@ -1664,7 +1703,7 @@ export class GradeService {
   private mapPublicationConstraint(error: unknown): never {
     const message = constraintMessage(error);
     if (
-      /immutable|cannot be published|published result|frozen maximum score|outside the maximum score|reviewer-confirmed|exactly its confirmed grade draft|numbered in order|approved amendment/i.test(
+      /immutable|cannot be published|stale eligibility|published result|frozen maximum score|outside the maximum score|reviewer-confirmed|exactly its confirmed grade draft|numbered in order|approved amendment/i.test(
         message,
       )
     )

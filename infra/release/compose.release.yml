@@ -94,8 +94,6 @@ services:
     environment:
       <<: *release-env
       DATABASE_URL: postgresql://aegis_api:${API_DB_PASSWORD:?}@postgres:5432/aegis_local
-      # Operator-triggered retention connects as this narrow role by design.
-      WORKER_DATABASE_URL: postgresql://aegis_worker:${WORKER_DB_PASSWORD:?}@postgres:5432/aegis_local
     volumes: *data-volumes
     healthcheck: &api-health
       test:

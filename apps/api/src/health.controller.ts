@@ -5,7 +5,7 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { DatabaseService } from './database.service';
-import { readEnvironment, storageGuardOptions } from './environment';
+import { readApiEnvironment, storageGuardOptions } from './environment';
 import {
   assessEncryptedDataRoot,
   observeEncryptedDataRoot,
@@ -26,7 +26,7 @@ export class HealthController {
   async ready() {
     // Readiness re-checks the encrypted data mount instead of trusting the
     // startup result: a volume unmounted after boot must stop new work.
-    const storage = storageGuardOptions(readEnvironment());
+    const storage = storageGuardOptions(readApiEnvironment());
     if (storage.mode === 'verify') {
       const assessment = assessEncryptedDataRoot(
         observeEncryptedDataRoot(storage.dataRoot ?? ''),

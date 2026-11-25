@@ -42,6 +42,8 @@ describe('enrollment and teaching assignment through HTTP and real PostgreSQL', 
       throw new Error('Disposable database required');
     admin = new Pool({ connectionString: environment.MIGRATION_DATABASE_URL });
     runtime = await createApplication();
+    // Other suites share the address throttle and not all of them clear it.
+    await admin.query('DELETE FROM identity_attempt');
     registrar = await actor('Synthetic registrar');
     outsider = await actor('Synthetic unrelated registrar');
     student = await actor('Synthetic student');

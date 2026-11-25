@@ -10,6 +10,7 @@ import { Prisma } from './generated/prisma/client';
 import { DatabaseService } from './database.service';
 import type { AuthenticatedMfa } from './mfa.service';
 import { isRoleActionAllowed } from './permission-catalog';
+import { roleKind } from './scoped-authority';
 import {
   announcementTransitionAllowed,
   decodeAnnouncementCursor,
@@ -147,21 +148,6 @@ function membership(actor: Actor, kindExpression: Prisma.Sql) {
     AND relationship.valid_from <= statement_timestamp()
     AND (relationship.valid_until IS NULL OR relationship.valid_until > statement_timestamp())
   )`;
-}
-
-/**
- * "This role needs a live relationship of exactly this kind." Written as an
- * explicit OR-of-identifiers rather than a CASE so an unknown role contributes
- * nothing and can never match a default branch.
- */
-function roleKind(mapping: Record<string, string | undefined>) {
-  const arms = Object.entries(mapping)
-    .filter(([, kind]) => kind)
-    .map(
-      ([role, kind]) =>
-        Prisma.sql`(role.code = ${role} AND relationship.kind = ${kind as string})`,
-    );
-  return arms.length ? Prisma.join(arms, ' OR ') : Prisma.sql`false`;
 }
 
 function constraintMessage(error: unknown) {

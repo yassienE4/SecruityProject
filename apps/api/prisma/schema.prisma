@@ -562,6 +562,11 @@ model Assignment {
   dueTimeZone         String      @map("due_time_zone") @db.VarChar(64)
   maxScore            Int         @map("max_score")
   eligibilityVersion  Int         @default(0) @map("eligibility_version")
+  /// The last advance that concerned every student (#44). An advance that names
+  /// one enrollment lands in `StudentEligibility` instead.
+  sharedEligibilityVersion Int    @default(0) @map("shared_eligibility_version")
+  /// Write-only attribution consumed by `assignment_guard`; always stored NULL.
+  eligibilitySubject  String?     @map("eligibility_subject") @db.Uuid
   resultsPublishedAt  DateTime?   @map("results_published_at") @db.Timestamptz
   version             Int         @default(0)
   createdBy           String      @map("created_by") @db.Uuid
@@ -579,6 +584,18 @@ model Assignment {
   @@unique([id, offeringId])
   @@index([offeringId, dueAt])
   @@map("assignment")
+}
+
+/// One student's own eligibility floor on one assignment, written by
+/// `assignment_guard` only.
+model StudentEligibility {
+  assignmentId String @map("assignment_id") @db.Uuid
+  enrollmentId String @map("enrollment_id") @db.Uuid
+  offeringId   String @map("offering_id") @db.Uuid
+  version      Int
+
+  @@id([assignmentId, enrollmentId])
+  @@map("student_eligibility")
 }
 
 /// A per-student extension. It replaces that one student's effective deadline

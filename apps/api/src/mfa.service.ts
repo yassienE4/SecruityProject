@@ -1,4 +1,9 @@
-import { ForbiddenException, Inject, Injectable } from '@nestjs/common';
+import {
+  ForbiddenException,
+  Inject,
+  Injectable,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { DatabaseService } from './database.service';
 import { InvitationService } from './invitation.service';
@@ -69,6 +74,9 @@ export async function createMfaChallenge(
   };
 }
 
+/** Added to every password check on an account that is being guessed at. */
+const accountThrottleDelay = 1000;
+
 @Injectable()
 export class MfaService {
   constructor(
@@ -104,7 +112,19 @@ export class MfaService {
       email,
       10,
     );
-    if (!accountAllowed) return this.deny('auth.password');
+    // The account bucket slows guessing; it never refuses a correct password. A
+    // refusal here would let anybody who knows an address lock its owner out
+    // (F14). The per-source limit above and mandatory MFA stay hard limits.
+    if (!accountAllowed) {
+      await this.database.auditEvent.create({
+        data: {
+          action: 'auth.password.throttled',
+          correlationId: randomUUID(),
+          outcome: 'delayed',
+        },
+      });
+      await new Promise((resolve) => setTimeout(resolve, accountThrottleDelay));
+    }
     const account = await this.database.userAccount.findUnique({
       where: { emailCanonical: email },
     });
@@ -113,6 +133,7 @@ export class MfaService {
       candidateHash,
       password,
     );
+    if (verification.busy) throw new ServiceUnavailableException();
     const pending = await this.database.$transaction(async (transaction) => {
       const rows = account
         ? await transaction.$queryRaw<

@@ -16,6 +16,7 @@ import {
   seedReceipt,
 } from '../../apps/api/test/helpers/submissions';
 import { resetPublications } from '../../apps/api/test/helpers/publications';
+import { previousTotpStep } from './totp-step';
 
 const apiRequire = createRequire(resolve('apps/api/package.json'));
 const { Pool } = apiRequire('pg');
@@ -34,7 +35,7 @@ function authenticatorCode(secret: string) {
     (bits.match(/.{8}/g) ?? []).map((byte) => parseInt(byte, 2)),
   );
   const counter = Buffer.alloc(8);
-  counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30000) - 1));
+  counter.writeBigUInt64BE(BigInt(previousTotpStep()));
   const digest = createHmac('sha1', bytes).update(counter).digest();
   const offset = digest[digest.length - 1]! & 15;
   return String((digest.readUInt32BE(offset) & 0x7fffffff) % 1000000).padStart(
@@ -307,10 +308,9 @@ test('an instructor releases one confirmed result and only that student reads it
     ).toBeVisible();
     // The other student's row is a second, independent container: the assignment
     // is now marked published and its denominator frozen, but that student has no
-    // result, and the surface says so rather than implying one. Ordinary grading
-    // is closed for the whole assignment, so no new draft can be authored.
+    // result, so their grading stays open (#44, F11).
     await expect(article).toContainText(
-      'A result has already been published for this assignment, so ordinary grading is closed.',
+      'Grading stays open for students who have no published result yet.',
     );
     const otherRow = studentRow
       .locator('li', { hasText: 'Synthetic Unreleased Student' })
@@ -319,7 +319,7 @@ test('an instructor releases one confirmed result and only that student reads it
       otherRow.getByRole('button', {
         name: 'Start a draft for Synthetic Unreleased Student',
       }),
-    ).toBeDisabled();
+    ).toBeEnabled();
 
     // The graded student now reads exactly their own released value, with the
     // frozen denominator and the plain-text feedback.
@@ -384,14 +384,13 @@ test('an instructor releases one confirmed result and only that student reads it
     expect(absent.status()).toBe(200);
     expect(((await absent.json()) as { items: unknown[] }).items).toEqual([]);
 
-    // After release, ordinary grading is closed: no second result can be authored,
-    // so the published value cannot be reinterpreted later.
+    // Releasing one result publishes nobody else's.
     expect(
       (await pool.query('SELECT count(*)::int AS total FROM grade_publication'))
         .rows[0].total,
     ).toBe(1);
-    // The container is closed for new drafting too: a second, unrelated student's
-    // mark cannot be authored after the first publication froze the assignment.
+    // The released container is closed; a classmate's is not, so their mark can
+    // still be authored (#44, F11).
     const roster = await (
       await instructorContext.request.get(
         `/api/grades/assignments/${assignmentId}`,
@@ -413,7 +412,7 @@ test('an instructor releases one confirmed result and only that student reads it
           expectedMaximumScore: roster.maxScore,
         })
       ).status(),
-    ).toBe(409);
+    ).toBe(201);
     // ...and the released value is still exactly the one the student read.
     expect(
       (await pool.query('SELECT score FROM grade_publication')).rows[0].score,

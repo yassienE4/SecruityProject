@@ -12,6 +12,7 @@ import { Prisma } from './generated/prisma/client';
 import { DatabaseService } from './database.service';
 import type { AuthenticatedMfa } from './mfa.service';
 import { isRoleActionAllowed } from './permission-catalog';
+import { roleKind } from './scoped-authority';
 import {
   decodeMaterialCursor,
   downloadable,
@@ -177,21 +178,6 @@ function membership(actor: Actor, kindExpression: Prisma.Sql) {
   )`;
 }
 
-/**
- * "This role needs a live relationship of exactly this kind." Written as an
- * explicit OR-of-identifiers rather than a CASE so an unknown role contributes
- * nothing and can never match a default branch.
- */
-function roleKind(mapping: Record<string, string | undefined>) {
-  const arms = Object.entries(mapping)
-    .filter(([, kind]) => kind)
-    .map(
-      ([role, kind]) =>
-        Prisma.sql`(role.code = ${role} AND relationship.kind = ${kind as string})`,
-    );
-  return arms.length ? Prisma.join(arms, ' OR ') : Prisma.sql`false`;
-}
-
 function constraintMessage(error: unknown) {
   if (typeof error !== 'object' || error === null) return '';
   if (
@@ -353,6 +339,8 @@ export class MaterialService {
   /** The same predicate, with the publication and cleanliness conditions added. */
   private readerVisible(session: AuthenticatedMfa, actor: Actor) {
     return Prisma.sql`material.status = 'PUBLISHED'
+      AND NOT EXISTS (SELECT 1 FROM submission_attempt attempt
+        WHERE attempt.private_file_id = material.file_id)
       AND file.status = 'CLEAN' AND file.scanned_at IS NOT NULL
       AND file.scan_signature = 'OK' AND file.deleted_at IS NULL
       AND EXISTS (SELECT 1 FROM offering readable_offering
@@ -542,6 +530,8 @@ export class MaterialService {
         LEFT JOIN material ON material.file_id = file.id
         WHERE file.deleted_at IS NULL
         AND file.owner_person_id = ${actor.personId}::uuid
+        AND NOT EXISTS (SELECT 1 FROM submission_attempt attempt
+          WHERE attempt.private_file_id = file.id)
         AND EXISTS (
           SELECT 1 FROM user_account account
           JOIN mfa_challenge challenge ON challenge.user_id = account.id
@@ -827,17 +817,29 @@ export class MaterialService {
         {
           id: string;
           offeringId: string;
+          ownerPersonId: string;
+          submitted: boolean;
           status: string;
           scannedAt: Date | null;
           scanSignature: string | null;
           deletedAt: Date | null;
         }[]
-      >`SELECT file.id, file.offering_id AS "offeringId", file.status::text AS status,
+      >`SELECT file.id, file.offering_id AS "offeringId",
+          file.owner_person_id AS "ownerPersonId",
+          EXISTS (SELECT 1 FROM submission_attempt attempt
+            WHERE attempt.private_file_id = file.id) AS submitted,
+          file.status::text AS status,
           file.scanned_at AS "scannedAt", file.scan_signature AS "scanSignature",
           file.deleted_at AS "deletedAt"
         FROM private_file file WHERE file.id = ${input.fileId}::uuid`;
       if (!file[0]) throw new ForbiddenException();
-      if (file[0].offeringId !== input.offeringId)
+      // An author publishes their own intake. A receipt that is a student's
+      // submission, or anybody else's upload, is not theirs to republish (F3).
+      if (
+        file[0].offeringId !== input.offeringId ||
+        file[0].ownerPersonId !== actor.personId ||
+        file[0].submitted
+      )
         await this.deny('material.created.denied', actor.userId, input.fileId);
       const id = randomUUID();
       try {
@@ -847,7 +849,11 @@ export class MaterialService {
             ${input.title},${actor.userId}::uuid)`;
       } catch (error) {
         const message = constraintMessage(error);
-        if (/archived offerings are read-only/i.test(message))
+        if (
+          /archived offerings are read-only|submission cannot back/i.test(
+            message,
+          )
+        )
           throw new ConflictException();
         if (/material_file_id_key|duplicate key/i.test(message))
           throw new ConflictException('That receipt already backs a material');
@@ -1010,7 +1016,7 @@ export class MaterialService {
       } catch (error) {
         const message = constraintMessage(error);
         if (
-          /archived offerings are read-only|invalid material lifecycle|clean scanned file|requires a clean/i.test(
+          /archived offerings are read-only|invalid material lifecycle|submission cannot back|clean scanned file|requires a clean/i.test(
             message,
           )
         )

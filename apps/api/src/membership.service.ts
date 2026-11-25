@@ -12,6 +12,7 @@ import { Prisma } from './generated/prisma/client';
 import { DatabaseService } from './database.service';
 import type { AuthenticatedMfa } from './mfa.service';
 import { isRoleActionAllowed } from './permission-catalog';
+import { conflictFree } from './scoped-authority';
 import {
   dutyRoles,
   lookupBudget,
@@ -359,6 +360,13 @@ export class MembershipService {
         offering: Prisma.sql`${offering.permissionOfferingId}::uuid`,
       }))
     )
+      return this.deny('membership.denied', actor.userId, offeringId);
+    // A person assessed in a delivery does not administer who teaches or studies
+    // in it, whatever scope they hold (F16).
+    const independent = await transaction.$queryRaw<{ allowed: boolean }[]>(
+      Prisma.sql`SELECT ${conflictFree(actor, Prisma.sql`${offering.permissionOfferingId}::uuid`)} AS allowed`,
+    );
+    if (independent[0]?.allowed !== true)
       return this.deny('membership.denied', actor.userId, offeringId);
     const mutation = action.split('.')[1] as MembershipMutation;
     if (!membershipMutationAllowed(offering.status, mutation))

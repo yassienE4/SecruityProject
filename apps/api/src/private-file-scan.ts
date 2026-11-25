@@ -157,8 +157,12 @@ export async function scanPrivateFile(
       const result = await (client as PoolClient).query(text, [...values]);
       return result.rows as Row[];
     };
-    const bound = await query<{ assignmentId: string }>(
-      `SELECT assignment_id AS "assignmentId" FROM submission_attempt
+    const bound = await query<{
+      assignmentId: string;
+      enrollmentId: string;
+    }>(
+      `SELECT assignment_id AS "assignmentId",
+         enrollment_id AS "enrollmentId" FROM submission_attempt
        WHERE private_file_id = $1`,
       [id],
     );
@@ -221,6 +225,7 @@ export async function scanPrivateFile(
         query,
         assignmentId,
         state.eligibilityVersion,
+        bound[0]!.enrollmentId,
       );
     }
     await client.query(

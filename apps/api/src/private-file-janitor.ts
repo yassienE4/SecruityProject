@@ -14,7 +14,10 @@ import { logger } from './logger';
  * Two things are reclaimed, and only these:
  *   * receipts still PENDING/ERROR after `pendingHours`, plus rejected files
  *     after `rejectedHours` — quarantined or refused bytes are never retained
- *     as if they were accepted academic content;
+ *     as if they were accepted academic content. A receipt that *is* a submitted
+ *     attempt or backs a material is kept until it has a verdict: a scanner
+ *     outage is the server's failure and must not cost a student their work (F20).
+ *     Those receipts are queued for another scan instead;
  *   * volume artifacts with no receipt at all, which is what a crash between
  *     the exclusive create and the receipt commit leaves behind.
  *
@@ -58,7 +61,9 @@ export async function sweepPrivateFiles(
     }>(
       `SELECT id, storage_key, status::text AS status FROM private_file
        WHERE deleted_at IS NULL AND (
-         (status IN ('PENDING','ERROR') AND received_at < clock_timestamp() - make_interval(hours => $1))
+         (status IN ('PENDING','ERROR') AND received_at < clock_timestamp() - make_interval(hours => $1)
+           AND NOT EXISTS (SELECT 1 FROM submission_attempt attempt WHERE attempt.private_file_id = private_file.id)
+           AND NOT EXISTS (SELECT 1 FROM material WHERE material.file_id = private_file.id))
          OR (status = 'REJECTED' AND received_at < clock_timestamp() - make_interval(hours => $2))
        )
        ORDER BY received_at
@@ -87,6 +92,26 @@ export async function sweepPrivateFiles(
       );
       erased.push({ id: row.id, status: row.status });
     }
+    // A refused or lost scan is not retried by its job, so bound work whose scan
+    // never reached a verdict is offered again, at most once per receipt and hour.
+    // A scan re-hashes the stored bytes first, so a storage fault that has passed
+    // recovers too; only bytes that really changed are left alone.
+    const rescans = await client.query(
+      `INSERT INTO outbox_event (id, topic, dedupe_key, payload)
+       SELECT gen_random_uuid(), 'private_file.scan',
+         'private-file:' || file.id || ':rescan:' ||
+           to_char(clock_timestamp() AT TIME ZONE 'UTC', 'YYYYMMDDHH24'),
+         jsonb_build_object('privateFileId', file.id)
+       FROM private_file file
+       WHERE (EXISTS (SELECT 1 FROM submission_attempt attempt WHERE attempt.private_file_id = file.id)
+         OR EXISTS (SELECT 1 FROM material WHERE material.file_id = file.id))
+       AND file.deleted_at IS NULL AND file.status IN ('PENDING','ERROR')
+       AND file.received_at < clock_timestamp() - interval '15 minutes'
+       AND COALESCE(file.failure_reason, '') <> 'hash-mismatch'
+       ORDER BY file.received_at LIMIT $1
+       ON CONFLICT (dedupe_key) DO NOTHING`,
+      [options.batch],
+    );
     const known = new Set(
       (
         await client.query<{ storage_key: string }>(
@@ -112,7 +137,12 @@ export async function sweepPrivateFiles(
       );
     }
     await client.query('COMMIT');
-    return { erased: erased.length, orphans, ...options };
+    return {
+      erased: erased.length,
+      orphans,
+      rescans: rescans.rowCount ?? 0,
+      ...options,
+    };
   } catch (error) {
     await client.query('ROLLBACK').catch(() => undefined);
     throw error;
