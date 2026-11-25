@@ -53,3 +53,17 @@ Contabo VNC console. Public SSH is not a recovery shortcut once it is closed.
   container scans, and backups (#29).
 - The API container also holds the narrow worker database role for
   operator-triggered retention, as designed in the privacy slice.
+
+## Verified on 25 November 2026 (revision `e3c58aeecc46`)
+
+From an external IPv4 network: only 22, 80 and 443 answered among the probed ports
+(22, 80, 443, 2019, 3000, 3001, 3100, 3310, 3773, 5432, 8025, 8080, 8443, 55432).
+Let's Encrypt certificate, HTTP-to-HTTPS redirect, TLS 1.1 refused, `__Host-` Secure
+session cookie, per-request CSP nonce, `noindex`. Three WAF attack probes and `/.env`
+returned 403. Student and instructor sign-in with TOTP, forged origin and CSRF
+refusal, pre-MFA refusal, PDF download and logout passed. Image rollback and return,
+wrong LUKS passphrase, locked-volume start refusal and unlock without a reboot passed.
+
+The open authorization audit findings F1-F22
+(`apps/api/test/integration/authorization-audit.spec.ts`, not yet committed) also
+apply to this release.
