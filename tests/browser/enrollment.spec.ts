@@ -82,6 +82,8 @@ test('a delegated registrar enrolls and withdraws a student through the real Nex
         `registrar-${registrarId}@example.invalid`,
       ],
     );
+    // The suite activates every actor from one address; give each a fresh budget.
+    await pool.query('DELETE FROM identity_attempt');
     await pool.query(
       "INSERT INTO action_token(id,user_id,purpose,token_hash,expires_at) VALUES ($1,$2,'INVITATION',$3,clock_timestamp()+interval '10 minutes')",
       [
@@ -125,6 +127,8 @@ test('a delegated registrar enrolls and withdraws a student through the real Nex
         "INSERT INTO user_account (id,person_id,email_canonical,status) VALUES ($1,$2,$3,'INVITED')",
         [userId, personId, email],
       );
+      // The suite activates every actor from one address; give each a fresh budget.
+      await pool.query('DELETE FROM identity_attempt');
       await pool.query(
         "INSERT INTO action_token(id,user_id,purpose,token_hash,expires_at) VALUES ($1,$2,'INVITATION',$3,clock_timestamp()+interval '10 minutes')",
         [
@@ -374,6 +378,8 @@ test('a delegated registrar cannot grant a teaching title but can staff a review
       "INSERT INTO user_account (id,person_id,email_canonical,status) VALUES ($1,$2,$3,'INVITED')",
       [registrarId, registrarPerson, `staffing-${registrarId}@example.invalid`],
     );
+    // The suite activates every actor from one address; give each a fresh budget.
+    await pool.query('DELETE FROM identity_attempt');
     await pool.query(
       "INSERT INTO action_token(id,user_id,purpose,token_hash,expires_at) VALUES ($1,$2,'INVITATION',$3,clock_timestamp()+interval '10 minutes')",
       [
@@ -417,6 +423,8 @@ test('a delegated registrar cannot grant a teaching title but can staff a review
         "INSERT INTO user_account (id,person_id,email_canonical,status) VALUES ($1,$2,$3,'INVITED')",
         [userId, personId, email],
       );
+      // The suite activates every actor from one address; give each a fresh budget.
+      await pool.query('DELETE FROM identity_attempt');
       await pool.query(
         "INSERT INTO action_token(id,user_id,purpose,token_hash,expires_at) VALUES ($1,$2,'INVITATION',$3,clock_timestamp()+interval '10 minutes')",
         [
