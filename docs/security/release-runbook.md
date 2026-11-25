@@ -93,5 +93,8 @@ Later the same day:
   `cd1e69307a70`. Live sign-in checks repeated and passed. Nine attack probes returned
   403; `X-Original-URL` returned the ordinary home page, because the edge deletes it. A
   20 MiB multipart request passed the WAF and was refused by the API for lacking a
-  session; a 23 MiB request returned 413. An authenticated maximum-size upload was not
-  performed on the release, to leave the demo data unchanged.
+  session; a 23 MiB request returned 413.
+- **Maximum-size upload:** a signed-in instructor uploaded a PDF of exactly 20,971,520
+  bytes; it was scanned CLEAN and its stored SHA-256 matched. One byte more returned
+  413. No request-body spill files remained at the edge. The unpublished
+  `max-size-check.pdf` receipt stays in the demo data.
