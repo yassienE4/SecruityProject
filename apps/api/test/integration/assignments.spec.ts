@@ -3,6 +3,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { Pool } from 'pg';
 import request from 'supertest';
 import { generateSync } from 'otplib';
+import { previousTotpEpoch } from '../helpers/totp';
 import { createApplication } from '../../src/create-app';
 import { readEnvironment } from '../../src/environment';
 import { tokenDigest } from '../../src/invitation-crypto';
@@ -267,7 +268,7 @@ describe('assignments and per-student extensions through HTTP and real PostgreSQ
         await post('/api/auth/factor', {
           code: generateSync({
             secret: enrollment.body.secret,
-            epoch: (Math.floor(Date.now() / 30000) - 1) * 30,
+            epoch: await previousTotpEpoch(),
           }),
           method: 'totp',
         })

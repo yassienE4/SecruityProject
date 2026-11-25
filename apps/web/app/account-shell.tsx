@@ -21,9 +21,9 @@ export function AccountShell({
         <p className="eyebrow">MANAGED ACCOUNTS</p>
         <h1>{title}</h1>
         <aside aria-label="Local demonstration notice">
-          Synthetic-data demonstration only. No public registration or real-user
-          access. Activation does not sign you in; MFA is required before
-          learning access.
+          This is a synthetic-data demonstration only. No public registration or
+          real-user access. Activation does not sign you in; MFA is required
+          before learning access.
           <p lang="ar" dir="rtl">
             عرض محلي ببيانات اصطناعية فقط. لا يوجد تسجيل عام أو وصول لمستخدمين
             حقيقيين. تفعيل الحساب لا يسجل دخولك؛ المصادقة متعددة العوامل مطلوبة

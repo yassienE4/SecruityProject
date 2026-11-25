@@ -9,6 +9,7 @@ import {
   sign,
 } from 'node:crypto';
 import { generateSync } from 'otplib';
+import { previousTotpEpoch } from '../helpers/totp';
 import { createApplication } from '../../src/create-app';
 import { readEnvironment } from '../../src/environment';
 import { tokenDigest } from '../../src/invitation-crypto';
@@ -128,7 +129,7 @@ describe('independent privilege governance through HTTP and PostgreSQL', () => {
         await post('/api/auth/factor', {
           code: generateSync({
             secret: enrollment.body.secret,
-            epoch: (Math.floor(Date.now() / 30000) - 1) * 30,
+            epoch: await previousTotpEpoch(),
           }),
           method: 'totp',
         })
