@@ -12,7 +12,8 @@ Run from the owner's Mac; `contabo` is the SSH alias.
 | --- | --- |
 | Unlock after a reboot | `ssh -t contabo sudo aegis unlock` then `ssh contabo sudo aegis start` |
 | Stop and lock the data volume | `ssh contabo sudo aegis lock` |
-| Ship a commit and build images | `infra/release/deploy.sh contabo [commit]` |
+| Deploy through CI | `git tag demo-<n> <commit> && git push origin demo-<n>` |
+| Ship and build by hand | `infra/release/deploy.sh contabo [commit]` |
 | Activate a shipped revision | `ssh contabo sudo aegis activate <revision>` |
 | Roll back to the previous images | `ssh contabo sudo aegis rollback` |
 | Status and logs | `ssh contabo sudo aegis compose ps` / `... logs` |
@@ -44,13 +45,17 @@ Contabo VNC console. Public SSH is not a recovery shortcut once it is closed.
   running, unlocked host does not resist its own root user.
 - **Hostname.** `sslip.io` replaces the project-owned domain of #27. DNS depends on
   that third party. Accepted for now; deferred to #45.
-- **Agent key.** The owner's existing SSH key was used; no separate revocable agent
-  key exists yet.
-- **IPv6.** Nothing is published on IPv6. No external IPv6 vantage point was
-  available, so this has not been probed from outside.
-- Not yet done: a real reboot and unlock, the Contabo provider firewall, GitHub
-  Actions CI with a protected deployment environment, static/secret/dependency/
-  container scans, and backups (#29).
+- **Agent key.** A dedicated key (`aegis-agent-revocable`) exists for the agent. Revoke
+  it by deleting its line from `~/.ssh/authorized_keys` on the host. It has the same
+  account, and therefore the same sudo rights, as the owner's key.
+- **Deploy approval.** GitHub required reviewers are unavailable for private
+  repositories on this plan. A pushed `demo-*` tag is the manual approval; the
+  environment and its key are limited to those tags. Anyone who can push a tag can
+  deploy.
+- **CI deploy key.** It is limited to a forced command with three steps, but the code
+  it deploys runs on the host, so it is as powerful as the release itself.
+- Backups are not yet in place (#29). The five moderate `pnpm audit` advisories left
+  are in development tooling; the gate is high and critical.
 - The API container also holds the narrow worker database role for
   operator-triggered retention, as designed in the privacy slice.
 
@@ -66,3 +71,21 @@ wrong LUKS passphrase, locked-volume start refusal and unlock without a reboot p
 
 The open authorization audit findings F1-F22
 (#44, branch `audit/authorization-findings`) also apply to this release.
+
+Later the same day:
+
+- **Provider firewall** `shared-vps` (Contabo API) allows TCP 22, 80, 443, UDP 51820
+  and ICMP. With the host firewall opened for a test port, the port stayed
+  unreachable, so the provider filter works on its own.
+- **External IPv6** (two Globalping datacenter probes, with a working control): TCP 22
+  answered; 80, 443, 3000, 3001, 3310, 5432 and 8025 timed out. IPv4 5432 timed out.
+- **Reboot:** the boot ID changed; Docker, WireGuard, UFW and T3 returned; the volume
+  stayed locked, writes below the mount point failed, `aegis start` and a direct
+  PostgreSQL start were refused, and the site was down. Manual unlock restored it.
+  Docker restarted the stateless web and scanner containers, which serve nothing alone.
+- **Containers:** none privileged, no Docker socket, all capabilities dropped (PostgreSQL
+  and ClamAV add back five). Web, API and worker had no internet access, and web could
+  not reach PostgreSQL. Memory limits and PIDs are set on all.
+- **CI** run 45691498380 on `19f0a9976230`: unit, integration, browser, `pnpm audit`,
+  Gitleaks, Semgrep, image build and Trivy (no fixable high or critical) passed. The
+  deploy key refused a shell, path traversal, injection and unknown revisions.
