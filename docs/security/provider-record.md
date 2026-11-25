@@ -1,4 +1,4 @@
-# Provider and custody record (#3)
+# Provider and custody record (#3, closed; open items moved to #28 and #29)
 
 Recorded from the Contabo API on 25 November 2026 unless marked otherwise.
 
