@@ -1093,6 +1093,22 @@ describe('authorization audit regressions', () => {
     expect([400, 403]).toContain(response.status);
   }, 120000);
 
+  it.each(['0000-01-01T00:00:00.000Z', '2025-02-30T00:00:00.000Z'])(
+    'F12: no cursor reaches PostgreSQL with the impossible instant %s',
+    async (instant) => {
+      const reader = await actor('Synthetic impossible-cursor caller');
+      const encode = (text: string) => Buffer.from(text).toString('base64url');
+      for (const path of [
+        `/api/security/notifications?cursor=${encode(`${instant}|${randomUUID()}`)}`,
+        `/api/privacy/retention?cursor=${encode(`${instant}|${randomUUID()}`)}`,
+        `/api/materials?after=${encode(`v1|${instant}|${randomUUID()}`)}`,
+        `/api/announcements?after=${encode(`v1|${instant}|${randomUUID()}`)}`,
+      ])
+        expect([400, 403]).toContain((await reader.browser.get(path)).status);
+    },
+    120000,
+  );
+
   it('F13: one student’s extra upload does not invalidate a classmate’s signed-off grade', async () => {
     const instructor = await actor('Synthetic sign-off instructor');
     const graded = await actor('Synthetic signed-off student');

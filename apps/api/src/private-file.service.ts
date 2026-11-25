@@ -142,8 +142,9 @@ function predicate(
 /**
  * Staff access to *student work* in the outer `file` row. Three facts beyond the
  * grant and the duty: the acting person is not assessed in the delivery (F7), the
- * receipt backs no course material, and its owner is or was a student there — so
- * a colleague's unpublished upload is not reachable as a "submission" (F18).
+ * receipt backs no course material, and its owner is or was a student there. A
+ * student who also teaches there is reachable only through a real attempt, so a
+ * colleague's unpublished upload is not reachable as a "submission" (F18).
  */
 function staffPredicate(
   actor: SessionActor,
@@ -174,6 +175,12 @@ function staffPredicate(
       WHERE submitter.person_id = file.owner_person_id
       AND submitter.offering_id = file.offering_id
       AND submitter.kind = 'ENROLLMENT')
+    AND (EXISTS (SELECT 1 FROM submission_attempt attempt
+        WHERE attempt.private_file_id = file.id)
+      OR NOT EXISTS (SELECT 1 FROM permission_relationship author
+        WHERE author.person_id = file.owner_person_id
+        AND author.offering_id = file.offering_id
+        AND author.kind IN ('TEACHING', 'CONTENT') AND author.revoked_at IS NULL))
     ${extra}
   ))`;
 }

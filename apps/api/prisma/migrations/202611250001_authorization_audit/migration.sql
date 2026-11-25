@@ -546,6 +546,10 @@ BEGIN
       IF file_deleted_at IS NOT NULL THEN
         RAISE EXCEPTION 'A clean scanned file is required to publish a material';
       END IF;
+      -- A draft made before this rule existed is refused here instead.
+      IF EXISTS (SELECT 1 FROM submission_attempt WHERE private_file_id = NEW.file_id) THEN
+        RAISE EXCEPTION 'A submission cannot back a course material';
+      END IF;
       IF file_state <> 'CLEAN' OR file_scanned_at IS NULL OR file_signature IS DISTINCT FROM 'OK' THEN
         RAISE EXCEPTION 'A clean scanned file is required to publish a material';
       END IF;
@@ -568,13 +572,38 @@ END $$;
 GRANT SELECT (file_id) ON material TO aegis_worker;
 
 -- ---------------------------------------------------------------------------
+-- F8: accounts already in a recovery hold lose the pre-recovery password too.
+-- ---------------------------------------------------------------------------
+UPDATE user_account account SET password_hash = NULL
+WHERE account.status = 'RECOVERY_HOLD' AND (
+  SELECT request.status FROM recovery_request request
+  WHERE request.user_id = account.id ORDER BY request.requested_at DESC LIMIT 1
+) IN ('APPROVED', 'EXPIRED');
+
+-- ---------------------------------------------------------------------------
 -- F19: registering an evaluator is not the recording officer's decision.
 -- ---------------------------------------------------------------------------
 --
 -- The application may start the 30-day clock of a profile somebody else
 -- registered. It can no longer turn an arbitrary account into an evaluator.
 REVOKE INSERT ON evaluator_profile FROM aegis_api;
-GRANT UPDATE (removed_at) ON evaluator_profile TO aegis_api;
+
+-- The sweep's claim and the closure it stands for, as one step: neither runtime
+-- role can mark a profile removed while leaving its access open.
+CREATE FUNCTION retention_remove_profile(p_user uuid, p_instant timestamptz)
+RETURNS boolean LANGUAGE plpgsql
+SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+BEGIN
+  UPDATE evaluator_profile SET removed_at = p_instant
+    WHERE user_id = p_user AND removed_at IS NULL;
+  IF NOT FOUND THEN RETURN false; END IF;
+  PERFORM retention_close_profile(p_user);
+  RETURN true;
+END $$;
+REVOKE ALL ON FUNCTION retention_remove_profile(uuid, timestamptz) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION retention_remove_profile(uuid, timestamptz)
+  TO aegis_api, aegis_worker;
+REVOKE UPDATE (removed_at) ON evaluator_profile FROM aegis_worker;
 
 -- ---------------------------------------------------------------------------
 -- F21/F22: the retention clock and the reclaim statements.

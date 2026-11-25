@@ -1106,7 +1106,7 @@ export class GradeService {
         input.enrollmentId,
         actor.userId,
       );
-      await this.openBinding(
+      await this.assertGradingOpen(
         transaction,
         state!,
         enrollment.id,
@@ -1201,7 +1201,7 @@ export class GradeService {
    * read and this write is not this student's business (F13) — but never the
    * student's own floor, and it can never claim a revision that does not exist.
    */
-  private async openBinding(
+  private async assertGradingOpen(
     transaction: Transaction,
     state: AssignmentEligibilityState,
     enrollmentId: string,
@@ -1298,7 +1298,7 @@ export class GradeService {
         await this.deny('grade.draft.denied', actor.userId, draftId);
       const state = await lockAssignment(transaction, existing.assignmentId);
       if (!state) throw new ForbiddenException();
-      await this.openBinding(
+      await this.assertGradingOpen(
         transaction,
         state,
         existing.enrollmentId,
@@ -1402,7 +1402,7 @@ export class GradeService {
         await this.deny('grade.publish.denied', actor.userId, draftId);
       const state = await lockAssignment(transaction, existing.assignmentId);
       if (!state) throw new ForbiddenException();
-      const floor = await this.openBinding(
+      const floor = await this.assertGradingOpen(
         transaction,
         state,
         existing.enrollmentId,

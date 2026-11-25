@@ -94,7 +94,8 @@ export async function sweepPrivateFiles(
     }
     // A refused or lost scan is not retried by its job, so bound work whose scan
     // never reached a verdict is offered again, at most once per receipt and hour.
-    // A storage-integrity refusal is not a scanner outage and is left alone.
+    // A scan re-hashes the stored bytes first, so a storage fault that has passed
+    // recovers too; only bytes that really changed are left alone.
     const rescans = await client.query(
       `INSERT INTO outbox_event (id, topic, dedupe_key, payload)
        SELECT gen_random_uuid(), 'private_file.scan',
@@ -102,11 +103,11 @@ export async function sweepPrivateFiles(
            to_char(clock_timestamp() AT TIME ZONE 'UTC', 'YYYYMMDDHH24'),
          jsonb_build_object('privateFileId', file.id)
        FROM private_file file
-       JOIN submission_attempt attempt ON attempt.private_file_id = file.id
-       WHERE file.deleted_at IS NULL AND file.status IN ('PENDING','ERROR')
+       WHERE (EXISTS (SELECT 1 FROM submission_attempt attempt WHERE attempt.private_file_id = file.id)
+         OR EXISTS (SELECT 1 FROM material WHERE material.file_id = file.id))
+       AND file.deleted_at IS NULL AND file.status IN ('PENDING','ERROR')
        AND file.received_at < clock_timestamp() - interval '15 minutes'
-       AND COALESCE(file.failure_reason, '') NOT IN
-         ('storage-missing', 'storage-unreadable', 'hash-mismatch')
+       AND COALESCE(file.failure_reason, '') <> 'hash-mismatch'
        ORDER BY file.received_at LIMIT $1
        ON CONFLICT (dedupe_key) DO NOTHING`,
       [options.batch],

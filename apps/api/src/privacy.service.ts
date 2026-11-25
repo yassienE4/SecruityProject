@@ -10,6 +10,7 @@ import { Pool } from 'pg';
 import { z } from 'zod';
 import { Prisma } from './generated/prisma/client';
 import { DatabaseService } from './database.service';
+import { canonicalInstant } from './cursor-instant';
 import { databaseTimeouts } from './database-timeouts';
 import { readApiEnvironment } from './environment';
 import { logger } from './logger';
@@ -737,9 +738,7 @@ function decodeCursor(value: string) {
   if (encodeCursor({ occurredAt, id }) !== value) return null;
   // Canonical on both halves: anything JavaScript tolerates but PostgreSQL does
   // not would otherwise become a server fault.
-  const instant = new Date(occurredAt);
-  if (Number.isNaN(instant.getTime())) return null;
-  if (instant.toISOString() !== occurredAt) return null;
+  if (!canonicalInstant(occurredAt)) return null;
   if (!z.uuid().safeParse(id).success) return null;
   return { occurredAt, id };
 }

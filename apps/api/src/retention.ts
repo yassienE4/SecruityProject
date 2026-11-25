@@ -216,15 +216,11 @@ async function closeProfile(
     now: Date;
   },
 ) {
-  const marked = await client.query(
-    `UPDATE evaluator_profile SET removed_at = $2
-     WHERE user_id = $1 AND removed_at IS NULL RETURNING user_id`,
+  const closed = await client.query<{ closed: boolean }>(
+    'SELECT retention_remove_profile($1::uuid, $2::timestamptz) AS closed',
     [input.userId, input.instant],
   );
-  if (!marked.rowCount) return false;
-  await client.query('SELECT retention_close_profile($1::uuid)', [
-    input.userId,
-  ]);
+  if (closed.rows[0]?.closed !== true) return false;
   await acknowledge(client, {
     kind: 'PROFILE_CLOSED',
     subject: input.userId,

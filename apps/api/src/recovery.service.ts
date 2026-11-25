@@ -336,6 +336,7 @@ export class RecoveryService {
       AND (assignment.valid_until IS NULL OR assignment.valid_until > clock_timestamp())
       AND permission.revoked_at IS NULL AND permission.valid_from <= clock_timestamp()
       AND (permission.valid_until IS NULL OR permission.valid_until > clock_timestamp())
+      AND assignment.scope_type = 'UNIVERSITY'
       AND permission.action = 'recovery.approve' AND permission.resource_kind = 'governance'`;
     return rows.some((row) => isRoleActionAllowed(row.role, row.action));
   }
@@ -704,7 +705,7 @@ export class RecoveryService {
         await this.audit(transaction, 'recovery.completed', 'denied');
         throw new BadRequestException();
       }
-      const passwordHash = await hashPassword(password);
+      const passwordHash = await hashPassword(password, { wait: false });
       if (!passwordHash) throw new BadRequestException();
       // Consuming is a guarded single update: replay and concurrent consumption
       // both see zero rows and receive the same generic rejection.
@@ -764,7 +765,7 @@ export class RecoveryService {
         await this.audit(transaction, 'credential.reset', 'denied');
         throw new BadRequestException();
       }
-      const passwordHash = await hashPassword(password);
+      const passwordHash = await hashPassword(password, { wait: false });
       if (!passwordHash) throw new BadRequestException();
       const consumed = await transaction.$queryRaw<{ userId: string }[]>`
         UPDATE action_token SET consumed_at = clock_timestamp()

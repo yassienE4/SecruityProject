@@ -339,6 +339,8 @@ export class MaterialService {
   /** The same predicate, with the publication and cleanliness conditions added. */
   private readerVisible(session: AuthenticatedMfa, actor: Actor) {
     return Prisma.sql`material.status = 'PUBLISHED'
+      AND NOT EXISTS (SELECT 1 FROM submission_attempt attempt
+        WHERE attempt.private_file_id = material.file_id)
       AND file.status = 'CLEAN' AND file.scanned_at IS NOT NULL
       AND file.scan_signature = 'OK' AND file.deleted_at IS NULL
       AND EXISTS (SELECT 1 FROM offering readable_offering
@@ -1014,7 +1016,7 @@ export class MaterialService {
       } catch (error) {
         const message = constraintMessage(error);
         if (
-          /archived offerings are read-only|invalid material lifecycle|clean scanned file|requires a clean/i.test(
+          /archived offerings are read-only|invalid material lifecycle|submission cannot back|clean scanned file|requires a clean/i.test(
             message,
           )
         )

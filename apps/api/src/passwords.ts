@@ -32,12 +32,12 @@ const maxQueueWait = 5000;
 let activeHashes = 0;
 const waiting: (() => void)[] = [];
 
-async function acquireHash(): Promise<boolean> {
+async function acquireHash(wait = true): Promise<boolean> {
   if (activeHashes < maxActiveHashes) {
     activeHashes++;
     return true;
   }
-  if (waiting.length >= maxQueuedHashes) return false;
+  if (!wait || waiting.length >= maxQueuedHashes) return false;
   return new Promise((resolve) => {
     const admit = () => {
       clearTimeout(timer);
@@ -72,8 +72,10 @@ export function passwordAllowed(password: string): boolean {
 
 export async function hashPassword(
   password: string,
+  /** `false` inside a transaction: a queue must never be waited out under a lock. */
+  { wait = true }: { wait?: boolean } = {},
 ): Promise<string | undefined> {
-  if (!(await acquireHash())) return undefined;
+  if (!(await acquireHash(wait))) return undefined;
   try {
     return await hash(password, passwordParameters);
   } finally {
@@ -85,8 +87,9 @@ export async function verifyAndUpgradePassword(
   encoded: string,
   password: string,
 ) {
-  if (Buffer.byteLength(password) > 512 || !(await acquireHash()))
-    return { valid: false };
+  if (Buffer.byteLength(password) > 512) return { valid: false };
+  // Not a verdict on the password: the caller must not report it as one.
+  if (!(await acquireHash())) return { valid: false, busy: true };
   try {
     if (!(await verify(encoded, password))) return { valid: false };
     return {

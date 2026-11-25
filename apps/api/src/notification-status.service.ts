@@ -8,6 +8,7 @@ import { z } from 'zod';
 import { Prisma } from './generated/prisma/client';
 import { DatabaseService } from './database.service';
 import type { AuthenticatedMfa } from './mfa.service';
+import { canonicalInstant } from './cursor-instant';
 import { isRoleActionAllowed } from './permission-catalog';
 import {
   notificationStatuses,
@@ -186,7 +187,7 @@ function decodeCursor(value: string) {
   const id = text.slice(separator + 1);
   // Non-canonical decoding is refused instead of normalised. Validity comes first:
   // re-encoding an invalid date throws.
-  if (Number.isNaN(new Date(createdAt).getTime())) return null;
+  if (!canonicalInstant(createdAt)) return null;
   if (encodeCursor({ created_at: new Date(createdAt), id }) !== value)
     return null;
   if (!z.uuid().safeParse(id).success) return null;
