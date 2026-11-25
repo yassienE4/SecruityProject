@@ -8,7 +8,7 @@ Recorded from the Contabo API on 25 November 2026 unless marked otherwise.
 | Region                   | European Union, data center "European Union 2"                                                                                                             |
 | Instance created         | 25 November 2026                                                                                                                                           |
 | Add-on                   | One unit of Contabo add-on 1501 was present before the agent made changes; the agent bought nothing                                                        |
-| VPS checkout total       | **Open:** owner to supply                                                                                                                                  |
+| VPS checkout total       | US$9, as stated by the owner (25 November 2026)                                                                                                            |
 | Hostname                 | `sslip.io`, no purchase (#45)                                                                                                                              |
 | TLS                      | Let's Encrypt, no purchase                                                                                                                                 |
 | CI                       | GitHub Actions on the private repository                                                                                                                   |
