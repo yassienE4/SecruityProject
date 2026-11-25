@@ -1,0 +1,93 @@
+# Public release edge (#27): the local edge's boundary with automatic public TLS.
+# Kept separate from infra/edge/Caddyfile, whose `local_certs` deliberately
+# cannot attempt ACME. See that file for why each choice was made.
+{
+	admin off
+	grace_period 5s
+	# Unprivileged container listeners; Docker publishes 80 and 443 to them.
+	http_port 8080
+	https_port 8443
+	order coraza_waf first
+	servers {
+		protocols h1 h2
+		trusted_proxies static
+	}
+}
+
+# Forwarded-header hygiene shared by both proxying listeners. Caddy already
+# replaces `X-Forwarded-For/Proto/Host` (the peer is never trusted), so only the
+# aliases it does not know about need deleting, plus the two attestation
+# headers this deployment adds.
+(forwarding) {
+	header_up -Forwarded
+	header_up -X-Real-IP
+	header_up -X-Client-IP
+	header_up -Client-IP
+	header_up -True-Client-IP
+	header_up -CF-Connecting-IP
+	header_up -X-Original-URL
+	header_up -X-Rewrite-URL
+	header_up -X-Original-Forwarded-For
+	# `{remote_host}` is the address Caddy measured, not something the client
+	# typed, and `{env.AEGIS_EDGE_TOKEN}` is a deployment secret that never
+	# crosses the boundary toward the browser.
+	header_up X-Aegis-Client-Address {remote_host}
+	header_up X-Aegis-Edge-Token {env.AEGIS_EDGE_TOKEN}
+}
+
+# Response headers the edge owns. The application's own CSP, nosniff, frame and
+# referrer headers are left untouched.
+(response-hygiene) {
+	header {
+		-Server
+		-X-Powered-By
+		?Content-Security-Policy "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+		?X-Content-Type-Options "nosniff"
+		?X-Frame-Options "DENY"
+		?Referrer-Policy "no-referrer"
+	}
+}
+
+{$AEGIS_HOSTNAME} {
+	log {
+		output stdout
+		format json
+	}
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Robots-Tag "noindex, nofollow"
+	}
+	route {
+		import response-hygiene
+		coraza_waf {
+			load_owasp_crs
+			directives `
+				Include /etc/coraza/coraza.conf-recommended
+				Include /etc/coraza/crs/crs-setup.conf.example
+				# Tuning must be included BEFORE the rule files: its ctl
+				# directives are phase-1 and only affect rules evaluated
+				# afterwards. Included last, they silently do nothing.
+				Include /etc/coraza/crs-tuning.conf
+				Include /etc/coraza/crs/rules/*.conf
+			`
+		}
+		reverse_proxy {env.AEGIS_UPSTREAM} {
+			import forwarding
+		}
+	}
+	# Coraza re-raises an over-limit body read as a generic 500. The client's
+	# actual condition is "too large", so the response is normalised back to 413
+	# here; anything else keeps its own status. Without this the edge would tell
+	# a legitimate-but-oversized upload it was a server fault.
+	handle_errors {
+		@tooLarge expression {http.error.status_code} == 413
+		handle @tooLarge {
+			import response-hygiene
+			respond 413
+		}
+		handle {
+			import response-hygiene
+			respond {http.error.status_code}
+		}
+	}
+}

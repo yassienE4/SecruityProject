@@ -1,0 +1,116 @@
+name: ci
+on:
+  push:
+    branches: ['**']
+    # Pushing a demo-* tag is the owner's manual release approval. Required
+    # reviewers are not available for private repositories on this plan.
+    tags: ['demo-*']
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+env:
+  SEMGREP: semgrep/semgrep@sha256:0c8dfa7aa1ca8c50233ec9110e8cd88d139dedd603d56507493f74c6f4b3e062
+  GITLEAKS: zricethezav/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+  TRIVY: aquasec/trivy@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb
+jobs:
+  unit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps: &setup
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with: { node-version-file: .nvmrc }
+      - run: pnpm install --frozen-lockfile
+      - name: Prepare synthetic local configuration
+        run: |
+          sudo install -d -m 1777 /private/tmp
+          pnpm local:setup
+      - run: pnpm db:generate
+      - if: github.job == 'unit'
+        run: pnpm typecheck && pnpm test && pnpm test:web && pnpm check:crypto && pnpm test:local-scripts && pnpm test:acceptance
+      - if: github.job != 'unit'
+        name: Refresh scanner signatures
+        run: |
+          docker compose --env-file .env.test -f compose.local.yml --profile test pull -q
+          docker volume create aegis-local_clamav-signatures
+          docker run --rm -v aegis-local_clamav-signatures:/var/lib/clamav --entrypoint freshclam \
+            "$(docker compose --env-file .env.test -f compose.local.yml --profile test config --images | grep clamav)"
+      - if: github.job == 'integration'
+        run: pnpm test:integration
+      - if: github.job == 'browser'
+        run: |
+          pnpm exec playwright install --with-deps chromium
+          pnpm edge:build
+          # Linux Docker cannot reach the host's loopback as Docker Desktop can.
+          sudo apt-get install -yq socat
+          socat TCP-LISTEN:3100,bind=172.17.0.1,fork,reuseaddr TCP:127.0.0.1:3100 &
+          pnpm test:e2e
+  integration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps: *setup
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps: *setup
+  scan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false, fetch-depth: 0 }
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - name: pnpm audit
+        if: ${{ !cancelled() }}
+        run: pnpm audit --audit-level high
+      - name: Gitleaks
+        if: ${{ !cancelled() }}
+        run: docker run --rm -v "$PWD:/repo:ro" "$GITLEAKS" git /repo --redact --no-banner -v
+      - name: Semgrep
+        if: ${{ !cancelled() }}
+        run: |
+          docker run --rm -v "$PWD:/src:ro" -w /src "$SEMGREP" semgrep scan --metrics off --error --severity ERROR \
+            --config p/typescript --config p/security-audit --config p/dockerfile --config p/owasp-top-ten apps infra scripts
+  images:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    needs: [unit, integration, browser, scan]
+    # On a tag, this job also deploys exactly the images it scanned.
+    environment: ${{ startsWith(github.ref, 'refs/tags/demo-') && 'demo' || '' }}
+    concurrency: demo-images-${{ github.ref }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - name: Build
+        run: |
+          echo "REVISION=${GITHUB_SHA::12}" >> "$GITHUB_ENV"
+          for target in api web tools; do
+            docker build -q --target "$target" -t "aegis-$target:${GITHUB_SHA::12}" -f infra/release/Dockerfile .
+          done
+          docker build -q -t "aegis-edge:${GITHUB_SHA::12}" -f infra/edge/Dockerfile .
+      - name: Trivy
+        run: |
+          status=0
+          for image in api web tools edge; do
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock:ro -v trivy:/root/.cache \
+              "$TRIVY" image -q --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 "aegis-$image:$REVISION" || status=1
+          done
+          exit $status
+      - name: Deploy
+        if: startsWith(github.ref, 'refs/tags/demo-')
+        env:
+          KEY: ${{ secrets.DEMO_DEPLOY_KEY }}
+          HOST_KEY: ${{ vars.DEMO_HOST_KEY }}
+          HOST: ${{ vars.DEMO_HOST }}
+        run: |
+          umask 077
+          printf '%s\n' "$KEY" > "$RUNNER_TEMP/key"; printf '%s\n' "$HOST_KEY" > "$RUNNER_TEMP/known"
+          trap 'rm -f "$RUNNER_TEMP/key"' EXIT
+          demo() { ssh -T -i "$RUNNER_TEMP/key" -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$RUNNER_TEMP/known" "aegis-ci@$HOST" "$@"; }
+          git archive --format=tar.gz HEAD | demo source "$REVISION"
+          docker save "aegis-api:$REVISION" "aegis-web:$REVISION" "aegis-tools:$REVISION" "aegis-edge:$REVISION" | gzip -1 | demo images "$REVISION"
+          demo activate "$REVISION" </dev/null

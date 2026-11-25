@@ -3,11 +3,15 @@ import type { ReactNode } from 'react';
 import './styles.css';
 
 export const metadata: Metadata = {
-  title: 'Aegis LMS · Local foundation',
+  title: 'Aegis LMS · Synthetic demonstration',
   description:
-    'Synthetic-data local development environment. Not a deployed learning service.',
+    'Synthetic-data demonstration environment. Not a live learning service.',
   robots: { index: false, follow: false },
 };
+
+// A prerendered page cannot carry the per-request CSP nonce from proxy.ts, so a
+// production build would ship scripts the browser refuses to run.
+export const dynamic = 'force-dynamic';
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (

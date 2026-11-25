@@ -1,0 +1,252 @@
+# Synthetic demo release. Secrets are interpolated from the env file on the
+# encrypted volume; every bind refuses to be created when that volume is locked.
+name: aegis-release
+
+x-hardened: &hardened
+  restart: on-failure
+  read_only: true
+  cap_drop: ['ALL']
+  security_opt: ['no-new-privileges:true']
+  pids_limit: 128
+  logging:
+    driver: json-file
+    options: { max-size: 10m, max-file: '3' }
+
+x-release-env: &release-env
+  APP_MODE: synthetic-release
+  NODE_ENV: production
+  API_PORT: '3001'
+  APP_ORIGIN: https://${AEGIS_HOSTNAME:?}
+  TRUSTED_PROXY_ADDRESSES: 172.30.20.10
+  AEGIS_EDGE_TOKEN: ${AEGIS_EDGE_TOKEN:?}
+  AEGIS_DATA_ROOT: /srv/aegis-data
+  AEGIS_KEYRING_FILE: /run/aegis/keys/keyring.json
+  AEGIS_STORAGE_GUARD: verify
+
+x-data-volumes: &data-volumes
+  - type: bind
+    source: /srv/aegis-data/app
+    target: /srv/aegis-data
+    bind: { create_host_path: false }
+  - type: bind
+    source: /srv/aegis-data/secrets/keyring.json
+    target: /run/aegis/keys/keyring.json
+    read_only: true
+    bind: { create_host_path: false }
+
+services:
+  edge:
+    <<: *hardened
+    image: aegis-edge:${AEGIS_REVISION:?}
+    user: '65534:65534'
+    tmpfs: ['/tmp:rw,nosuid,nodev,noexec,size=128m']
+    mem_limit: 512m
+    cpus: 1
+    environment:
+      XDG_DATA_HOME: /data
+      XDG_CONFIG_HOME: /tmp/config
+      AEGIS_HOSTNAME: ${AEGIS_HOSTNAME:?}
+      AEGIS_EDGE_TOKEN: ${AEGIS_EDGE_TOKEN:?}
+      AEGIS_UPSTREAM: web:3100
+    volumes:
+      - type: bind
+        source: ./Caddyfile
+        target: /etc/caddy/Caddyfile
+        read_only: true
+        bind: { create_host_path: false }
+      - type: bind
+        source: /srv/aegis-data/caddy
+        target: /data
+        bind: { create_host_path: false }
+    # One IPv4 address only, so the edge sees real client addresses and nothing
+    # listens on IPv6. Every other service publishes nothing publicly.
+    ports:
+      - ${AEGIS_PUBLIC_IPV4:?}:80:8080
+      - ${AEGIS_PUBLIC_IPV4:?}:443:8443
+    networks: [public, front]
+    depends_on: [web]
+
+  web:
+    <<: *hardened
+    image: aegis-web:${AEGIS_REVISION:?}
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,noexec,size=64m
+      - /app/apps/web/.next/cache:rw,nosuid,nodev,noexec,size=64m,uid=10001,gid=10001
+    mem_limit: 768m
+    cpus: 2
+    environment:
+      AEGIS_API_BASE: http://api:3001
+      AEGIS_RELEASE: '1'
+      AEGIS_EDGE_TOKEN: ${AEGIS_EDGE_TOKEN:?}
+    networks:
+      front:
+      app:
+        ipv4_address: 172.30.20.10
+    depends_on:
+      api: { condition: service_healthy }
+
+  api:
+    <<: *hardened
+    image: aegis-api:${AEGIS_REVISION:?}
+    tmpfs: ['/tmp:rw,nosuid,nodev,noexec,size=64m']
+    mem_limit: 1g
+    cpus: 2
+    environment:
+      <<: *release-env
+      DATABASE_URL: postgresql://aegis_api:${API_DB_PASSWORD:?}@postgres:5432/aegis_local
+      # Operator-triggered retention connects as this narrow role by design.
+      WORKER_DATABASE_URL: postgresql://aegis_worker:${WORKER_DB_PASSWORD:?}@postgres:5432/aegis_local
+    volumes: *data-volumes
+    healthcheck: &api-health
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:3001/api/health/ready').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      start_period: 20s
+      retries: 5
+    networks: [app, data]
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  worker:
+    <<: *hardened
+    image: aegis-api:${AEGIS_REVISION:?}
+    command: ['node', 'dist/worker.js']
+    tmpfs: ['/tmp:rw,nosuid,nodev,noexec,size=64m']
+    mem_limit: 512m
+    cpus: 1
+    environment:
+      <<: *release-env
+      WORKER_DATABASE_URL: postgresql://aegis_worker:${WORKER_DB_PASSWORD:?}@postgres:5432/aegis_local
+      AEGIS_CLAMD_HOST: clamav
+      AEGIS_CLAMD_PORT: '3310'
+      AEGIS_CLAMD_MAX_SIGNATURE_AGE_HOURS: '48'
+    volumes: *data-volumes
+    networks: [data, scan, mail]
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  postgres:
+    <<: *hardened
+    image: postgres:18-bookworm@sha256:afc7e2d441324c0388fa80c3d24f733b4194a4eb7f47dd8ee2b08eb1a24a647c
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    tmpfs:
+      [
+        '/tmp:rw,nosuid,nodev,noexec,size=64m',
+        '/run/postgresql:rw,nosuid,nodev,noexec,size=8m',
+      ]
+    mem_limit: 1536m
+    cpus: 2
+    shm_size: 256m
+    environment:
+      POSTGRES_USER: aegis_bootstrap
+      POSTGRES_PASSWORD: ${BOOTSTRAP_DB_PASSWORD:?}
+      MIGRATOR_DB_PASSWORD: ${POSTGRES_PASSWORD:?}
+      POSTGRES_DB: aegis_local
+      API_DB_PASSWORD: ${API_DB_PASSWORD:?}
+      WORKER_DB_PASSWORD: ${WORKER_DB_PASSWORD:?}
+    volumes:
+      - type: bind
+        source: /srv/aegis-data/postgres
+        target: /var/lib/postgresql
+        bind: { create_host_path: false }
+      - type: bind
+        source: ../local/init-database.sql
+        target: /docker-entrypoint-initdb.d/010-roles.sql
+        read_only: true
+        bind: { create_host_path: false }
+    healthcheck:
+      test:
+        [
+          'CMD-SHELL',
+          'pg_isready -h 127.0.0.1 -U aegis_bootstrap -d aegis_local',
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    networks: [data]
+
+  clamav:
+    restart: on-failure
+    image: clamav/clamav:stable@sha256:bda39705e291105049c3936e2803ac90b955172af8030f94f05dce1252df6c6d
+    security_opt: ['no-new-privileges:true']
+    cap_drop: ['ALL']
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    environment: { CLAMAV_NO_MILTERD: 'true' }
+    tmpfs: [/tmp]
+    volumes: ['clamav-signatures:/var/lib/clamav']
+    mem_limit: 3g
+    cpus: 2
+    pids_limit: 128
+    healthcheck:
+      test: ['CMD-SHELL', 'clamdcheck.sh']
+      interval: 15s
+      timeout: 10s
+      start_period: 300s
+      retries: 12
+    networks: [scan, updates]
+
+  mailpit:
+    <<: *hardened
+    image: axllent/mailpit:v1.31.6@sha256:23fe39e81bde596a918000b3135c0f85dc8bb4c9ea6be274b051143f3e300387
+    tmpfs: ['/tmp:rw,nosuid,nodev,noexec,size=64m']
+    mem_limit: 128m
+    # WireGuard address only; mail is held in memory and lost on restart.
+    ports: ['10.77.0.1:8025:8025']
+    networks: [mail, ops]
+
+  tools:
+    <<: *hardened
+    restart: 'no'
+    profiles: [tools]
+    image: aegis-tools:${AEGIS_REVISION:?}
+    # Unlike the long-running services this one-shot command may create files
+    # in its own compilation cache.
+    tmpfs: ['/tmp:rw,nosuid,nodev,size=256m']
+    mem_limit: 2g
+    environment:
+      <<: *release-env
+      DATABASE_URL: postgresql://aegis_api:${API_DB_PASSWORD:?}@postgres:5432/aegis_local
+      WORKER_DATABASE_URL: postgresql://aegis_worker:${WORKER_DB_PASSWORD:?}@postgres:5432/aegis_local
+      MIGRATION_DATABASE_URL: postgresql://aegis_migrator:${POSTGRES_PASSWORD:?}@postgres:5432/aegis_local
+      AEGIS_CLAMD_HOST: clamav
+      AEGIS_CLAMD_PORT: '3310'
+      AEGIS_CLAMD_MAX_SIGNATURE_AGE_HOURS: '48'
+    volumes:
+      - type: bind
+        source: /srv/aegis-data/app
+        target: /srv/aegis-data
+        bind: { create_host_path: false }
+      - type: bind
+        source: /srv/aegis-data/secrets/keyring.json
+        target: /run/aegis/keys/keyring.json
+        read_only: true
+        bind: { create_host_path: false }
+      - type: bind
+        source: /srv/aegis-data/demo
+        target: /app/.local
+        bind: { create_host_path: false }
+    networks: [data, scan]
+    depends_on:
+      postgres: { condition: service_healthy }
+
+networks:
+  public: {}
+  updates: {}
+  ops: {}
+  front: { internal: true }
+  app:
+    internal: true
+    ipam:
+      config: [{ subnet: 172.30.20.0/24 }]
+  data: { internal: true }
+  scan: { internal: true }
+  mail: { internal: true }
+
+volumes:
+  clamav-signatures:

@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# Forced command for the CI deploy key. The key can do only these steps, for one
+# well-formed revision, with no shell, forwarding or terminal. What it deploys
+# still runs on this host, so the key must be treated as powerful.
+set -euo pipefail
+read -r action revision extra <<<"${SSH_ORIGINAL_COMMAND:-}"
+[ -z "${extra:-}" ] && [[ "${revision:-}" =~ ^[0-9a-f]{12}$ ]] || { echo refused >&2; exit 1; }
+target=/opt/aegis/releases/$revision
+case "$action" in
+  source)
+    [ ! -e "$target" ] || { echo 'already shipped'; cat >/dev/null; exit 0; }
+    work=$(mktemp -d /opt/aegis/incoming.XXXXXX); trap 'rm -rf "$work"' EXIT
+    tar -xzf - -C "$work" --no-same-owner --no-same-permissions
+    chmod 0755 "$work"; mv "$work" "$target"; trap - EXIT ;;
+  images)
+    # Only this revision's four names may be loaded; a pinned third-party image
+    # cannot be replaced.
+    work=$(mktemp -d /var/lib/aegis/images.XXXXXX); trap 'rm -rf "$work"' EXIT
+    gzip -dc >"$work/images.tar"
+    tar -xOf "$work/images.tar" manifest.json | python3 -I -c '
+import json, sys
+want = {f"aegis-{n}:{sys.argv[1]}" for n in ("api", "web", "tools", "edge")}
+got = [t for image in json.load(sys.stdin) for t in image["RepoTags"]]
+sys.exit(0 if set(got) == want and len(got) == 4 else 1)' "$revision" || { echo 'refused: unexpected image names' >&2; exit 1; }
+    docker load -q -i "$work/images.tar" ;;
+  activate)
+    [ -d "$target" ] || { echo 'refused: not shipped' >&2; exit 1; }
+    "$target/infra/release/aegis" activate "$revision"
+    ln -sfn "$target/infra/release/aegis" /usr/local/sbin/aegis
+    install -m 0644 "$target/infra/host/srv-aegis\\x2ddata.mount" /etc/systemd/system/
+    systemctl daemon-reload ;;
+  *) echo refused >&2; exit 1 ;;
+esac

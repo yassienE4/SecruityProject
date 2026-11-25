@@ -1,0 +1,16 @@
+# Allow-list: nothing local (.env, .local, keys, evidence) can enter an image.
+*
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!.npmrc
+!tsconfig.base.json
+!apps
+!infra
+infra/spikes
+**/node_modules
+**/.next
+**/dist
+**/generated/prisma
+**/.env*
+**/.local

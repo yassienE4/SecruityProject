@@ -102,7 +102,7 @@ cat <<'NEXT'
 Volume provisioned and mounted.
 
 Next steps (each is a separate authorized action):
-  1. install -m 0644 infra/host/aegis-data.mount /etc/systemd/system/
+  1. install -m 0644 "infra/host/srv-aegis\\x2ddata.mount" /etc/systemd/system/
   2. systemctl daemon-reload
   3. pnpm verify:encrypted-runtime   # on a disposable host, not this one
   4. provision the runtime keyring via infra/host/keyring/README.md

@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { Pool } from 'pg';
 import request from 'supertest';
 import { generateSync } from 'otplib';
+import { previousTotpEpoch } from '../helpers/totp';
 import { createApplication } from '../../src/create-app';
 import { readEnvironment } from '../../src/environment';
 import {
@@ -599,7 +600,7 @@ describe('reliable security notifications through real PostgreSQL and local mail
         await post('/api/auth/factor', {
           code: generateSync({
             secret: enrollment.body.secret,
-            epoch: (Math.floor(Date.now() / 30000) - 1) * 30,
+            epoch: await previousTotpEpoch(),
           }),
           method: 'totp',
         })

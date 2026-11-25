@@ -1,0 +1,6 @@
+# Reviewed: the published RFC 6238 sample seed and base64("researched"); test values, not secrets.
+75a5f2396a3a44af28249b69c28d73c92bfaecf4:apps/api/test/integration/encrypted-runtime.spec.ts:generic-api-key:164
+75a5f2396a3a44af28249b69c28d73c92bfaecf4:apps/api/test/unit/keyring.spec.ts:generic-api-key:291
+75a5f2396a3a44af28249b69c28d73c92bfaecf4:apps/api/test/unit/keyring.spec.ts:generic-api-key:353
+978f0c3dc759edb08df592cef955d3e787d5db90:apps/api/test/integration/notifications.spec.ts:generic-api-key:435
+dbab83ce96f6d1b2537ffd7bb1391880a0b898c7:apps/api/test/unit/mfa-crypto.spec.ts:generic-api-key:27

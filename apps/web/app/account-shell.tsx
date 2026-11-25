@@ -21,7 +21,7 @@ export function AccountShell({
         <p className="eyebrow">MANAGED ACCOUNTS</p>
         <h1>{title}</h1>
         <aside aria-label="Local demonstration notice">
-          Local synthetic-data demonstration only. No public registration or
+          This is a synthetic-data demonstration only. No public registration or
           real-user access. Activation does not sign you in; MFA is required
           before learning access.
           <p lang="ar" dir="rtl">

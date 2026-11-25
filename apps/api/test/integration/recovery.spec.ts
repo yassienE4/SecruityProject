@@ -3,6 +3,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { Pool } from 'pg';
 import request from 'supertest';
 import { generateSync } from 'otplib';
+import { previousTotpEpoch } from '../helpers/totp';
 import { createApplication } from '../../src/create-app';
 import { readEnvironment } from '../../src/environment';
 import { decryptMail } from '../../src/mail-crypto';
@@ -73,7 +74,7 @@ describe('assisted recovery and account lifecycle through HTTP and real PostgreS
     const verified = await session.post('/api/auth/factor', {
       code: generateSync({
         secret,
-        epoch: (Math.floor(Date.now() / 30000) - 1) * 30,
+        epoch: await previousTotpEpoch(),
       }),
       method: 'totp',
     });
@@ -424,7 +425,7 @@ describe('assisted recovery and account lifecycle through HTTP and real PostgreS
     const verified = await resumed.post('/api/auth/factor', {
       code: generateSync({
         secret,
-        epoch: (Math.floor(Date.now() / 30000) - 1) * 30,
+        epoch: await previousTotpEpoch(),
       }),
       method: 'totp',
     });

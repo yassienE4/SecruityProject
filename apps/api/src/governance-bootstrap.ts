@@ -1,4 +1,5 @@
 import { createHash, createPublicKey, verify } from 'node:crypto';
+import { syntheticCommandAllowed } from './environment';
 import { isUtf8 } from 'node:buffer';
 import { z } from 'zod';
 import type { PoolClient } from 'pg';
@@ -46,10 +47,7 @@ export async function bootstrapGovernance(
   signature: Buffer,
   trustedPublicKey: string,
 ) {
-  if (
-    process.env.APP_MODE !== 'local' ||
-    !['test', 'development'].includes(process.env.NODE_ENV ?? '')
-  )
+  if (!syntheticCommandAllowed())
     throw new Error(
       'Only local synthetic bootstrap is implemented; real independent authority remains held',
     );

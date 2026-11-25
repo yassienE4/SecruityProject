@@ -108,7 +108,15 @@ function privateHeaders() {
   });
 }
 
+/**
+ * Deployment-owned upstream and cookie mode. A release sets both values in its
+ * container environment; neither can be influenced by a request.
+ */
+const apiBase = process.env.AEGIS_API_BASE ?? 'http://127.0.0.1:3001';
+
 function sessionCookieName(url: URL) {
+  // The release edge terminates TLS, so Next itself only ever sees HTTP.
+  if (process.env.AEGIS_RELEASE === '1') return '__Host-aegis-session';
   if (url.protocol === 'https:') return '__Host-aegis-session';
   if (
     url.protocol === 'http:' &&
@@ -380,18 +388,15 @@ async function proxy(request: Request) {
         { status: 'request-rejected' },
         { status: 413, headers },
       );
-    const upstream = await fetch(
-      `http://127.0.0.1:3001${url.pathname}${url.search}`,
-      {
-        method,
-        headers: forwarded,
-        body,
-        cache: 'no-store',
-        credentials: 'omit',
-        redirect: 'manual',
-        signal: AbortSignal.any([request.signal, AbortSignal.timeout(15000)]),
-      },
-    );
+    const upstream = await fetch(`${apiBase}${url.pathname}${url.search}`, {
+      method,
+      headers: forwarded,
+      body,
+      cache: 'no-store',
+      credentials: 'omit',
+      redirect: 'manual',
+      signal: AbortSignal.any([request.signal, AbortSignal.timeout(15000)]),
+    });
     if (upstream.status >= 300 && upstream.status < 400) {
       await upstream.body?.cancel();
       throw new Error('Unexpected upstream redirect');

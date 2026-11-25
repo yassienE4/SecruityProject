@@ -115,6 +115,8 @@ async function waitForApplication(limitMs = 240000) {
         `The application stack exited with code ${stack.exitCode} before it was ready (${last}). See the dev.mjs output above.`,
       );
     try {
+      // Loopback only.
+      // nosemgrep: typescript.react.security.react-insecure-request.react-insecure-request
       const answer = await fetch('http://127.0.0.1:3000/api/health/live', {
         signal: AbortSignal.timeout(5000),
       });

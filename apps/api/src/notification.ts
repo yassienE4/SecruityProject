@@ -140,12 +140,15 @@ export type LocalMail = {
 export type NotificationTransport = (mail: LocalMail) => Promise<void>;
 
 /**
- * The only supported destination is the loopback local-capture sink. An
+ * The only supported destination is the mail-capture sink: loopback locally,
+ * the private Compose service in a synthetic release. An
  * external provider is not configured and cannot be selected from data.
  */
 export function notificationEndpoint(
-  environment: { NODE_ENV?: string } = process.env,
+  environment: { NODE_ENV?: string; APP_MODE?: string } = process.env,
 ) {
+  if (environment.APP_MODE === 'synthetic-release')
+    return 'http://mailpit:8025/api/v1/send';
   return `http://127.0.0.1:${environment.NODE_ENV === 'test' ? 58025 : 8025}/api/v1/send`;
 }
 

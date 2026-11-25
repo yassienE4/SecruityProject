@@ -7,7 +7,7 @@
 #
 # The upstream `caddy:2.11.7-alpine` base has an arm64 manifest (verified), so
 # this image needs no `--platform` emulation. Only ClamAV (#13) does.
-FROM golang:1.26.9-alpine@sha256:3082400e369fa24d5fc60bca20edab3f6d604e0c5a690ec66b295eff4dd87ade AS build
+FROM golang:1.26.10-alpine@sha256:87c65a688975c0b1d4585d204874c45ca78354670e3a5f11368c5a492303d696 AS build
 
 # Pinned toolchain and module set. These are the same versions the standalone
 # spike (infra/spikes/waf) recorded, so the integrated edge and the prior-art
@@ -18,6 +18,8 @@ RUN xcaddy build v2.11.7 \
       --with github.com/corazawaf/coraza-caddy/v2@v2.6.2 \
       --with github.com/corazawaf/coraza/v3@v3.8.1 \
       --with github.com/corazawaf/coraza-coreruleset/v4@v4.25.0 \
+      --replace golang.org/x/net=golang.org/x/net@v0.62.0 \
+      --replace github.com/go-jose/go-jose/v4=github.com/go-jose/go-jose/v4@v4.1.6 \
       --output /usr/bin/caddy
 
 # OWASP CRS 4.30.0, verified by content checksum before it is unpacked. The
@@ -40,7 +42,10 @@ RUN mkdir -p /out/crs \
  && test -f /out/crs/crs-setup.conf.example \
  && ls /out/crs/rules/*.conf >/dev/null
 
-FROM caddy:2.11.7-alpine@sha256:eb4d35b7452d1ab6171fbdbe8d9275b2301dad6dad92115d91e19fb9b24d510f
+FROM caddy:2.11.7-alpine@sha256:e70b164da81ef698b3ad19af799ea6086ce6d9e48ed4079eb9fe26f6fbf14ee5
+
+# Security fixes newer than the pinned base. Nothing at runtime needs curl.
+RUN apk upgrade --no-cache && apk del --no-cache curl || true
 
 COPY --from=build /usr/bin/caddy /usr/bin/caddy
 COPY --from=build /out/crs /etc/coraza/crs

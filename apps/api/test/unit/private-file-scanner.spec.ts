@@ -17,6 +17,15 @@ const configuration: ScannerConfiguration = {
 describe('ClamAV reply parsing and fail-closed decisions', () => {
   const now = new Date('2026-10-30T12:00:00Z');
 
+  beforeEach(() => {
+    // Pin signature age, but exercise deadlines with real timers and elapsed time.
+    jest.useFakeTimers({
+      now,
+      doNotFake: ['setTimeout', 'clearTimeout', 'performance'],
+    });
+  });
+  afterEach(() => jest.useRealTimers());
+
   it('parses the version/signature reply and its build age', () => {
     const parsed = parseVersionReply(
       'ClamAV 1.5.4/28168/Thu Oct 29 06:24:12 2026\0',
@@ -119,12 +128,12 @@ describe('ClamAV reply parsing and fail-closed decisions', () => {
       () => Promise.resolve(fresh),
       () => new Promise<string>(() => undefined),
     );
-    const started = Date.now();
+    const started = performance.now();
     expect(await scanner.scan(Buffer.from('x'))).toEqual({
       kind: 'unavailable',
       reason: 'scan-timeout',
     });
-    expect(Date.now() - started).toBeLessThan(3000);
+    expect(performance.now() - started).toBeLessThan(3000);
   });
 
   it('reports clean and infected verdicts with the engine identity', async () => {

@@ -1,22 +1,14 @@
 # LUKS2 application-data mount for the Aegis host.
 #
-# NOT ENABLED BY THIS REPOSITORY AND NOT REHEARSED ON A REAL HOST. This unit is
-# the documented target for the disposable-Linux run described in
-# docs/security/encrypted-runtime-evidence.md, where it remains an OPEN GATE:
-# nothing here has been installed, enabled or booted on the target VPS.
 #
 # LUKS2 is unlocked manually, which is the accepted availability/custody
 # trade-off in the approved specification (§9). There is deliberately no key
 # file, no TPM binding and no automatic unlock: a stolen powered-off disk stays
 # unreadable, and a rebooted host stays unavailable until an operator unlocks it.
 #
-# Install (on the disposable Linux host, after explicit authorization):
-#   install -m 0644 infra/host/aegis-data.mount /etc/systemd/system/
-#   systemctl daemon-reload
-# The mapper must already exist: `cryptsetup luksOpen /dev/<vg>/aegis-data aegis-data`.
-# Because the unit declares RequiresMountsFor-style ordering through
-# `Before=` on the compose unit, a missing mapper makes the mount fail and
-# docker.service never starts the stack — the fail-closed path.
+# systemd requires this file's name to match Where= exactly. It is installed but
+# never enabled: the shared host must boot normally with the volume locked, and
+# `aegis unlock` starts the mount after a manual unlock.
 
 [Unit]
 Description=Aegis application data (LUKS2, manual unlock)
@@ -25,7 +17,6 @@ Documentation=file:///opt/aegis/docs/security/encrypted-runtime-evidence.md
 # requirement rather than an attempt to auto-unlock.
 Requires=dev-mapper-aegis\x2ddata.device
 After=dev-mapper-aegis\x2ddata.device
-Before=docker.service
 # Never "helpfully" create the directory: if it is missing, provisioning is
 # wrong and the stack must not start.
 AssertPathIsDirectory=/srv/aegis-data
@@ -35,6 +26,3 @@ What=/dev/mapper/aegis-data
 Where=/srv/aegis-data
 Type=ext4
 Options=defaults,nodev,nosuid,noexec
-
-[Install]
-WantedBy=multi-user.target

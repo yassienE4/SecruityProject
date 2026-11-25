@@ -30,7 +30,9 @@ async function main() {
     cipher.update(secret, 'utf8'),
     cipher.final(),
   ]);
-  const decipher = createDecipheriv('aes-256-gcm', key, nonce);
+  const decipher = createDecipheriv('aes-256-gcm', key, nonce, {
+    authTagLength: 16,
+  });
   decipher.setAAD(identity);
   decipher.setAuthTag(cipher.getAuthTag());
   assert.equal(
@@ -39,7 +41,9 @@ async function main() {
     ),
     secret,
   );
-  const wrongIdentity = createDecipheriv('aes-256-gcm', key, nonce);
+  const wrongIdentity = createDecipheriv('aes-256-gcm', key, nonce, {
+    authTagLength: 16,
+  });
   wrongIdentity.setAAD(Buffer.from('another-synthetic-person'));
   wrongIdentity.setAuthTag(cipher.getAuthTag());
   wrongIdentity.update(encrypted);

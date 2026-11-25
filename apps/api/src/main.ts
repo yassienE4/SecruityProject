@@ -5,14 +5,20 @@ import { logger } from './logger';
 async function main() {
   const { application, close, storage } = await createApplication();
   try {
-    await application.listen(readEnvironment().API_PORT, '127.0.0.1');
+    const environment = readEnvironment();
+    // A release container publishes no port; only its private network can
+    // reach this listener. Everywhere else the API stays on loopback.
+    await application.listen(
+      environment.API_PORT,
+      environment.APP_MODE === 'synthetic-release' ? '0.0.0.0' : '127.0.0.1',
+    );
   } catch (error) {
     await close();
     throw error;
   }
   logger.info({
     event: 'api.started',
-    mode: 'synthetic-local-only',
+    mode: readEnvironment().APP_MODE,
     storageGuard: 'mode' in storage ? storage.mode : 'unverified',
   });
   let stopping = false;

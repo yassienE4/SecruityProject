@@ -12,6 +12,7 @@ import { join } from 'node:path';
 import { Pool } from 'pg';
 import request from 'supertest';
 import { generateSync } from 'otplib';
+import { previousTotpEpoch } from '../helpers/totp';
 import { createApplication } from '../../src/create-app';
 import { readEnvironment } from '../../src/environment';
 import { tokenDigest } from '../../src/invitation-crypto';
@@ -187,7 +188,7 @@ describe('private PDF upload and scanning through HTTP, real PostgreSQL and real
         await post('/api/auth/factor', {
           code: generateSync({
             secret: enrollment.body.secret,
-            epoch: (Math.floor(Date.now() / 30000) - 1) * 30,
+            epoch: await previousTotpEpoch(),
           }),
           method: 'totp',
         })
