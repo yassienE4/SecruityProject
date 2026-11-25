@@ -24,11 +24,11 @@ docker compose --env-file .env -f compose.local.yml --profile test up -d --wait 
 
 The seed accepts only the repository's existing local environment contract:
 `APP_MODE=local`, `NODE_ENV=development` or `test`, a dedicated loopback
-`aegis_local` database, and the explicit synthetic opt-in above. Production flags
-are refused, including with the opt-in: this repository does not yet have a
-production application adapter. This command does not authorize a VPS deployment
-or weaken that gate. A future synthetic demo VPS adapter must retain the opt-in
-and storage, database and scanner guards.
+`aegis_local` database, and the explicit synthetic opt-in above. Other production
+flags are refused, including with the opt-in. The one deployed variant is the
+synthetic release (`APP_MODE=synthetic-release`, see `docs/security/release-runbook.md`),
+which keeps the opt-in, empty-database, storage and scanner guards. Run it there
+with `aegis seed-demo`.
 
 The target must be empty apart from the exact bootstrap identities. A session
 advisory lock prevents concurrent seeds. An occupied target, an existing
