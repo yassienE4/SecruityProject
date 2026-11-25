@@ -721,9 +721,9 @@ export function GradeWorkflow() {
                   </p>
                   {assignment.resultsPublished && (
                     <p role="status">
-                      A result has already been published for this assignment,
-                      so ordinary grading is closed. Existing drafts stay
-                      readable as history.
+                      A result has been published for this assignment, so its
+                      maximum score and deadline are frozen. Grading stays open
+                      for students who have no published result yet.
                     </p>
                   )}
                   {!assignment.students.length && (
@@ -839,7 +839,7 @@ export function GradeWorkflow() {
                                     disabled={
                                       !hydrated ||
                                       busy ||
-                                      assignment.resultsPublished
+                                      student.publication.publishedAt !== null
                                     }
                                     onClick={() => setEditingDraft(draft.id)}
                                   >
@@ -853,7 +853,7 @@ export function GradeWorkflow() {
                                   disabled={
                                     !hydrated ||
                                     busy ||
-                                    assignment.resultsPublished ||
+                                    student.publication.publishedAt !== null ||
                                     !draft.canConfirm ||
                                     draft.confirmedAt !== null
                                   }
@@ -892,7 +892,8 @@ export function GradeWorkflow() {
                                     disabled={
                                       !hydrated ||
                                       busy ||
-                                      assignment.resultsPublished ||
+                                      student.publication.publishedAt !==
+                                        null ||
                                       !student.eligibleAttemptId
                                     }
                                     onClick={() =>

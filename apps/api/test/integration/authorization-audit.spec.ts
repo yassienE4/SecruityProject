@@ -7,7 +7,7 @@ import request from 'supertest';
 import { generateSync } from 'otplib';
 import { createApplication } from '../../src/create-app';
 import { DatabaseService } from '../../src/database.service';
-import { readEnvironment } from '../../src/environment';
+import { readApiEnvironment, readEnvironment } from '../../src/environment';
 import { tokenDigest } from '../../src/invitation-crypto';
 import { privilegePermissionKind } from '../../src/privilege-policy';
 import { persistRoleGrant } from '../../src/role-grant';
@@ -50,12 +50,12 @@ const timelyReceipt = new Date('2026-09-20T10:00:00.000Z');
 /**
  * Adversarial authorization audit, 2026-11-17.
  *
- * Every test states the behaviour the specification requires and therefore
- * FAILS while the corresponding finding is open. Each one performs the whole
+ * Every test states the behaviour the specification requires; all 22 failed when
+ * they were written and were fixed under #44. Each one performs the whole
  * attack first and asserts once at the end, so the Jest diff shows what an
  * attacker actually received. Synthetic data and the disposable database only.
  */
-describe('authorization audit regressions (expected to fail until fixed)', () => {
+describe('authorization audit regressions', () => {
   let runtime: Awaited<ReturnType<typeof createApplication>>;
   let admin: Pool;
   let university: string;
@@ -99,6 +99,12 @@ describe('authorization audit regressions (expected to fail until fixed)', () =>
       endsAt: new Date(Date.UTC(2027, 5, 20, 18, 0, 0)),
     });
   }, 240000);
+
+  // Every actor activates from one address, and 22 cases need more than the 30
+  // activations that address may make, so each starts with a fresh budget.
+  beforeEach(async () => {
+    await admin.query('DELETE FROM identity_attempt');
+  });
 
   afterAll(async () => {
     await admin?.query('DELETE FROM identity_attempt');
@@ -863,7 +869,11 @@ describe('authorization audit regressions (expected to fail until fixed)', () =>
       approval: approved.status,
       accountStatus: state,
       liveRecoveryLinks: liveLinks,
-    }).toEqual({ approval: 409, accountStatus: 'SUSPENDED', liveRecoveryLinks: 0 });
+    }).toEqual({
+      approval: 409,
+      accountStatus: 'SUSPENDED',
+      liveRecoveryLinks: 0,
+    });
   }, 120000);
 
   it('F10: a person assigned only as a teaching assistant in an offering cannot sign off grades there through a wider instructor role', async () => {
@@ -1103,7 +1113,13 @@ describe('authorization audit regressions (expected to fail until fixed)', () =>
     );
     const gradedEnrollment = await enroll(graded, offeringId, instructor);
     await enroll(griefer, offeringId, instructor);
-    await submittedWork(graded, gradedEnrollment, offeringId, assignmentId, 'g');
+    await submittedWork(
+      graded,
+      gradedEnrollment,
+      offeringId,
+      assignmentId,
+      'g',
+    );
 
     const read = async () => {
       const body = (
@@ -1250,10 +1266,9 @@ describe('authorization audit regressions (expected to fail until fixed)', () =>
     ]);
     await enroll(manager, offeringId, instructor);
     const version = (
-      await admin.query(
-        'SELECT version FROM teaching_assignment WHERE id=$1',
-        [dutyId],
-      )
+      await admin.query('SELECT version FROM teaching_assignment WHERE id=$1', [
+        dutyId,
+      ])
     ).rows[0].version;
     const removed = await manager.post(
       `/api/memberships/offerings/${offeringId}/teaching/${dutyId}/revoke`,
@@ -1472,7 +1487,11 @@ describe('authorization audit regressions (expected to fail until fixed)', () =>
       bytesBefore,
       receiptErased: after,
       bytesStillStored: existsSync(path),
-    }).toEqual({ bytesBefore: true, receiptErased: false, bytesStillStored: true });
+    }).toEqual({
+      bytesBefore: true,
+      receiptErased: false,
+      bytesStillStored: true,
+    });
   }, 120000);
 
   it('F21: anonymous requests do not leave session rows that nothing ever reclaims', async () => {
@@ -1495,17 +1514,20 @@ describe('authorization audit regressions (expected to fail until fixed)', () =>
         'SELECT count(*)::int AS total FROM session WHERE expire < clock_timestamp()',
       )
     ).rows[0].total;
-    expect({ rowsPerAnonymousVisit: created / 25, expiredRowsAfterSweep: remaining })
-      .toEqual({ rowsPerAnonymousVisit: 1, expiredRowsAfterSweep: 0 });
+    expect({
+      rowsPerAnonymousVisit: created / 25,
+      expiredRowsAfterSweep: remaining,
+    }).toEqual({ rowsPerAnonymousVisit: 1, expiredRowsAfterSweep: 0 });
   }, 120000);
 
   it('F22: the runtime worker identity cannot erase audit rows that are inside the retention period', async () => {
     const environment = readEnvironment();
-    // Both facts are read from the running API process's own configuration.
-    const apiHoldsWorkerCredential = Boolean(environment.WORKER_DATABASE_URL);
-    const apiHoldsSchemaOwnerCredential = Boolean(
-      environment.MIGRATION_DATABASE_URL,
-    );
+    // Both facts are read from the API process's own configuration. The test
+    // itself still needs the worker identity to attempt the deletion, so it is
+    // taken from the operator configuration instead (see the #44 evidence).
+    const api: Record<string, unknown> = readApiEnvironment();
+    const apiHoldsWorkerCredential = Boolean(api.WORKER_DATABASE_URL);
+    const apiHoldsSchemaOwnerCredential = Boolean(api.MIGRATION_DATABASE_URL);
     const marker = randomUUID();
     await admin.query(
       "INSERT INTO audit_event(id, action, correlation_id, outcome) VALUES ($1, 'audit.tamper.probe', $1, 'success')",
@@ -1542,9 +1564,8 @@ describe('authorization audit regressions (expected to fail until fixed)', () =>
       await worker.end();
     }
     const survives =
-      (
-        await admin.query('SELECT 1 FROM audit_event WHERE id = $1', [marker])
-      ).rowCount === 1;
+      (await admin.query('SELECT 1 FROM audit_event WHERE id = $1', [marker]))
+        .rowCount === 1;
     expect({
       apiHoldsWorkerCredential,
       apiHoldsSchemaOwnerCredential,
@@ -1559,4 +1580,204 @@ describe('authorization audit regressions (expected to fail until fixed)', () =>
       freshAuditRowSurvives: true,
     });
   }, 120000);
+
+  /** What the fixes must still allow, and the edges they introduced. */
+  describe('behaviour the fixes must preserve', () => {
+    it('F2: an offering-scoped security officer acts inside their scope, but never on a privileged account', async () => {
+      const approver = await actor('Synthetic scope approver');
+      const officer = await actor('Synthetic scoped officer');
+      const member = await actor('Synthetic enrolled account');
+      const privileged = await actor('Synthetic enrolled registrar');
+      const offeringId = await offering();
+      await productionGrant({
+        id: randomUUID(),
+        userId: officer.userId,
+        roleCode: 'security_officer',
+        scopeType: 'OFFERING',
+        scopeId: offeringId,
+        actorId: approver.userId,
+      });
+      await officer.login();
+      for (const account of [member, privileged])
+        await enroll(account, offeringId, approver);
+      await seedPrivilegedRole(admin, {
+        userId: privileged.userId,
+        roleCode: 'registrar',
+      });
+      const suspend = (account: Actor) =>
+        officer.post('/api/accounts/lifecycle/suspend', {
+          accountEmail: account.email,
+          reason: 'SECURITY_INCIDENT',
+          expectedStatus: 'ACTIVE',
+        });
+      expect((await suspend(privileged)).status).toBe(403);
+      expect((await suspend(member)).status).toBe(201);
+    }, 120000);
+
+    it('F8: an account whose recovery link lapsed can be recovered again', async () => {
+      const support = await actor('Synthetic repeat support officer');
+      const victim = await actor('Synthetic twice recovered account');
+      await seedSupportOfficer(admin, {
+        userId: support.userId,
+        actions: ['recovery.record', 'recovery.read'],
+      });
+      const record = () =>
+        support.post('/api/recovery/requests', {
+          accountEmail: victim.email,
+          verificationMethod: 'TELEPHONE_CALLBACK',
+          channel: 'UNIVERSITY_EMAIL',
+        });
+      expect((await record()).status).toBe(201);
+      // While the first link is live a second one is a conflict.
+      expect((await record()).status).toBe(409);
+      // Two hours pass. The request's window is immutable, so the fixture moves
+      // it with the guard off.
+      const client = await admin.connect();
+      try {
+        await client.query('BEGIN');
+        await client.query(
+          'ALTER TABLE recovery_request DISABLE TRIGGER recovery_request_guard',
+        );
+        await client.query(
+          `UPDATE recovery_request SET requested_at = requested_at - interval '2 hours',
+             expires_at = expires_at - interval '2 hours' WHERE user_id = $1`,
+          [victim.userId],
+        );
+        await client.query(
+          'ALTER TABLE recovery_request ENABLE TRIGGER recovery_request_guard',
+        );
+        await client.query('COMMIT');
+      } finally {
+        client.release();
+      }
+      expect((await record()).status).toBe(201);
+    }, 120000);
+
+    it('F13: a student’s own new attempt still withdraws their grade from publication', async () => {
+      const instructor = await actor('Synthetic own-event instructor');
+      const student = await actor('Synthetic resubmitting student');
+      const offeringId = await offering();
+      const assignmentId = await seedAssignment(admin, {
+        offeringId,
+        createdBy: instructor.userId,
+        dueAt: pastDue,
+        maxScore: 100,
+      });
+      await teach(
+        instructor,
+        offeringId,
+        'instructor',
+        ['grade.draft', 'grade.read', 'grade.publish'],
+        instructor,
+      );
+      const enrollmentId = await enroll(student, offeringId, instructor);
+      await submittedWork(student, enrollmentId, offeringId, assignmentId, 'o');
+      const read = async () => {
+        const item = (
+          await instructor.browser.get(
+            `/api/grades/assignments?assignmentId=${assignmentId}`,
+          )
+        ).body.items[0];
+        return { item, student: item.students[0] };
+      };
+      const before = await read();
+      const draft = await instructor.post('/api/grades/drafts', {
+        assignmentId,
+        enrollmentId,
+        attemptId: before.student.eligibleAttemptId,
+        score: 70,
+        feedback: '',
+        expectedEligibilityVersion: before.item.eligibilityVersion,
+        expectedMaximumScore: before.item.maxScore,
+      });
+      expect(draft.status).toBe(201);
+      const csrf = (await student.browser.get('/api/auth/csrf')).body.csrfToken;
+      expect(
+        (
+          await student.browser
+            .post('/api/submissions')
+            .set('origin', origin)
+            .set('x-csrf-token', csrf)
+            .field('assignmentId', assignmentId)
+            .field('filename', 'again.pdf')
+            .attach('file', syntheticPdf(), 'again.pdf')
+        ).status,
+      ).toBe(201);
+      expect((await read()).student.draft).toMatchObject({
+        stale: true,
+        staleReason: 'REVISION_CHANGED',
+      });
+      // ...and a caller still holding the old revision is refused.
+      const refused = await instructor.post(
+        `/api/grades/drafts/${draft.body.id}/confirm`,
+        {
+          expectedEligibilityVersion: before.item.eligibilityVersion,
+          expectedMaximumScore: before.item.maxScore,
+          expectedVersion: 0,
+        },
+      );
+      expect(refused.status).toBe(409);
+    }, 120000);
+
+    it('F19: an officer starts the clock of a profile somebody else registered, from its registration onwards', async () => {
+      const registrar = await actor('Synthetic evaluator registrar');
+      const auditor = await actor('Synthetic second auditor');
+      const evaluator = await actor('Synthetic registered evaluator');
+      await grant(auditor, await offering(), 'auditor', ['privacy.record']);
+      await admin.query(
+        'INSERT INTO evaluator_profile(user_id, created_by) VALUES ($1,$2)',
+        [evaluator.userId, registrar.userId],
+      );
+      const discussion = (at: Date) =>
+        auditor.post('/api/privacy/profiles/discussion', {
+          accountEmail: evaluator.email,
+          finalDiscussionAt: at.toISOString(),
+        });
+      expect(
+        (await discussion(new Date(Date.now() - 40 * 86400000))).status,
+      ).toBe(409);
+      expect((await discussion(new Date())).status).toBe(201);
+    }, 120000);
+
+    it('F20: the worker identity offers held coursework for another scan, once an hour', async () => {
+      const instructor = await actor('Synthetic rescan instructor');
+      const student = await actor('Synthetic rescan student');
+      const offeringId = await offering();
+      const assignmentId = await seedAssignment(admin, {
+        offeringId,
+        createdBy: instructor.userId,
+        dueAt: new Date('2027-01-15T23:59:00.000Z'),
+      });
+      const enrollmentId = await enroll(student, offeringId, instructor);
+      const receivedAt = new Date(Date.now() - 25 * 3600000);
+      const fileId = await seedReceipt(admin, {
+        offeringId,
+        ownerPersonId: student.personId,
+        receivedAt,
+      });
+      await seedAttempt(admin, {
+        assignmentId,
+        enrollmentId,
+        offeringId,
+        personId: student.personId,
+        privateFileId: fileId,
+        createdBy: student.userId,
+      });
+      const worker = new Pool({
+        connectionString: readEnvironment().WORKER_DATABASE_URL,
+      });
+      try {
+        await sweepPrivateFiles(worker, privateFilesGuard());
+        await sweepPrivateFiles(worker, privateFilesGuard());
+      } finally {
+        await worker.end();
+      }
+      const offered = await admin.query(
+        "SELECT count(*)::int AS total FROM outbox_event WHERE topic='private_file.scan' AND payload->>'privateFileId'=$1",
+        [fileId],
+      );
+      // Two sweeps either side of an hour boundary may each offer it.
+      expect([1, 2]).toContain(offered.rows[0].total);
+    }, 120000);
+  });
 });

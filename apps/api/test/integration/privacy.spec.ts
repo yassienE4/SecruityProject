@@ -1418,8 +1418,9 @@ describe('privacy requests and retention through HTTP and real PostgreSQL', () =
       const author = await actor('Synthetic retained-history author');
       const history = await seedRetainedHistory(subject, author, officer);
 
-      // A whole academic year past every configured period.
-      await sweepRetention(worker, {
+      // A whole academic year past every configured period. Only the schema owner
+      // may move the retention clock forwards (#44, F22).
+      await sweepRetention(admin, {
         now: new Date(Date.now() + 400 * day),
         batch: 100,
       });

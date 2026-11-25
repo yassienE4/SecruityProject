@@ -15,12 +15,12 @@ import {
 } from '../helpers/catalog';
 import {
   eligibilityVersion,
-  markPublished,
   seedAssignment,
   seedEnrollment,
   seedTeachingDuty,
 } from '../helpers/assignments';
 import { seedPrivateFileGrant } from '../helpers/private-files';
+import { publishDraft } from '../helpers/publications';
 import { resetAttemptLedger } from '../helpers/attempts';
 import {
   resetSubmissions,
@@ -885,35 +885,42 @@ describe('grade drafts and feedback through HTTP and real PostgreSQL', () => {
     ).toBe(400);
   }, 120000);
 
-  it('refuses a new draft after the first publication while keeping the existing history readable', async () => {
+  it('closes only the published student’s grading while keeping the existing history readable', async () => {
     const created = await createDraft(instructor);
     expect(created.status).toBe(201);
-    await markPublished(admin, assignmentId);
+    await publishDraft(admin, created.body.id, instructor.userId);
 
-    const refused = await createDraft(teachingAssistant, {
-      enrollmentId: otherEnrollmentId,
-      attemptId: otherAttemptId,
+    const refused = await createDraft(instructor, {
       expectedEligibilityVersion: 1,
     });
     expect(refused.status).toBe(409);
     expect((await gradeDraftRows(admin, assignmentId)).length).toBe(1);
+    // A classmate has no result yet, so their marking goes on (#44, F11).
+    expect(
+      (
+        await createDraft(teachingAssistant, {
+          enrollmentId: otherEnrollmentId,
+          attemptId: otherAttemptId,
+          expectedEligibilityVersion: 1,
+        })
+      ).status,
+    ).toBe(201);
 
-    // An existing draft cannot be rewritten after publication either.
+    // The published student's draft cannot be rewritten.
     expect(
       (
         await instructor.post(`/api/grades/drafts/${created.body.id}/update`, {
           score: 70,
           expectedEligibilityVersion: 1,
           expectedMaximumScore: 100,
-          expectedVersion: 0,
+          expectedVersion: 1,
         })
       ).status,
     ).toBe(409);
-    // The stored draft is still readable, and it is stale because publication
-    // advanced the revision.
+    // The stored draft is still readable, and nothing can sign it off again.
     const { item, student: row } = await rowFor(instructor, student.personId);
     expect(item!.resultsPublished).toBe(true);
-    expect(row!.draft).toMatchObject({ score: 72, stale: true });
+    expect(row!.draft).toMatchObject({ score: 72, canConfirm: false });
   }, 120000);
 
   it('denies cross-scope, student and linked-person access while allowing the exact offering staff', async () => {
@@ -1403,30 +1410,12 @@ describe('grade drafts and feedback through HTTP and real PostgreSQL', () => {
       admin.query('DELETE FROM grade WHERE id=$1', [gradeId]),
     ).rejects.toThrow(/cannot be deleted/i);
 
-    // After the first publication the guard refuses a new draft even when the
+    // Once a student has a result, the guard refuses their draft even when the
     // service is bypassed entirely.
-    const secondGradeId = await ensureGrade(admin, {
-      assignmentId,
-      enrollmentId: otherEnrollmentId,
-      offeringId,
-      personId: otherStudent.personId,
-    });
-    await markPublished(admin, assignmentId);
+    await publishDraft(admin, draftId, instructor.userId);
     await expect(
-      insert([
-        randomUUID(),
-        secondGradeId,
-        assignmentId,
-        otherEnrollmentId,
-        offeringId,
-        otherStudent.personId,
-        otherAttemptId,
-        10,
-        1,
-        100,
-        instructor.userId,
-      ]),
-    ).rejects.toThrow(/published|maximum score|eligibility revision/);
+      admin.query('UPDATE grade_draft SET score=11 WHERE id=$1', [draftId]),
+    ).rejects.toThrow(/has been published/);
   }, 180000);
 
   it('keeps draft identity and the grade container unwritable by the runtime role', async () => {

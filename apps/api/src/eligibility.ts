@@ -19,8 +19,11 @@ import { Prisma } from './generated/prisma/client';
  *    feedback to the `eligibilityVersion` you read; reject a stale expected
  *    version with `409` rather than silently reinterpreting it.
  * 4. **Write, then advance once.** Call
- *    `advanceEligibilityVersion(transaction, assignmentId, state.eligibilityVersion)`
- *    — the version you read under the lock. The call is *idempotent within the
+ *    `advanceEligibilityVersion(transaction, assignmentId, state.eligibilityVersion, enrollmentId)`
+ *    — the version you read under the lock, and the one enrollment the event
+ *    concerns, or `null` when it concerns the whole assignment. Only that
+ *    student's drafts become stale; an unattributed advance makes every draft
+ *    stale. The call is *idempotent within the
  *    transaction*: the `assignment_guard` already advances the revision when
  *    `due_at` or `max_score` changes, so the conditional `UPDATE` simply does
  *    nothing extra in that case. Either way the transaction ends exactly one
@@ -28,8 +31,8 @@ import { Prisma } from './generated/prisma/client';
  * 5. **Publication marker.** `resultsPublishedAt` is NULL until the first
  *    published result. #19 sets it once, under the same `FOR UPDATE` lock, and
  *    it is immutable afterwards (`assignment_guard`). Once set the maximum score
- *    and the ordinary deadline are permanently frozen; only a separately
- *    approved amendment/reassessment flow may change a result.
+ *    and the ordinary deadline are permanently frozen. It closes submission and
+ *    grading for nobody: that follows from the *student's own* published revision.
  * 6. **Extensions join the same protocol.** Recording or editing an extension
  *    locks the assignment row, writes the `extension` row bound to the exact
  *    `(assignment_id, offering_id)` and `(enrollment_id, person_id, offering_id)`
@@ -75,7 +78,8 @@ const lockSql = `SELECT id, offering_id AS "offeringId", due_at AS "dueAt",
   FROM assignment WHERE id = $1::uuid FOR UPDATE`;
 
 const advanceSql = `UPDATE assignment
-  SET eligibility_version = eligibility_version + 1
+  SET eligibility_version = eligibility_version + 1,
+    eligibility_subject = $3::uuid
   WHERE id = $1::uuid AND eligibility_version = $2
   RETURNING eligibility_version AS "eligibilityVersion"`;
 
@@ -107,10 +111,12 @@ export async function advanceEligibilityVersionUsing(
   query: QueryRunner,
   assignmentId: string,
   fromVersion: number,
+  subjectEnrollmentId: string | null,
 ): Promise<number> {
   const advanced = await query<{ eligibilityVersion: number }>(advanceSql, [
     assignmentId,
     fromVersion,
+    subjectEnrollmentId,
   ]);
   if (advanced[0]) return advanced[0].eligibilityVersion;
   // The guard already moved it in this transaction; report the committed value.
@@ -139,10 +145,26 @@ export function advanceEligibilityVersion(
   transaction: Prisma.TransactionClient,
   assignmentId: string,
   fromVersion: number,
+  subjectEnrollmentId: string | null,
 ): Promise<number> {
   return advanceEligibilityVersionUsing(
     prismaQuery(transaction),
     assignmentId,
     fromVersion,
+    subjectEnrollmentId,
   );
+}
+
+/**
+ * The revision one student's draft must be bound at or above to be current. It
+ * must be read under the assignment lock by any flow that writes.
+ */
+export async function eligibilityFloor(
+  transaction: Prisma.TransactionClient,
+  assignmentId: string,
+  enrollmentId: string,
+): Promise<number> {
+  const rows = await transaction.$queryRaw<{ floor: number }[]>`
+    SELECT eligibility_floor(${assignmentId}::uuid, ${enrollmentId}::uuid) AS floor`;
+  return rows[0]!.floor;
 }

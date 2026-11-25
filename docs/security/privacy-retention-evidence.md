@@ -1,5 +1,9 @@
 # Privacy requests and retention workflows — local evidence
 
+> Superseded in part by [#44](authorization-audit-evidence.md): the operator sweep runs as
+> the API identity through bounded owner functions, the worker holds no direct `DELETE`, and
+> only the schema owner may move the retention clock forwards.
+
 **Ticket:** GitHub #23, Aegis 22/34. **Traceability:** B02, B09, B23, B24, B27; evidence checkpoints E07, E12, E18, E19, E23, E24 are mapping references, not completed assessment checkpoints. **Date:** 30 October 2026. Local synthetic data only.
 
 ## Preconditions and revision

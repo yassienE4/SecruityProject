@@ -1,11 +1,12 @@
 import { createApplication } from './create-app';
-import { readEnvironment } from './environment';
+import { dropForeignCredentials, readApiEnvironment } from './environment';
 import { logger } from './logger';
 
 async function main() {
+  dropForeignCredentials();
   const { application, close, storage } = await createApplication();
   try {
-    const environment = readEnvironment();
+    const environment = readApiEnvironment();
     // A release container publishes no port; only its private network can
     // reach this listener. Everywhere else the API stays on loopback.
     await application.listen(
@@ -18,7 +19,7 @@ async function main() {
   }
   logger.info({
     event: 'api.started',
-    mode: readEnvironment().APP_MODE,
+    mode: readApiEnvironment().APP_MODE,
     storageGuard: 'mode' in storage ? storage.mode : 'unverified',
   });
   let stopping = false;

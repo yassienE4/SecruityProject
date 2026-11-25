@@ -19,7 +19,44 @@ if (
 )
   throw new Error('Local password corpus unavailable');
 const compromised = new Set(corpus.trim().split('\n'));
+
+/**
+ * Argon2id is deliberately expensive, so at most two run at once. A caller that
+ * finds both busy waits its turn rather than being told its password is wrong
+ * (F17). The queue is bounded, and a full queue or an overlong wait is refused,
+ * so a flood costs a fixed amount of memory and time.
+ */
+const maxActiveHashes = 2;
+export const maxQueuedHashes = 32;
+const maxQueueWait = 5000;
 let activeHashes = 0;
+const waiting: (() => void)[] = [];
+
+async function acquireHash(): Promise<boolean> {
+  if (activeHashes < maxActiveHashes) {
+    activeHashes++;
+    return true;
+  }
+  if (waiting.length >= maxQueuedHashes) return false;
+  return new Promise((resolve) => {
+    const admit = () => {
+      clearTimeout(timer);
+      resolve(true);
+    };
+    const timer = setTimeout(() => {
+      waiting.splice(waiting.indexOf(admit), 1);
+      resolve(false);
+    }, maxQueueWait);
+    waiting.push(admit);
+  });
+}
+
+function releaseHash() {
+  // The slot passes directly to the next caller, so nobody can overtake it.
+  const next = waiting.shift();
+  if (next) next();
+  else activeHashes--;
+}
 
 export function passwordAllowed(password: string): boolean {
   const length = [...password].length;
@@ -36,12 +73,11 @@ export function passwordAllowed(password: string): boolean {
 export async function hashPassword(
   password: string,
 ): Promise<string | undefined> {
-  if (activeHashes >= 2) return undefined;
-  activeHashes++;
+  if (!(await acquireHash())) return undefined;
   try {
     return await hash(password, passwordParameters);
   } finally {
-    activeHashes--;
+    releaseHash();
   }
 }
 
@@ -49,9 +85,8 @@ export async function verifyAndUpgradePassword(
   encoded: string,
   password: string,
 ) {
-  if (activeHashes >= 2 || Buffer.byteLength(password) > 512)
+  if (Buffer.byteLength(password) > 512 || !(await acquireHash()))
     return { valid: false };
-  activeHashes++;
   try {
     if (!(await verify(encoded, password))) return { valid: false };
     return {
@@ -63,6 +98,6 @@ export async function verifyAndUpgradePassword(
           : undefined,
     };
   } finally {
-    activeHashes--;
+    releaseHash();
   }
 }

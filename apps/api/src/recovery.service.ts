@@ -12,6 +12,7 @@ import { createMfaChallenge, type AuthenticatedMfa } from './mfa.service';
 import { encryptMail, tokenDigest } from './mail-crypto';
 import { scheduleNotification, type NotificationKind } from './notification';
 import { isRoleActionAllowed } from './permission-catalog';
+import { rolesFor } from './scoped-authority';
 import { hashPassword, passwordAllowed } from './passwords';
 import type {
   LifecycleInput,
@@ -65,6 +66,75 @@ const liveSession = (session: AuthenticatedMfa, sensitive = true) =>
     AND challenge.consumed_at > clock_timestamp() - interval '12 hours'
     AND challenge.last_activity_at > clock_timestamp() - interval '30 minutes'
     AND (NOT ${sensitive} OR challenge.consumed_at > clock_timestamp() - interval '5 minutes')`;
+
+/**
+ * `session.revoke_all` is every account owner's own action, so holding it says
+ * nothing about anybody else's sessions. Only these roles may use it on another
+ * account (F1).
+ */
+const sessionOfficerRoles = [
+  'student_support',
+  'security_officer',
+  'designated_authority',
+];
+
+/**
+ * The roles that may exercise `action` on somebody else's account.
+ */
+function officerRoles(action: string) {
+  return rolesFor(action).filter(
+    (role) =>
+      action !== 'session.revoke_all' || sessionOfficerRoles.includes(role),
+  );
+}
+
+/**
+ * "This session may perform `action` on this account." The exact grant must sit
+ * on a catalogued officer role whose scope reaches the subject: university-wide,
+ * or an offering/organization in which the subject has a live relationship (F2).
+ * A privileged subject is never inside a narrower scope: their authority is wider
+ * than it.
+ */
+function reaches(
+  session: AuthenticatedMfa,
+  action: string,
+  subject: Prisma.Sql,
+) {
+  return Prisma.sql`EXISTS (
+    SELECT 1 FROM user_account account
+    JOIN mfa_challenge challenge ON challenge.user_id = account.id
+    JOIN totp_factor factor ON factor.user_id = account.id
+    JOIN role_assignment assignment ON assignment.user_id = account.id
+    JOIN role ON role.id = assignment.role_id
+    JOIN permission_grant permission ON permission.assignment_id = assignment.id
+    JOIN user_account subject ON subject.id = ${subject}
+    WHERE ${liveSession(session)}
+    AND role.code IN (${Prisma.join(officerRoles(action))})
+    AND permission.action = ${action} AND permission.resource_kind = 'governance'
+    AND assignment.revoked_at IS NULL AND assignment.valid_from <= clock_timestamp()
+    AND (assignment.valid_until IS NULL OR assignment.valid_until > clock_timestamp())
+    AND permission.revoked_at IS NULL AND permission.valid_from <= clock_timestamp()
+    AND (permission.valid_until IS NULL OR permission.valid_until > clock_timestamp())
+    AND (assignment.scope_type = 'UNIVERSITY' OR (
+      assignment.scope_type IN ('OFFERING', 'ORG_UNIT')
+      AND NOT EXISTS (
+        SELECT 1 FROM role_assignment held JOIN role held_role ON held_role.id = held.role_id
+        WHERE held.user_id = subject.id AND held.revoked_at IS NULL
+        AND held_role.code IN ${privilegedRoles} AND held.valid_from <= clock_timestamp()
+        AND (held.valid_until IS NULL OR held.valid_until > clock_timestamp()))
+      AND EXISTS (
+        SELECT 1 FROM permission_relationship relationship
+        JOIN permission_offering offering ON offering.id = relationship.offering_id
+        WHERE relationship.person_id = subject.person_id
+        AND relationship.revoked_at IS NULL AND relationship.valid_from <= clock_timestamp()
+        AND (relationship.valid_until IS NULL OR relationship.valid_until > clock_timestamp())
+        AND ((assignment.scope_type = 'OFFERING' AND assignment.offering_id = offering.id)
+          OR (assignment.scope_type = 'ORG_UNIT' AND (assignment.org_unit_id = offering.org_unit_id
+            OR EXISTS (SELECT 1 FROM permission_organization_scope scope
+              WHERE scope.grant_id = permission.id
+              AND scope.org_unit_id = offering.org_unit_id)))))))
+  )`;
+}
 
 @Injectable()
 export class RecoveryService {
@@ -159,12 +229,15 @@ export class RecoveryService {
       AND (assignment.valid_until IS NULL OR assignment.valid_until > clock_timestamp())
       AND permission.revoked_at IS NULL AND permission.valid_from <= clock_timestamp()
       AND (permission.valid_until IS NULL OR permission.valid_until > clock_timestamp())
+      AND assignment.scope_type <> 'SELF'
       AND permission.resource_kind = 'governance'
       AND permission.action IN ('recovery.record','recovery.approve','recovery.read',
         'account.status.read','account.suspend','account.close','session.revoke_all')`;
     const held = new Set(
       rows
-        .filter((row) => isRoleActionAllowed(row.role, row.action))
+        .filter((row) =>
+          officerRoles(row.action).some((code) => code === row.role),
+        )
         .map((row) => row.action),
     );
     if (!rows[0] || !held.has(action)) throw new ForbiddenException();
@@ -173,6 +246,19 @@ export class RecoveryService {
       personId: rows[0].personId,
       actions: held,
     };
+  }
+
+  /** The exact grant, re-read against the one account it is about to affect. */
+  private async assertReaches(
+    transaction: Transaction,
+    session: AuthenticatedMfa,
+    action: string,
+    targetId: string,
+  ) {
+    const rows = await transaction.$queryRaw<{ reached: boolean }[]>(
+      Prisma.sql`SELECT ${reaches(session, action, Prisma.sql`${targetId}::uuid`)} AS reached`,
+    );
+    if (rows[0]?.reached !== true) throw new ForbiddenException();
   }
 
   /**
@@ -382,12 +468,21 @@ export class RecoveryService {
       );
       const target = await this.target(transaction, input.accountEmail, true);
       if (target.personId === officer.personId) throw new ForbiddenException();
+      await this.assertReaches(
+        transaction,
+        session,
+        'recovery.record',
+        target.id,
+      );
+      // A lapsed request must not block a fresh one: the held account has no
+      // usable password, so a new recorded recovery is its only way back.
+      await this.expire(transaction);
       // A suspended account is not recovered by a password reset: suspension is
       // an administrative decision that only an explicit authorised action ends.
-      if (!['ACTIVE', 'INVITED'].includes(target.status))
+      if (!['ACTIVE', 'INVITED', 'RECOVERY_HOLD'].includes(target.status))
         throw new ConflictException();
       const privileged = await this.privilegedAccount(transaction, target.id);
-      if (privileged && target.status !== 'ACTIVE')
+      if (privileged && !['ACTIVE', 'RECOVERY_HOLD'].includes(target.status))
         throw new ConflictException();
       const open = await transaction.$queryRaw<{ id: string }[]>`
         SELECT id FROM recovery_request WHERE user_id = ${target.id}::uuid
@@ -433,15 +528,17 @@ export class RecoveryService {
    *
    * Order matters: every pre-existing token and session is ended *first*, so
    * the revocation sweep cannot consume the token issued by this same
-   * transition.
+   * transition. The old password is ended with them: during the hold only the
+   * mailed completion token may set a credential, so knowing the pre-recovery
+   * password can never enroll a new factor (F8).
    */
   private async release(
     transaction: Transaction,
     target: Target,
     requestId: string,
   ) {
-    await transaction.$executeRaw`UPDATE user_account SET status = 'RECOVERY_HOLD'
-      WHERE id = ${target.id}::uuid`;
+    await transaction.$executeRaw`UPDATE user_account SET status = 'RECOVERY_HOLD',
+      password_hash = NULL WHERE id = ${target.id}::uuid`;
     await this.revokeAccess(transaction, target, {
       factors: true,
       tokens: true,
@@ -476,6 +573,7 @@ export class RecoveryService {
       await this.expire(transaction);
       const rows = await transaction.$queryRaw<RecoveryRow[]>`
         SELECT ${recoveryColumns} FROM recovery_request request
+        WHERE ${reaches(session, 'recovery.read', Prisma.sql`request.user_id`)}
         ORDER BY request.requested_at DESC LIMIT 50`;
       return {
         items: rows.map((row) => this.view(row)),
@@ -528,6 +626,12 @@ export class RecoveryService {
         officer.personId === request.recorderPerson
       )
         throw new ForbiddenException();
+      await this.assertReaches(
+        transaction,
+        session,
+        'recovery.approve',
+        request.userId,
+      );
       if (
         !request.privileged ||
         request.status === 'HELD' ||
@@ -537,10 +641,14 @@ export class RecoveryService {
       )
         throw new ConflictException();
       if (input.decision === 'APPROVE') {
+        // Read under the row lock: a suspension or closure recorded since the
+        // request outranks it and is never lifted by approving it (F9).
+        const target = await this.targetById(transaction, request.userId);
+        if (!['ACTIVE', 'RECOVERY_HOLD'].includes(target.status))
+          throw new ConflictException();
         await transaction.$executeRaw`UPDATE recovery_request SET status = 'APPROVED',
           approved_by = ${officer.userId}::uuid, decided_at = clock_timestamp(), version = 1
           WHERE id = ${id}::uuid`;
-        const target = await this.targetById(transaction, request.userId);
         await this.release(transaction, target, id);
         await this.audit(
           transaction,
@@ -703,6 +811,12 @@ export class RecoveryService {
       );
       const target = await this.target(transaction, input.accountEmail, true);
       if (target.personId === officer.personId) throw new ForbiddenException();
+      await this.assertReaches(
+        transaction,
+        session,
+        'account.suspend',
+        target.id,
+      );
       if (target.status !== input.expectedStatus) throw new ConflictException();
       await transaction.$executeRaw`UPDATE user_account SET status = 'SUSPENDED',
         auth_version = auth_version + 1 WHERE id = ${target.id}::uuid`;
@@ -734,6 +848,12 @@ export class RecoveryService {
       const officer = await this.officer(transaction, session, 'account.close');
       const target = await this.target(transaction, input.accountEmail, true);
       if (target.personId === officer.personId) throw new ForbiddenException();
+      await this.assertReaches(
+        transaction,
+        session,
+        'account.close',
+        target.id,
+      );
       if (target.status !== input.expectedStatus) throw new ConflictException();
       await transaction.$executeRaw`UPDATE user_account SET status = 'CLOSED',
         disabled_at = clock_timestamp(), password_hash = NULL,
@@ -764,20 +884,22 @@ export class RecoveryService {
   async signOutEverywhere(session: AuthenticatedMfa, accountEmail?: string) {
     return this.transaction(async (transaction) => {
       const self = accountEmail === undefined;
-      const officer = await this.officer(
-        transaction,
-        session,
-        'session.revoke_all',
-      ).catch(async (error: unknown) => {
-        if (self && error instanceof ForbiddenException)
-          return this.selfActor(transaction, session);
-        throw error;
-      });
+      const officer = self
+        ? await this.selfActor(transaction, session)
+        : await this.officer(transaction, session, 'session.revoke_all');
       const target = self
         ? await this.targetById(transaction, session.userId)
         : await this.target(transaction, accountEmail!, true);
-      if (!self && target.personId === officer.personId)
-        throw new ForbiddenException();
+      if (!self) {
+        if (target.personId === officer.personId)
+          throw new ForbiddenException();
+        await this.assertReaches(
+          transaction,
+          session,
+          'session.revoke_all',
+          target.id,
+        );
+      }
       await this.revokeAccess(transaction, target, {
         factors: false,
         tokens: false,

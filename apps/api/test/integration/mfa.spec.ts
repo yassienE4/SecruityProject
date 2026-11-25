@@ -567,7 +567,7 @@ describe('mandatory MFA through Nest and real PostgreSQL', () => {
     await signedIn.browser.get('/api/learning').expect(403);
   });
 
-  it('persists account throttles across process restart and uses the same generic wrong-password response', async () => {
+  it('persists account throttles across process restart, slows guessing and never locks the owner out', async () => {
     const fixture = await activated();
     const recipient = actor();
     const absent = await recipient.post('/api/auth/password', {
@@ -586,6 +586,10 @@ describe('mandatory MFA through Nest and real PostgreSQL', () => {
     await runtime.close();
     runtime = await createApplication();
     const restarted = actor();
+    const started = Date.now();
+    // The exhausted account budget is still remembered after a restart and costs
+    // time, but the correct password is accepted: refusing it let any stranger
+    // lock a known account out (#44, F14). MFA is still owed.
     expect(
       (
         await restarted.post('/api/auth/password', {
@@ -593,7 +597,8 @@ describe('mandatory MFA through Nest and real PostgreSQL', () => {
           password,
         })
       ).status,
-    ).toBe(403);
+    ).toBe(201);
+    expect(Date.now() - started).toBeGreaterThanOrEqual(1000);
     expect(
       (
         await admin.query(

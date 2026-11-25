@@ -25,6 +25,9 @@ const environment = {
 describe('initialization failure cleanup', () => {
   beforeEach(() => {
     jest.spyOn(configuration, 'readEnvironment').mockReturnValue(environment);
+    jest
+      .spyOn(configuration, 'readApiEnvironment')
+      .mockReturnValue(environment);
   });
 
   afterEach(() => jest.restoreAllMocks());

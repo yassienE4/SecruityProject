@@ -20,8 +20,8 @@ import {
 } from './encrypted-storage';
 import {
   effectiveStorageGuardMode,
-  readEnvironment,
-  type LocalEnvironment,
+  readApiEnvironment,
+  type ApiEnvironment,
 } from './environment';
 import { maxPdfBytes } from './private-file-policy';
 
@@ -62,12 +62,12 @@ export class PrivateFileStoreError extends Error {
 }
 
 export type GuardResolver = {
-  environment: LocalEnvironment;
+  environment: ApiEnvironment;
   guard: GuardOptions;
 };
 
 export function privateFilesGuard(
-  environment = readEnvironment(),
+  environment = readApiEnvironment(),
 ): GuardResolver {
   return {
     environment,

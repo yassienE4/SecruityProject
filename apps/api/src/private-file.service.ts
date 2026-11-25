@@ -139,6 +139,12 @@ function predicate(
   )`;
 }
 
+/**
+ * Staff access to *student work* in the outer `file` row. Three facts beyond the
+ * grant and the duty: the acting person is not assessed in the delivery (F7), the
+ * receipt backs no course material, and its owner is or was a student there — so
+ * a colleague's unpublished upload is not reachable as a "submission" (F18).
+ */
 function staffPredicate(
   actor: SessionActor,
   action: string,
@@ -157,6 +163,17 @@ function staffPredicate(
     WHERE ${authority(actor, action, eligible)}
     AND ${offeringScope(scope)}
     AND ${relationship('TEACHING', scope)}
+    AND NOT EXISTS (SELECT 1 FROM permission_relationship conflict
+      WHERE conflict.person_id = account.person_id
+      AND conflict.offering_id = (${scope.offering})
+      AND conflict.kind = 'ENROLLMENT' AND conflict.revoked_at IS NULL
+      AND conflict.valid_from <= statement_timestamp()
+      AND (conflict.valid_until IS NULL OR conflict.valid_until > statement_timestamp()))
+    AND NOT EXISTS (SELECT 1 FROM material WHERE material.file_id = file.id)
+    AND EXISTS (SELECT 1 FROM permission_relationship submitter
+      WHERE submitter.person_id = file.owner_person_id
+      AND submitter.offering_id = file.offering_id
+      AND submitter.kind = 'ENROLLMENT')
     ${extra}
   ))`;
 }
@@ -457,10 +474,6 @@ export class PrivateFileService {
         'submission.download',
         rolesFor('submission.download').filter((role) => role !== 'student'),
         { offering: Prisma.sql`file.offering_id` },
-        Prisma.sql`AND NOT EXISTS (SELECT 1 FROM user_account account2
-          JOIN permission_relationship conflict ON conflict.person_id = account2.person_id
-          WHERE account2.id = ${actor.userId}::uuid AND conflict.offering_id = file.offering_id
-          AND conflict.kind = 'ENROLLMENT' AND conflict.revoked_at IS NULL)`,
       );
       const rows = await transaction.$queryRaw<
         {

@@ -1,4 +1,8 @@
-import { environmentSchema } from '../../src/environment';
+import {
+  dropForeignCredentials,
+  environmentSchema,
+  readApiEnvironment,
+} from '../../src/environment';
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -18,6 +22,30 @@ const validEnvironment = {
   TOTP_KEY: 'b'.repeat(64),
   MAIL_KEY: 'c'.repeat(64),
 };
+
+describe('API process configuration', () => {
+  it('neither returns nor keeps another process\u2019s database identity', () => {
+    const original = { ...process.env };
+    try {
+      Object.assign(process.env, validEnvironment, {
+        AEGIS_STORAGE_GUARD: 'local-plaintext-exception',
+        AEGIS_PRIVATE_FILES_DIR: '/private/tmp/aegis-unit-api-environment',
+      });
+      dropForeignCredentials();
+      const environment = readApiEnvironment();
+      expect(environment.DATABASE_URL).toBe(validEnvironment.DATABASE_URL);
+      for (const key of ['WORKER_DATABASE_URL', 'MIGRATION_DATABASE_URL']) {
+        expect(environment).not.toHaveProperty(key);
+        // Reading the shared .env must not put it back.
+        expect(process.env[key]).toBeUndefined();
+      }
+    } finally {
+      for (const key of Object.keys(process.env))
+        if (!(key in original)) delete process.env[key];
+      Object.assign(process.env, original);
+    }
+  });
+});
 
 describe('local-only configuration', () => {
   it('accepts the synthetic loopback configuration', () => {

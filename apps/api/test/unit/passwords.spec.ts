@@ -1,6 +1,7 @@
 import { hash, verify, argon2id } from 'argon2';
 import {
   hashPassword,
+  maxQueuedHashes,
   passwordAllowed,
   passwordParameters,
   verifyAndUpgradePassword,
@@ -17,16 +18,19 @@ describe('local password policy and bounded Argon2id', () => {
     expect(passwordAllowed('password123456789')).toBe(false);
   });
 
-  it('limits native hashing to two operations without an unbounded waiting queue', async () => {
-    const outcomes = await Promise.all([
-      hashPassword('first synthetic phrase 123'),
-      hashPassword('second synthetic phrase 456'),
-      hashPassword('third synthetic phrase 789'),
-    ]);
-    expect(outcomes.filter(Boolean)).toHaveLength(2);
-    expect(outcomes[2]).toBeUndefined();
-    expect(await verify(outcomes[0]!, 'first synthetic phrase 123')).toBe(true);
-  });
+  it('queues hashing beyond two operations instead of refusing it, up to a bound', async () => {
+    // Two run, the bounded queue waits, and only the one beyond it is refused.
+    const outcomes = await Promise.all(
+      Array.from({ length: 2 + maxQueuedHashes + 1 }, (_, index) =>
+        hashPassword(`synthetic phrase number ${index}`),
+      ),
+    );
+    expect(outcomes.slice(0, -1).every(Boolean)).toBe(true);
+    expect(outcomes.at(-1)).toBeUndefined();
+    expect(await verify(outcomes[2]!, 'synthetic phrase number 2')).toBe(true);
+    // Every slot came back.
+    expect(await hashPassword('synthetic phrase afterwards')).toBeDefined();
+  }, 30000);
 
   it('verifies exactly and upgrades old parameters without changing a correct password', async () => {
     const password = 'é long synthetic phrase 123';

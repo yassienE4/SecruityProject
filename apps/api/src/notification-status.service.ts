@@ -4,6 +4,7 @@ import {
   Inject,
   Injectable,
 } from '@nestjs/common';
+import { z } from 'zod';
 import { Prisma } from './generated/prisma/client';
 import { DatabaseService } from './database.service';
 import type { AuthenticatedMfa } from './mfa.service';
@@ -183,10 +184,11 @@ function decodeCursor(value: string) {
   if (separator < 0) return null;
   const createdAt = text.slice(0, separator);
   const id = text.slice(separator + 1);
-  // Non-canonical decoding is refused instead of normalised.
+  // Non-canonical decoding is refused instead of normalised. Validity comes first:
+  // re-encoding an invalid date throws.
+  if (Number.isNaN(new Date(createdAt).getTime())) return null;
   if (encodeCursor({ created_at: new Date(createdAt), id }) !== value)
     return null;
-  if (Number.isNaN(new Date(createdAt).getTime())) return null;
-  if (!/^[0-9a-f-]{36}$/.test(id)) return null;
+  if (!z.uuid().safeParse(id).success) return null;
   return { createdAt, id };
 }

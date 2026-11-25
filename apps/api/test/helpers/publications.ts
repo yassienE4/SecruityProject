@@ -153,3 +153,36 @@ export async function seedPublication(
   );
   return id;
 }
+
+/**
+ * Sign off and publish one stored draft as the migration identity, marker first,
+ * exactly as the service orders it. Every guard still applies.
+ */
+export async function publishDraft(
+  database: Database,
+  draftId: string,
+  publishedBy: string,
+) {
+  disposable();
+  await database.query(
+    'UPDATE grade_draft SET confirmed_by=$2, confirmed_at=clock_timestamp() WHERE id=$1',
+    [draftId, publishedBy],
+  );
+  await database.query(
+    `UPDATE assignment SET results_published_at=clock_timestamp()
+     WHERE results_published_at IS NULL
+     AND id=(SELECT assignment_id FROM grade_draft WHERE id=$1)`,
+    [draftId],
+  );
+  await database.query(
+    `INSERT INTO grade_publication(
+       id, grade_id, assignment_id, enrollment_id, person_id, offering_id,
+       attempt_id, revision, score, feedback_plaintext, maximum_score,
+       eligibility_version, published_by
+     ) SELECT gen_random_uuid(), grade_id, assignment_id, enrollment_id,
+         person_id, offering_id, attempt_id, 1, score, feedback_plaintext,
+         maximum_score, eligibility_version, $2
+       FROM grade_draft WHERE id=$1`,
+    [draftId, publishedBy],
+  );
+}

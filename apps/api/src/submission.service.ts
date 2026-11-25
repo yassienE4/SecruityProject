@@ -218,7 +218,7 @@ export class SubmissionService {
         );
       if (/first publication/i.test(message))
         throw new ConflictException(
-          'Submissions are closed because a result has been published',
+          'Submissions are closed because your result has been published',
         );
       throw error;
     }
@@ -229,6 +229,7 @@ export class SubmissionService {
       transaction,
       input.assignmentId,
       input.state.eligibilityVersion,
+      enrollment[0].id,
     );
     await this.success(
       transaction,
@@ -711,12 +712,16 @@ export class SubmissionService {
           transaction,
           input.assignmentId,
         );
-        // A published result freezes the deadline and the denominator, so
-        // accepting a new attempt would silently reinterpret them. #19 sets that
-        // marker under this same lock, so this read is authoritative.
-        if (state.resultsPublishedAt !== null)
+        // This student's own published result closes their submissions; a
+        // classmate's does not (F11). Publication takes this same lock, so the
+        // read is authoritative.
+        const published = await transaction.$queryRaw<{ total: number }[]>`
+          SELECT count(*)::int AS total FROM grade_publication
+          WHERE assignment_id = ${input.assignmentId}::uuid
+          AND person_id = ${actor.personId}::uuid`;
+        if ((published[0]?.total ?? 0) > 0)
           throw new ConflictException(
-            'Submissions are closed because a result has been published',
+            'Submissions are closed because your result has been published',
           );
         const privateFileId = await recordPrivateFileReceipt(transaction, {
           offeringId: target!.offeringId,

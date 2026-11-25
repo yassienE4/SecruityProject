@@ -22,7 +22,6 @@ import {
 } from '../helpers/catalog';
 import {
   eligibilityVersion,
-  markPublished,
   seedAssignment,
   seedEnrollment,
   seedTeachingDuty,
@@ -32,6 +31,8 @@ import {
   seedPrivateFileGrant,
   syntheticPdf,
 } from '../helpers/private-files';
+import { seedGradeDraft } from '../helpers/grades';
+import { publishDraft } from '../helpers/publications';
 import { resetAttemptLedger } from '../helpers/attempts';
 import {
   attemptRows,
@@ -980,15 +981,36 @@ describe('submission attempts and eligibility selection through HTTP, real Postg
   }, 180000);
 
   it('refuses an archived delivery and a published assignment while keeping earlier history', async () => {
-    // A published assignment refuses a new attempt: the deadline and the
-    // denominator are frozen, so accepting one would reinterpret a published
-    // result.
-    await markPublished(admin, assignmentId);
+    // A student whose own result is published submits nothing more: accepting it
+    // would reinterpret that result.
+    const gradedFile = await seedReceipt(admin, {
+      offeringId,
+      ownerPersonId: student.personId,
+      state: 'CLEAN',
+    });
+    const gradedAttempt = await seedAttempt(admin, {
+      assignmentId,
+      enrollmentId,
+      offeringId,
+      personId: student.personId,
+      privateFileId: gradedFile,
+      createdBy: student.userId,
+    });
+    const gradedDraft = await seedGradeDraft(admin, {
+      assignmentId,
+      enrollmentId,
+      offeringId,
+      personId: student.personId,
+      attemptId: gradedAttempt,
+      createdBy: instructor.userId,
+      score: 50,
+    });
+    await publishDraft(admin, gradedDraft.draftId, instructor.userId);
     const refused = await submit(student, {
       filename: 'after-publication.pdf',
     });
     expect(refused.status).toBe(409);
-    expect((await attemptRows(admin, assignmentId)).length).toBe(0);
+    expect((await attemptRows(admin, assignmentId)).length).toBe(1);
 
     // An archived delivery refuses a submission outright and the guard refuses it
     // independently of the service. The offering is seeded open, given the

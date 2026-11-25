@@ -156,11 +156,11 @@ describe('grade draft policy', () => {
     expect(
       draftStaleness({ eligibilityVersion: 3, maximumScore: 20 }, current),
     ).toBe('REVISION_AND_MAXIMUM_CHANGED');
-    // A *later* stored revision is also not the current one: staleness is
-    // inequality, not ordering.
+    // `current` carries this student's floor. A draft bound above it has only been
+    // passed by classmates' events, which do not make it stale (#44, F13).
     expect(
       draftStaleness({ eligibilityVersion: 5, maximumScore: 100 }, current),
-    ).toBe('REVISION_CHANGED');
+    ).toBeNull();
 
     expect(staleDraftDescription(null)).toMatch(/Bound to the current/);
     expect(staleDraftDescription('REVISION_CHANGED')).toMatch(/^Stale:/);

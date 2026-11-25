@@ -56,8 +56,8 @@ Contabo VNC console. Public SSH is not a recovery shortcut once it is closed.
   it deploys runs on the host, so it is as powerful as the release itself.
 - Backups are not yet in place (#29). The five moderate `pnpm audit` advisories left
   are in development tooling; the gate is high and critical.
-- The API container also holds the narrow worker database role for
-  operator-triggered retention, as designed in the privacy slice.
+- Up to revision `cd1e69307a70` the API container also holds the worker database role
+  (F22). The fix on `ticket/issue-44` removes it; see the pending release below.
 
 ## Verified on 25 November 2026 (revision `e3c58aeecc46`)
 
@@ -69,8 +69,15 @@ returned 403. Student and instructor sign-in with TOTP, forged origin and CSRF
 refusal, pre-MFA refusal, PDF download and logout passed. Image rollback and return,
 wrong LUKS passphrase, locked-volume start refusal and unlock without a reboot passed.
 
-The open authorization audit findings F1-F22
-(#44, branch `audit/authorization-findings`) also apply to this release.
+The authorization audit findings F1-F22 (#44) also apply to this release. They are
+fixed in the repository ([evidence](authorization-audit-evidence.md)) but **not yet
+deployed**.
+
+**Pending release for #44.** Deploy from the merged revision with a `demo-<n>` tag, then
+record the revision here. Migration `202611250001_authorization_audit` removes the
+worker's direct `DELETE` rights. An older image still runs after it, but its retention
+sweep fails, so do not leave a rollback in place. Grade drafts stored before the
+migration stay valid only if they were current at that moment.
 
 Later the same day:
 

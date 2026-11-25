@@ -157,11 +157,16 @@ export type DraftStaleness =
   | 'MAXIMUM_CHANGED'
   | 'REVISION_AND_MAXIMUM_CHANGED';
 
+/**
+ * `current.eligibilityVersion` is the *student's floor*: the last revision at
+ * which something concerning this student changed. A draft bound above it has
+ * only been passed by events that belong to classmates.
+ */
 export function draftStaleness(
   stored: DraftBinding,
   current: DraftBinding,
 ): DraftStaleness {
-  const revision = stored.eligibilityVersion !== current.eligibilityVersion;
+  const revision = stored.eligibilityVersion < current.eligibilityVersion;
   const maximum = stored.maximumScore !== current.maximumScore;
   if (revision && maximum) return 'REVISION_AND_MAXIMUM_CHANGED';
   if (revision) return 'REVISION_CHANGED';

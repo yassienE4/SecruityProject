@@ -349,7 +349,8 @@ export class AmendmentService {
   /**
    * Every request the caller may read, newest first.
    *
-   * A request is readable by the person who made it and by anybody who currently
+   * A request is readable by the person who made it, while they still hold the
+   * authority they filed it under, and by anybody who currently
    * holds the approval action in a covering scope with a live duty and no conflict
    * — the same two audiences the workflow has. Both are re-checked here rather
    * than stored, so losing the duty removes the read on the very next request.
@@ -369,7 +370,17 @@ export class AmendmentService {
           ${amendmentFrom}
           LEFT JOIN submission_attempt attempt ON attempt.id = amendment.attempt_id
           WHERE (
-            amendment.requested_by = ${actor.userId}::uuid
+            (amendment.requested_by = ${actor.userId}::uuid
+              AND EXISTS (
+                SELECT 1 FROM offering course_offering
+                WHERE course_offering.id = amendment.offering_id
+                AND ${this.staffPredicate(
+                  session,
+                  actor,
+                  Prisma.sql`course_offering.id`,
+                  requestPairs,
+                )}
+              ))
             OR EXISTS (
               SELECT 1 FROM offering course_offering
               WHERE course_offering.id = amendment.offering_id
@@ -449,7 +460,14 @@ export class AmendmentService {
       const row = await this.readOne(transaction, id);
       if (!row) await this.deny('grade.amendment.denied', actor.userId);
       const mayRead =
-        row!.requestedBy === actor.userId ||
+        (row!.requestedBy === actor.userId &&
+          (await this.holdsIn(
+            transaction,
+            session,
+            actor,
+            row!.offeringId,
+            requestPairs,
+          ))) ||
         (await this.holdsIn(
           transaction,
           session,
@@ -777,6 +795,7 @@ export class AmendmentService {
         transaction,
         located!.assignmentId,
         state!.eligibilityVersion,
+        row!.enrollmentId,
       );
       await this.success(
         transaction,

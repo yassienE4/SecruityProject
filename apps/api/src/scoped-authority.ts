@@ -190,12 +190,39 @@ export function conflictFree(actor: Actor, offeringExpression: Prisma.Sql) {
   )`;
 }
 
+/**
+ * The duties that let a role act in one delivery. A role may be held far more
+ * widely than its duty: a department-wide instructor who is only a teaching
+ * assistant *here* acts here as a teaching assistant (F10). The instructor duty
+ * covers assistant work; nothing covers upwards.
+ */
+const roleDuties: Record<string, readonly string[] | undefined> = {
+  instructor: ['INSTRUCTOR'],
+  teaching_assistant: ['TEACHING_ASSISTANT', 'INSTRUCTOR'],
+  course_coordinator: ['COORDINATOR'],
+};
+
+/**
+ * A live TEACHING relationship is written by `teaching_assignment_guard` together
+ * with the row that names its duty. A relationship with no such row has no duty
+ * to contradict the role.
+ */
+function dutyMatches(role: string) {
+  const duties = roleDuties[role];
+  if (!duties) return Prisma.sql`true`;
+  return Prisma.sql`NOT EXISTS (
+    SELECT 1 FROM teaching_assignment duty
+    WHERE duty.relationship_id = relationship.id
+    AND duty.duty NOT IN (${Prisma.join([...duties])}))`;
+}
+
 export function roleKind(mapping: Record<string, string | undefined>) {
   const arms = Object.entries(mapping)
     .filter(([, kind]) => kind)
     .map(
       ([role, kind]) =>
-        Prisma.sql`(role.code = ${role} AND relationship.kind = ${kind as string})`,
+        Prisma.sql`(role.code = ${role} AND relationship.kind = ${kind as string}
+          AND ${kind === 'TEACHING' ? dutyMatches(role) : Prisma.sql`true`})`,
     );
   return arms.length ? Prisma.join(arms, ' OR ') : Prisma.sql`false`;
 }
@@ -279,8 +306,7 @@ export function academicStaffPredicate(
  * The extra term is what stops a person who holds both a duty and an enrollment
  * (a TA taking the module) from using their staff grant to read their own
  * attempt, or any attempt in a delivery they are assessed in. Authoring
- * assignment configuration is a different question and deliberately does not
- * carry this term.
+ * assignments and extensions carries the same term (see `AssignmentService`).
  */
 export function academicStaffReaderPredicate(
   session: SessionActor,
