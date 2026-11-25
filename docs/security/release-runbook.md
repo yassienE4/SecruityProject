@@ -89,3 +89,9 @@ Later the same day:
 - **CI** run 45691498380 on `19f0a9976230`: unit, integration, browser, `pnpm audit`,
   Gitleaks, Semgrep, image build and Trivy (no fixable high or critical) passed. The
   deploy key refused a shell, path traversal, injection and unknown revisions.
+- **First CI deploy:** tag `demo-1`, approved by the owner, run 45694780869, revision
+  `cd1e69307a70`. Live sign-in checks repeated and passed. Nine attack probes returned
+  403; `X-Original-URL` returned the ordinary home page, because the edge deletes it. A
+  20 MiB multipart request passed the WAF and was refused by the API for lacking a
+  session; a 23 MiB request returned 413. An authenticated maximum-size upload was not
+  performed on the release, to leave the demo data unchanged.
