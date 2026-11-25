@@ -94,7 +94,9 @@ case "${1:-}" in
     ;;
   start) compose up -d --wait --wait-timeout 420 ;;
   stop) compose stop ;;
-  seed-demo)
+  seed-demo) # needs an empty database, so visitors must not create sessions first
+    compose stop edge
+    trap 'compose up -d edge' EXIT
     compose run --rm -e AEGIS_SYNTHETIC_DEMO=1 tools pnpm db:seed:demo ;;
   compose) shift; compose "$@" ;;
   *) echo 'usage: aegis provision|unlock|lock|init|build|activate|rollback|start|stop|seed-demo|compose' >&2; exit 2 ;;

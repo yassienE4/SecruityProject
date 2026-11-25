@@ -9,6 +9,10 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
+// A prerendered page cannot carry the per-request CSP nonce from proxy.ts, so a
+// production build would ship scripts the browser refuses to run.
+export const dynamic = 'force-dynamic';
+
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en">
