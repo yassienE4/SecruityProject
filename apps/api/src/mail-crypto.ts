@@ -53,6 +53,7 @@ export function decryptMail(
     'aes-256-gcm',
     readKeyring().active('mail').material,
     packed.subarray(0, 12),
+    { authTagLength: 16 },
   );
   cipher.setAAD(Buffer.from(`${purpose}:${tokenId}:v1`));
   cipher.setAuthTag(packed.subarray(12, 28));

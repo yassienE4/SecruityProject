@@ -30,4 +30,5 @@ RUN chmod 0755 /work/stages.sh /work/stage-record.cjs /work/stage-summarise.cjs 
     && mkdir -p /srv/aegis-data \
     && chown root:root /work/dist/encrypted-storage.js
 
+# Disposable LUKS rehearsal needs root. nosemgrep: missing-user-entrypoint
 ENTRYPOINT ["/work/stages.sh"]

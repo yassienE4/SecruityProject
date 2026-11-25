@@ -22,7 +22,7 @@ case "${1:-}" in
     [ ! -e "$IMAGE" ] || { echo 'refused: volume image already exists' >&2; exit 1; }
     install -d -m 0700 /var/lib/aegis
     fallocate -l "${2:-20G}" "$IMAGE"; chmod 0600 "$IMAGE"
-    IFS= read -r passphrase
+    IFS= read -r passphrase || [ -n "$passphrase" ]
     loop=$(losetup --find --show "$IMAGE")
     printf '%s\n%s\n%s\n' "$loop" "$passphrase" "$passphrase" |
       bash "$(dirname "$(readlink -f "$0")")/../host/provision-aegis-volume.sh" "$loop" --i-have-authorization
@@ -35,7 +35,7 @@ case "${1:-}" in
   unlock) # passphrase on stdin or prompted
     if [ ! -e /dev/mapper/aegis-data ]; then
       if [ -t 0 ]; then cryptsetup open --type luks2 "$IMAGE" aegis-data
-      else IFS= read -r passphrase
+      else IFS= read -r passphrase || [ -n "$passphrase" ]
         printf %s "$passphrase" | cryptsetup open --type luks2 --key-file - "$IMAGE" aegis-data
         unset passphrase
       fi

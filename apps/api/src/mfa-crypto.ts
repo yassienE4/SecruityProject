@@ -56,6 +56,7 @@ export function decryptSeedWith(
     'aes-256-gcm',
     key.material,
     packed.subarray(0, 12),
+    { authTagLength: 16 },
   );
   cipher.setAAD(associatedData(userId, version));
   cipher.setAuthTag(packed.subarray(12, 28));
