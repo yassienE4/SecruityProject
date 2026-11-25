@@ -62,6 +62,8 @@ test('distinct synthetic browser actors request, independently approve, deny and
       "INSERT INTO user_account (id,person_id,email_canonical,status) VALUES ($1,$2,$3,'INVITED')",
       [userId, personId, email],
     );
+    // The suite activates every actor from one address; give each a fresh budget.
+    await pool.query('DELETE FROM identity_attempt');
     await pool.query(
       "INSERT INTO action_token(id,user_id,purpose,token_hash,expires_at) VALUES ($1,$2,'INVITATION',$3,clock_timestamp()+interval '10 minutes')",
       [randomUUID(), userId, createHash('sha256').update(token).digest('hex')],
