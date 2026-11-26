@@ -56,8 +56,6 @@ Contabo VNC console. Public SSH is not a recovery shortcut once it is closed.
   it deploys runs on the host, so it is as powerful as the release itself.
 - Backups are not yet in place (#29). The five moderate `pnpm audit` advisories left
   are in development tooling; the gate is high and critical.
-- Up to revision `cd1e69307a70` the API container also holds the worker database role
-  (F22). The fix on `ticket/issue-44` removes it; see the pending release below.
 
 ## Verified on 25 November 2026 (revision `e3c58aeecc46`)
 
@@ -69,15 +67,17 @@ returned 403. Student and instructor sign-in with TOTP, forged origin and CSRF
 refusal, pre-MFA refusal, PDF download and logout passed. Image rollback and return,
 wrong LUKS passphrase, locked-volume start refusal and unlock without a reboot passed.
 
-The authorization audit findings F1-F22 (#44) also apply to this release. They are
-fixed in the repository ([evidence](authorization-audit-evidence.md)) but **not yet
-deployed**.
+**Release `dc581db67cde` (26 November 2026, tag `demo-3`, run 45725234407)** fixes the
+authorization audit findings F1-F22 (#44, [evidence](authorization-audit-evidence.md)).
+CI passed unit, integration, browser, scans and image build, and migration
+`202611250001_authorization_audit` applied. Afterwards the site and
+`/api/health/ready` answered (`storage: verified`), and the API container held
+`DATABASE_URL` only. The worker's retention sweep and janitor completed under the new
+grants. Tag `demo-2` was not deployed, because a browser setup throttle failed its run
+(fixed in #48).
 
-**Pending release for #44.** Deploy from the merged revision with a `demo-<n>` tag, then
-record the revision here. Migration `202611250001_authorization_audit` removes the
-worker's direct `DELETE` rights. An older image still runs after it, but its retention
-sweep fails, so do not leave a rollback in place. Grade drafts stored before the
-migration stay valid only if they were current at that moment.
+Migrations only move forward. An image older than `dc581db67cde` runs on this schema,
+but its retention sweep fails, so do not roll back across it.
 
 Later the same day:
 
