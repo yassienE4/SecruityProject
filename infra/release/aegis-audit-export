@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+# Off-host audit export (#28). Run as root on the VPS, through `aegis audit-export`.
+#
+#   run      one export run (seal, upload, read back, confirm, expire), then a
+#            healthchecks.io heartbeat; failures are recorded with their step
+#   status   exit 1 when audit evidence older than the lag limit is not off-host
+#   verify   download the off-host copy and verify it against local checkpoints
+#
+# Objects go to the `audit/v1/` prefix of the backup bucket, with the backup
+# key (owner decision, 27 November 2026). One key therefore covers backups and
+# audit evidence; see docs/security/audit-export-evidence.md.
+set -euo pipefail
+ROOT=${AEGIS_DATA_ROOT:-/srv/aegis-data}
+STATE=${AEGIS_AUDIT_EXPORT_STATE:-/var/lib/aegis/audit-export}
+CONF=$ROOT/secrets/backup.env
+HERE=$(dirname "$(readlink -f "$0")")
+[ "$(id -u)" = 0 ] || { echo 'refused: run as root' >&2; exit 1; }
+
+load_target() {
+  mountpoint -q "$ROOT" && [ -f "$ROOT/.aegis-volume" ] ||
+    { echo 'refused: encrypted volume is locked; run: aegis unlock' >&2; exit 1; }
+  [ -f "$CONF" ] || { echo 'refused: no B2 credentials; run aegis backup init first' >&2; exit 1; }
+  [ "$(stat -c %a "$CONF")" = 600 ] || { echo "refused: $CONF must be 0600" >&2; exit 1; }
+  set -a; . "$CONF"; set +a
+  # RESTIC_REPOSITORY=s3:https://s3.<region>.backblazeb2.com/<bucket>/<path>
+  [[ $RESTIC_REPOSITORY =~ ^s3:(https://s3\.([a-z0-9-]+)\.backblazeb2\.com)/([a-z0-9-]+)/ ]] ||
+    { echo 'refused: RESTIC_REPOSITORY is not a B2 S3 URL' >&2; exit 1; }
+  export AEGIS_AUDIT_EXPORT_ENDPOINT=${BASH_REMATCH[1]}
+  export AEGIS_AUDIT_EXPORT_REGION=${BASH_REMATCH[2]}
+  export AEGIS_AUDIT_EXPORT_BUCKET=${BASH_REMATCH[3]}
+}
+
+# Credentials are passed by name, so they never appear on a command line.
+exporter() {
+  aegis compose run --rm -T --no-deps \
+    -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY -e AEGIS_AUDIT_EXPORT_ENDPOINT \
+    -e AEGIS_AUDIT_EXPORT_REGION -e AEGIS_AUDIT_EXPORT_BUCKET \
+    -e AEGIS_AUDIT_EXPORT_MAX_LAG_SECONDS \
+    audit-export pnpm --silent --filter @aegis/api exec tsx scripts/audit-export.ts "$@"
+}
+utc() { date -u +%Y-%m-%dT%H:%M:%SZ; }
+
+case "${1:-}" in
+  run)
+    install -d -m 0700 "$STATE"
+    exec 9>"$STATE/lock"
+    flock -n 9 || { echo 'refused: another export is running' >&2; exit 1; }
+    # Every failure, including a locked volume or missing credentials, leaves a
+    # record and a failure ping. The heartbeat never changes the exit code.
+    step=start line=
+    trap 'code=$?; if [ $code != 0 ]; then
+        printf "{\"time\":\"%s\",\"step\":\"%s\",\"exit\":%s,\"result\":%s}\n" \
+          "$(utc)" "$step" "$code" "${line:-null}" >"$STATE/last-failure.json"
+        echo "audit export FAILED at $step: ${line:-exit $code}" >&2
+        "$HERE/aegis-heartbeat" audit-export fail "step=$step ${line:-exit=$code}" || true
+      fi; exit $code' EXIT
+    step=volume; load_target
+    step=export
+    output=$(exporter run 2>"$STATE/stderr") ||
+      { line=$(printf '%s\n' "$output" | grep '"audit-export.failed"' | tail -n1 || true); exit 1; }
+    step=record
+    printf '%s\n' "$output" | tail -n1 >"$STATE/last-success.json"
+    rm -f "$STATE/last-failure.json"
+    echo "$output"
+    "$HERE/aegis-heartbeat" audit-export ok || true
+    ;;
+  status)
+    [ ! -f "$STATE/last-failure.json" ] || echo "LAST RUN FAILED: $(cat "$STATE/last-failure.json")"
+    load_target
+    exporter status
+    [ ! -f "$STATE/last-failure.json" ]
+    ;;
+  verify) load_target; exporter verify ;;
+  *) echo 'usage: aegis audit-export run|status|verify' >&2; exit 2 ;;
+esac

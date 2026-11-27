@@ -1,0 +1,92 @@
+#!/usr/bin/env bash
+# Host failure checks (#28). Run as root on the VPS, through `aegis monitor`,
+# every five minutes from aegis-monitor.timer.
+#
+# Each failed check contributes a short name; any failure sends a healthchecks.io
+# failure ping naming them, otherwise a success ping. A host that is down,
+# locked or unable to run this at all sends nothing, and healthchecks.io raises
+# that missing heartbeat from outside. UptimeRobot separately checks the public
+# HTTPS endpoint. Neither is a staffed or continuous response.
+set -uo pipefail
+ROOT=${AEGIS_DATA_ROOT:-/srv/aegis-data}
+STATE=${AEGIS_MONITOR_STATE:-/var/lib/aegis/monitor}
+HERE=$(dirname "$(readlink -f "$0")")
+DISK_LIMIT=${AEGIS_MONITOR_DISK_PERCENT:-85}
+SIGNATURE_HOURS=${AEGIS_MONITOR_SIGNATURE_HOURS:-48}
+SCAN_MINUTES=${AEGIS_MONITOR_SCAN_MINUTES:-15}
+SERVICES='edge web api worker postgres clamav mailpit'
+[ "$(id -u)" = 0 ] || { echo 'refused: run as root' >&2; exit 1; }
+install -d -m 0700 "$STATE"
+
+failed=()
+fail() { failed+=("$1"); echo "FAIL $1${2:+ ($2)}"; }
+pass() { echo "ok   $1${2:+ ($2)}"; }
+
+# 1. The encrypted volume. Without it nothing else can run.
+if mountpoint -q "$ROOT" && [ -f "$ROOT/.aegis-volume" ]; then
+  pass volume
+  # 2. Every long-running service is up, and healthy where it has a check.
+  states=$(aegis compose ps --all --format '{{.Service}} {{.State}} {{.Health}}' 2>/dev/null)
+  for service in $SERVICES; do
+    read -r _ state health < <(grep "^$service " <<<"$states" || true)
+    if [ "${state:-missing}" = running ] && [[ ${health:-} =~ ^(healthy)?$ ]]; then
+      pass "service-$service"
+    else
+      fail "service-$service" "${state:-missing} ${health:-}"
+    fi
+  done
+
+  # 3. The public site answers through the edge (same path visitors use).
+  hostname=$(sed -n 's/^AEGIS_HOSTNAME=//p' "$ROOT/secrets/release.env")
+  code=$(curl -sS -m 15 -o /dev/null -w '%{http_code}' "https://$hostname/" 2>/dev/null || echo 000)
+  if [[ $code =~ ^[23] ]]; then pass https "$code"; else fail https "$code"; fi
+
+  # 4. Scanner signatures are fresh; uploads are refused when they are not.
+  version=$(aegis compose exec -T clamav clamdscan --version 2>/dev/null || true)
+  age=$(python3 -I -c 'import sys
+from datetime import datetime, timezone
+stamp = sys.argv[1].strip().split("/")[-1]
+built = datetime.strptime(stamp, "%a %b %d %H:%M:%S %Y").replace(tzinfo=timezone.utc)
+print(int((datetime.now(timezone.utc) - built).total_seconds() // 3600))' "$version" 2>/dev/null || echo unknown)
+  if [[ $age =~ ^[0-9]+$ ]] && [ "$age" -le "$SIGNATURE_HOURS" ]; then
+    pass scanner-signatures "${age}h"
+  else
+    fail scanner-signatures "${age}h"
+  fi
+
+  # 5. No accepted upload has waited too long for its scan verdict.
+  stuck=$(aegis compose exec -T postgres psql -U aegis_bootstrap -d aegis_local -qAtX -c \
+    "SELECT count(*) FROM private_file WHERE status = 'PENDING' AND received_at < now() - interval '$SCAN_MINUTES minutes'" 2>/dev/null || echo error)
+  if [ "$stuck" = 0 ]; then pass scan-queue; else fail scan-queue "$stuck"; fi
+
+  # 5b. Outbox events are being dispatched (queue age).
+  queued=$(aegis compose exec -T postgres psql -U aegis_bootstrap -d aegis_local -qAtX -c \
+    "SELECT count(*) FROM outbox_event WHERE dispatched_at IS NULL AND created_at < now() - interval '$SCAN_MINUTES minutes'" 2>/dev/null || echo error)
+  if [ "$queued" = 0 ]; then pass outbox-queue; else fail outbox-queue "$queued"; fi
+
+  # 6. Backup recency and the last backup run.
+  if aegis backup status >/dev/null 2>&1; then pass backup; else fail backup; fi
+  # 7. Audit evidence is off-host within the lag limit and the last run succeeded.
+  if aegis audit-export status >/dev/null 2>&1; then pass audit-export; else fail audit-export; fi
+else
+  fail volume locked
+fi
+
+# 8. Disk pressure on the system disk and the encrypted volume.
+for pair in "system:/" "volume:$ROOT"; do
+  label=disk-${pair%%:*} mount=${pair#*:}
+  mountpoint -q "$mount" || continue
+  used=$(df --output=pcent "$mount" | tail -n1 | tr -dc 0-9)
+  if [ "$used" -lt "$DISK_LIMIT" ]; then pass "$label" "$used%"; else fail "$label" "$used%"; fi
+done
+
+time=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+if [ ${#failed[@]} = 0 ]; then
+  printf '{"time":"%s","ok":true}\n' "$time" >"$STATE/last.json"
+  "$HERE/aegis-heartbeat" monitor ok
+else
+  list=$(IFS=,; echo "${failed[*]}")
+  printf '{"time":"%s","ok":false,"failed":"%s"}\n' "$time" "$list" >"$STATE/last.json"
+  "$HERE/aegis-heartbeat" monitor fail "failed=$list"
+  exit 1
+fi
