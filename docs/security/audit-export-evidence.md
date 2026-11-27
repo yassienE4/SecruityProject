@@ -1,0 +1,173 @@
+# Monitoring, alerts and off-host audit evidence
+
+**Ticket:** GitHub #28, Aegis 27/34. **Traceability:** B23; E16, E18, E19, E21, E22 and
+E23 are mapping references, not passed checkpoints. **Date:** 27 November 2026.
+**Reviewer:** none independent. The agent recorded this evidence; the owner operates
+the system.
+
+The design and the operator commands are in
+[release-runbook.md](release-runbook.md#audit-export-monitoring-and-alerts-28).
+Two kinds of check are kept separate below:
+
+- **Fixture-only:** local PostgreSQL, plus a local S3-compatible test server driven
+  by the real S3 client.
+- **Live:** the Contabo VPS and Backblaze B2.
+
+## Owner decisions (27 November 2026)
+
+- The audit export reuses the backup bucket `backups-aegis` and its
+  bucket-restricted key, under the prefix `audit/v1/`. It does not use a separate
+  key. The consequence is listed under "Not claimed and open".
+- The agent may deploy and enable the five-minute `aegis-audit-export.timer` and
+  `aegis-monitor.timer`.
+
+## Fixture-only checks (local, revision `0cae5dd71725`)
+
+Environment: macOS, Docker `postgres:18-bookworm` disposable database on
+127.0.0.1:55433, synthetic audit rows only.
+
+| Requirement | Test | Result |
+| --- | --- | --- |
+| Integrity: edited row, forged checkpoint, wrong key, deleted middle, missing checkpoint, swapped batches, genesis, expired prefix, missing tail, local mismatch, deleted live prefix, unknown remote batch | `test/unit/audit-export-integrity.spec.ts` (15) | pass |
+| SigV4 signing | `test/unit/s3-signing.spec.ts`: the published AWS "GET Object" and "GET Bucket" examples | pass |
+| Secret-free logs | `test/unit/logger.spec.ts`: password, token, secret, seed, recovery code, cookie, authorization, headers, body, connection string and error messages are absent | pass |
+| Export at the workflow seam, as `aegis_worker` against real PostgreSQL | `test/integration/audit-export.spec.ts` (14) | pass |
+
+The 14 integration cases cover these behaviours:
+
+- **Verifiable chain:** each exported row appears exactly once, the chain
+  verifies, and the lag returns to zero.
+- **Crash and retry:** a crash between upload and confirmation leaves the batch
+  pending. The retry re-uploads identical keys and bytes, without resealing.
+- **Bounded upload failure:** three attempts with 1 s and 2 s backoff, then the
+  error `Audit export failed at upload for batch 1`, which carries no key,
+  endpoint or credential. Nothing is confirmed, and a later run recovers.
+- **Read-back mismatch:** the batch is not confirmed.
+- **Late commit:** a transaction that is still open while later rows are exported
+  is exported once after it commits, and nothing is skipped or duplicated.
+- **Concurrent runs:** exactly one of two runs proceeds.
+- **Lag:** a row 600 s old reports `lagSeconds: 600`.
+- **Off-host retention:** one millisecond before 90 days nothing is deleted; at
+  90 days everything is, and a repeat run is a no-op.
+- **Tamper detection against the local copy:**
+  - a changed byte gives `content-mismatch`;
+  - a deleted newest batch gives `missing-tail`;
+  - a deleted oldest live batch gives `missing`.
+- **Local retention:** a row past 90 days is kept until it is exported, and audit
+  expiry is skipped while an export run holds its lock.
+- **Database guards:** the worker cannot change or delete a checkpoint,
+  `exported_at` can be set only once, and even the owner role cannot change a
+  sealed column.
+- **Uploaded content:** no key material, credential or database password appears,
+  and a batch row has exactly the seven minimized fields.
+
+Mutation checks confirmed that the tests can fail. Each of the following made the
+tests fail:
+
+- removing the `export_tx < xmin` condition;
+- removing the advisory lock;
+- removing the retention lock.
+
+The first full-suite run found a real race. Before the first batch existed, a
+retention sweep could delete rows between the sealing snapshot and their
+regeneration, which would have blocked the exporter for good. Retention now
+yields to the export lock.
+
+The full local integration runner could not complete. Its ClamAV gate refused
+signatures older than 48 hours (see below), so the ClamAV and mail suites could not
+run. The other suites passed against the disposable database. `pnpm typecheck` and
+426 unit tests pass.
+
+## Live: deploy and first export (VPS, revision `0cae5dd71725`)
+
+Before deploying, a backup run succeeded (snapshot `5340ff96`, files 41). The
+revision was shipped with `infra/release/deploy.sh` and activated with
+`aegis activate`. Migration `202611270001_audit_export` applied, and all seven
+services ran healthy afterwards.
+
+| Check (2026-11-27, UTC) | Expected | Actual |
+| --- | --- | --- |
+| `aegis audit-export run` at 16:14:30 | First batch sealed, uploaded to B2, read back, confirmed | `sealed 1, exported 1, rows 1983, expired 0` |
+| `aegis audit-export status` | Within the lag limit | `ok true, lagSeconds 0, pendingBatches 0, head sequence 1` |
+| `aegis audit-export verify` against B2 | Chain intact and matching the local copy | `ok true, batches 1, rows 1983, findings []` |
+| Heartbeat | Not configured yet | `heartbeat audit-export: not configured` |
+
+`verify` lists and downloads from the real bucket, so this is also the first check
+of the hand-written SigV4 client against B2.
+
+## Live: host checks
+
+The first `aegis monitor` run passed every check except one:
+
+| Check | Result |
+| --- | --- |
+| volume | ok |
+| seven services | ok |
+| https | ok (200) |
+| **scanner-signatures** | **FAIL (57h)** |
+| scan-queue | ok |
+| outbox-queue | ok |
+| backup | ok |
+| audit-export | ok |
+| disk-system | ok (31%) |
+| disk-volume | ok (1%) |
+
+The failure is real. ClamAV upstream has not published a signature update since
+daily 28194 (25 November, 06:26 UTC), and the application refuses uploads with
+signatures older than 48 hours. The monitor exits 1 and names the check. No alert
+was delivered, because healthchecks.io is not configured yet.
+
+## Live: timers
+
+Both timers were enabled at 16:15 UTC alongside the existing `aegis-backup.timer`.
+
+| Unit (first timer-driven run) | Expected | Actual |
+| --- | --- | --- |
+| `aegis-audit-export.service`, 16:20:28 UTC | Succeeds; nothing new to seal | `Result=success`, `ExecMainStatus=0`, 4.6 s CPU, 24 MB peak; status `lagSeconds 0`, head sequence 1 |
+| `aegis-monitor.service`, 16:17:33 UTC | Fails while signatures are stale | `Result=exit-code`, `ExecMainStatus=1` (scanner-signatures) |
+
+The monitor unit keeps failing every five minutes until ClamAV publishes fresh
+signatures. That is the intended signal, not a defect in the unit.
+
+## Alert receipt and response ownership
+
+- **Recipient and response:** the owner is the only operator and the only alert
+  recipient. Response is best-effort, when the owner next reads their email. There
+  is no staffed, continuous or 24/7 response and no response-time commitment.
+- **Alert receipt is not yet evidenced.** The healthchecks.io and UptimeRobot
+  accounts do not exist yet; only the owner can create them. Until they do, every
+  heartbeat prints `not configured`, no failure reaches anyone, and the total-host
+  outage check does not exist.
+- **Owner steps:**
+  1. Create the two accounts.
+  2. Put the three ping URLs into `/srv/aegis-data/secrets/monitor.env` (0600). The
+     agent can do this through T3's secret prompt.
+  3. Add an UptimeRobot HTTPS monitor for the public URL.
+  4. Run `aegis heartbeat monitor fail test` and confirm that the email arrives.
+  5. Record the receipt here, and record the actual cost and processing regions in
+     [provider-record.md](provider-record.md).
+
+## Not claimed and open
+
+- **Alert delivery and the off-host outage check:** open until the accounts exist
+  (above).
+- **Shared key:** one B2 key covers backups and audit evidence. It can read,
+  overwrite and delete both, and root on the VPS holds it.
+- **Detection, not prevention:** without Object Lock or WORM, deleting off-host
+  audit objects is detected (`verify`, compared against the local checkpoints),
+  not prevented.
+- **Same-host key:** the checkpoint key is on the same host, so root can re-seal a
+  forged chain consistently. Only a divergence between the local and off-host
+  copies shows it, and a root attacker can change both.
+- **Shared database identity:** the exporter runs as `aegis_worker`, not a
+  dedicated role, and the worker therefore also gained read access to the
+  minimized audit columns.
+- **Loss window:** everything after the last confirmed batch, normally at most five
+  minutes plus any outage. It is visible as lag and alerted after 15 minutes.
+- **Not monitored:** suspicious authentication, CPU and memory, and the in-process
+  access-log drop counter.
+- **Fixture-only tamper tests:** crash, retry and tamper behaviour was proved
+  against the fixture server only. The live B2 evidence covers successful export,
+  read-back and verification.
+- **Off-host retention:** proven only at the boundary in the fixture. The first
+  live expiry will happen 90 days after the oldest exported row.

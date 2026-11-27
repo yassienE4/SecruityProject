@@ -14,8 +14,8 @@ Recorded from the Contabo API on 25 November 2026 unless marked otherwise.
 | CI                       | GitHub Actions on the private repository                                                                                                                   |
 | Mail                     | Mailpit on the same host; nothing leaves it                                                                                                                |
 | Backups                  | Backblaze B2, account created by the owner on 27 November 2026; region EU Central (`s3.eu-central-003`), bucket `backups-aegis`, one bucket-restricted read/write key. About 22 MB per snapshot; expected cost US$0 within the 10 GB free tier (#29) |
-| Audit export             | Planned on the same B2 account (#28)                                                                                                                       |
-| Monitoring               | UptimeRobot and healthchecks.io planned (#28); **accounts open**                                                                                           |
+| Audit export             | Same B2 account, bucket and bucket-restricted key as the backups, prefix `audit/v1/` (owner decision, 27 November 2026; #28). A few KB per five-minute batch; expected cost US$0 within the free tier |
+| Monitoring               | healthchecks.io (heartbeats) and UptimeRobot (public HTTPS check) chosen; **accounts not yet created by the owner**, so actual cost and processing regions are not yet recorded (#28) |
 
 ## Custody
 

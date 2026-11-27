@@ -19,6 +19,8 @@ Run from the owner's Mac; `contabo` is the SSH alias.
 | Status and logs | `ssh contabo sudo aegis compose ps` / `... logs` |
 | Backup now / backup health | `ssh contabo sudo aegis backup run` / `... backup status` |
 | List or restore snapshots | `ssh contabo sudo aegis backup restic snapshots` / `... restic restore` |
+| Audit export now / lag / verify | `ssh contabo sudo aegis audit-export run` / `... status` / `... verify` |
+| Host checks now | `ssh contabo sudo aegis monitor` |
 
 Activation is the manual release approval. Migrations only move forward, so a
 rollback target must be compatible with the current schema.
@@ -78,6 +80,93 @@ and the passphrase in a password manager. When a key rotates, make a new bundle.
 against a scratch repository and a copy of the files. Results are in
 [backup-evidence.md](backup-evidence.md).
 
+## Audit export, monitoring and alerts (#28)
+
+**Audit export.** `aegis audit-export run` starts the one-shot `audit-export`
+container. It has the worker database identity, the keyring read-only and its own
+egress network. The worker and the tools container have no internet access, so they
+cannot upload. Each run does four things:
+
+1. It uploads any batch an earlier run sealed but did not confirm. The batch is
+   rebuilt from its cursor range and must hash to the sealed digest.
+2. It seals new batches. A batch contains only rows whose inserting transaction is
+   older than the snapshot's xmin (`audit_event.export_tx`). A transaction that
+   commits late goes into a later batch instead of being skipped.
+3. It uploads the batch to `audit/v1/batches/<sequence>.jsonl` and its checkpoint
+   to `audit/v1/checkpoints/<sequence>.json` in the backup bucket. Both are read
+   back byte-for-byte before `exported_at` is set. Each step gets three attempts.
+4. It deletes off-host batches whose newest row is past the audit period, which is
+   read from the database (`retention_days('audit-event')`, 90 days).
+
+A checkpoint holds the sequence, the row count, the time range, the SHA-256 of the
+batch and the previous checkpoint's MAC. It is authenticated with the
+`audit-checkpoint` key. The local copy is the `audit_export_batch` table. Its
+sealed columns are immutable, and runtime identities cannot delete from it.
+
+`aegis audit-export verify` downloads everything and checks the chain. Every
+confirmed, unexpired local checkpoint must exist off-host with the same MAC, and
+the off-host copy may hold nothing the local copy does not know.
+
+Local audit retention never removes a row before it is confirmed off-host, and it
+skips audit expiry while an export run holds its lock. `aegis audit-export status`
+exits 1 when the oldest audit row not yet off-host is older than 15 minutes, or
+when the last run failed.
+
+A batch row carries the event ID, action, actor ID, target ID, correlation ID,
+outcome and time. It holds no name, address, body, token or key.
+
+**Host checks.** `aegis monitor` checks:
+
+- the volume is unlocked;
+- all seven services are running, and healthy where they have a check;
+- the public HTTPS page answers;
+- ClamAV signatures are at most 48 hours old;
+- no upload has waited more than 15 minutes for its scan;
+- no outbox event has waited more than 15 minutes;
+- backup status;
+- audit-export status;
+- the system disk and the volume are below 85% used.
+
+It writes `/var/lib/aegis/monitor/last.json`.
+
+**Heartbeats and alerts.** `aegis heartbeat` sends success and failure pings to
+healthchecks.io. The backup, the audit export and the monitor each ping after
+every run. The ping URLs live in `/srv/aegis-data/secrets/monitor.env` (root 0600),
+one per check: `HC_PING_BACKUP`, `HC_PING_AUDIT_EXPORT` and `HC_PING_MONITOR`. An
+unconfigured check prints `not configured` and never fails the job. A heartbeat
+can be missing because the host is down, the volume is locked or a timer has
+stopped. healthchecks.io raises that from outside the host after its grace period,
+and that is the off-host outage check. UptimeRobot separately checks the public
+HTTPS URL. Both services email the owner.
+
+Suggested periods and grace times:
+
+| Check | Period | Grace |
+| --- | --- | --- |
+| backup | 1 day | 2 hours |
+| audit-export | 5 minutes | 15 minutes |
+| monitor | 5 minutes | 15 minutes |
+
+**Response ownership.** The owner is the only operator and the only alert
+recipient, and responds when they next read their email. This is best-effort solo
+coverage, not a staffed, continuous or 24/7 service, and there is no response-time
+commitment. The first steps are:
+
+- `aegis monitor`, which names the failing check;
+- `aegis audit-export status` / `aegis backup status`;
+- `aegis compose ps` and `logs`.
+
+Alert receipt is recorded in [audit-export-evidence.md](audit-export-evidence.md).
+
+**Timers.** The owner approved both five-minute timers on 27 November 2026:
+`aegis-audit-export.timer` at :00/:05/… and `aegis-monitor.timer` at :02/:07/….
+
+```sh
+r=/opt/aegis/releases/$(cat /opt/aegis/current)/infra/host
+sudo install -m 0644 $r/aegis-audit-export.{service,timer} $r/aegis-monitor.{service,timer} /etc/systemd/system/
+sudo systemctl daemon-reload && sudo systemctl enable --now aegis-audit-export.timer aegis-monitor.timer
+```
+
 ## Lockout recovery
 
 Contabo VNC console. Public SSH is not a recovery shortcut once it is closed.
@@ -107,6 +196,25 @@ Contabo VNC console. Public SSH is not a recovery shortcut once it is closed.
   retention. Root on the VPS can therefore erase the off-host copies; B2 Object Lock
   is not used. A successful backup is not a restore drill (#30). There is one
   custodian for the recovery bundle and its passphrase.
+- **Audit export.**
+  - The owner decided to reuse the backup bucket and key (27 November 2026). One
+    leaked key can therefore read, overwrite or delete both backups and audit
+    evidence.
+  - Off-host deletion is detected (`verify` against the local copy), not
+    prevented. There is no Object Lock or WORM, and nothing resists root.
+  - The checkpoint key lives on the same host. Root can re-seal a forged chain;
+    only comparing the local copy with the off-host copy shows a divergence.
+  - The exporter uses the worker database identity rather than a dedicated role.
+    A new login role needs host-side password provisioning that the existing
+    roles get only at database initialisation.
+  - The loss window is everything after the last confirmed batch: normally up to
+    five minutes, plus any outage. It is visible as lag.
+- **Monitoring gaps.**
+  - Nothing alerts on suspicious authentication.
+  - Nothing alerts on the in-process access-log drop counter, which is not
+    observable from the host.
+  - Nothing alerts on CPU or memory.
+  - Alerts reach one person by email only.
 - The five moderate `pnpm audit` advisories left
   are in development tooling; the gate is high and critical.
 
