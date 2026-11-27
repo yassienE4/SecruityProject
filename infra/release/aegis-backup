@@ -1,0 +1,217 @@
+#!/usr/bin/env bash
+# Encrypted off-host backups (#29). Run as root on the VPS, through `aegis backup`.
+#
+#   init            B2 keyID and applicationKey on stdin (two lines); creates the
+#                   restic password and initialises the repository once
+#   run             one consistent, verified backup; records success only at the end
+#   status          exit 1 unless a verified backup is newer than the RPO limit
+#   bundle          gpg-encrypted owner recovery copy (keyring + restic password)
+#                   on stdout; its passphrase is the first line of stdin
+#   verify-bundle   decrypt a bundle (path argument, passphrase on stdin) and
+#                   prove it opens the repository and loads as the live keyring
+#   restic ...      run restic against the repository
+#
+# One snapshot holds: database.dump (pg_dump -Fc of an exported snapshot),
+# manifest.tsv (accepted files in that same snapshot), files/<storage key>
+# and meta.json. Quarantined, rejected, deleted and orphan bytes are never
+# included. The runtime keyring and the restic password are deliberately not in
+# the repository: they live on the encrypted volume and in the owner's bundle.
+set -euo pipefail
+umask 077
+ROOT=${AEGIS_DATA_ROOT:-/srv/aegis-data}
+STATE=${AEGIS_BACKUP_STATE:-/var/lib/aegis/backup}
+# The overrides exist for the failure rehearsal (backup-rehearsal.sh), which
+# points them at a scratch repository and a scratch copy of the files.
+CONF=${AEGIS_BACKUP_CONF:-$ROOT/secrets/backup.env}
+PASSWORD_FILE=$ROOT/secrets/restic.pass
+KEYRING=$ROOT/secrets/keyring.json
+STAGE=${AEGIS_BACKUP_STAGE:-$ROOT/backup-staging}
+FILES=${AEGIS_BACKUP_FILES:-$ROOT/app/private-files}
+CHECK_SUBSET=${AEGIS_BACKUP_CHECK_SUBSET:-$(date -u +%u)/7}
+RETENTION=${AEGIS_BACKUP_RETENTION:-30d}
+MAX_AGE_HOURS=${AEGIS_BACKUP_MAX_AGE_HOURS:-26}
+HOST_TAG=aegis-vps
+[ "$(id -u)" = 0 ] || { echo 'refused: run as root' >&2; exit 1; }
+
+require_volume() {
+  mountpoint -q "$ROOT" && [ -f "$ROOT/.aegis-volume" ] ||
+    { echo 'refused: encrypted volume is locked; run: aegis unlock' >&2; exit 1; }
+}
+load_repository() {
+  require_volume
+  [ -f "$CONF" ] || { echo 'refused: run aegis backup init first' >&2; exit 1; }
+  [ "$(stat -c %a "$CONF")" = 600 ] || { echo "refused: $CONF must be 0600" >&2; exit 1; }
+  set -a; . "$CONF"; set +a
+  export RESTIC_PASSWORD_FILE=${RESTIC_PASSWORD_FILE:-$PASSWORD_FILE} RESTIC_CACHE_DIR=$STATE/cache
+}
+psql_db() { aegis compose exec -T postgres psql -U aegis_bootstrap -d aegis_local -qAtX -v ON_ERROR_STOP=1 "$@"; }
+utc() { date -u +%Y-%m-%dT%H:%M:%SZ; }
+json_record() { # name, then key=value pairs; written atomically
+  local target=$STATE/$1; shift
+  python3 -I -c 'import json,sys; print(json.dumps(dict(a.split("=",1) for a in sys.argv[1:]), indent=1))' "$@" >"$target.tmp"
+  mv "$target.tmp" "$target"
+}
+
+run_backup() {
+  install -d -m 0700 "$STATE"
+  exec 9>"$STATE/lock"
+  flock -n 9 || { echo 'refused: another backup is running' >&2; exit 1; }
+  step=start
+  trap 'code=$?; [ $code = 0 ] || { json_record last-failure.json time="$(utc)" step="$step" exit="$code"; echo "backup FAILED at step $step" >&2; }' EXIT
+  step=volume; load_repository
+  revision=$(cat /opt/aegis/current)
+
+  # An interrupted earlier run can leave a staging tree and a stale lock; neither
+  # ever produced a success record, so both are simply discarded.
+  step=stage; rm -rf "$STAGE"; install -d -m 0700 "$STAGE" "$STAGE/files"
+  restic unlock -q
+
+  # Hold one REPEATABLE READ transaction open and export its snapshot, so the
+  # dump and the accepted-file manifest describe exactly the same state.
+  step=snapshot
+  coproc HOLDER { psql_db; }
+  printf '%s\n' 'BEGIN ISOLATION LEVEL REPEATABLE READ, READ ONLY;' \
+    "SELECT pg_export_snapshot(), to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"');" >&"${HOLDER[1]}"
+  IFS='|' read -r -t 60 snapshot point <&"${HOLDER[0]}"
+  [[ $snapshot =~ ^[0-9A-F-]+$ ]] || { echo 'no exported snapshot' >&2; exit 1; }
+
+  step=dump
+  aegis compose exec -T postgres pg_dump -U aegis_bootstrap -d aegis_local -Fc \
+    --snapshot="$snapshot" >"$STAGE/database.dump"
+  step=manifest
+  psql_db >"$STAGE/manifest.tsv" <<SQL
+BEGIN ISOLATION LEVEL REPEATABLE READ, READ ONLY;
+SET TRANSACTION SNAPSHOT '$snapshot';
+COPY (SELECT storage_key, content_sha256, byte_size FROM private_file
+      WHERE status = 'CLEAN' AND deleted_at IS NULL ORDER BY storage_key) TO STDOUT;
+COMMIT;
+SQL
+  printf '%s\n' 'COMMIT;' >&"${HOLDER[1]}"; exec {HOLDER[1]}>&-; wait "$HOLDER_PID"
+
+  # The archive must be readable by pg_restore, not just non-empty.
+  step=dump-check
+  aegis compose exec -T postgres pg_restore -l <"$STAGE/database.dump" >/dev/null
+
+  # Hard links freeze each accepted file: a later app deletion cannot remove it
+  # from this run. Missing bytes or a hash mismatch fails the whole backup.
+  step=files
+  files=0 bytes=0
+  while IFS=$'\t' read -r key sha size; do
+    [[ $key =~ ^[0-9a-f]{48}$ && $sha =~ ^[0-9a-f]{64}$ && $size =~ ^[0-9]+$ ]] ||
+      { echo "malformed manifest row: $key" >&2; exit 1; }
+    [ -f "$FILES/$key" ] && [ ! -L "$FILES/$key" ] || { echo "accepted file missing: $key" >&2; exit 1; }
+    ln "$FILES/$key" "$STAGE/files/$key"
+    [ "$(stat -c %s "$STAGE/files/$key")" = "$size" ] || { echo "size mismatch: $key" >&2; exit 1; }
+    [ "$(sha256sum <"$STAGE/files/$key" | cut -d' ' -f1)" = "$sha" ] ||
+      { echo "hash mismatch: $key" >&2; exit 1; }
+    files=$((files + 1)) bytes=$((bytes + size))
+  done <"$STAGE/manifest.tsv"
+  excluded=$(( $(find "$FILES" -maxdepth 1 -type f | wc -l) - files ))
+
+  step=meta
+  dump_sha=$(sha256sum "$STAGE/database.dump" | cut -d' ' -f1)
+  manifest_sha=$(sha256sum "$STAGE/manifest.tsv" | cut -d' ' -f1)
+  keyring_ids=$(python3 -I -c 'import json,sys; print(",".join(k["id"] for k in json.load(open(sys.argv[1]))["keys"]))' "$KEYRING")
+  STATE=$STAGE json_record meta.json consistency_point="$point" snapshot="$snapshot" \
+    revision="$revision" database_sha256="$dump_sha" manifest_sha256="$manifest_sha" \
+    accepted_files="$files" accepted_bytes="$bytes" excluded_files="$excluded" \
+    required_keyring_ids="$keyring_ids" format=1
+  meta_sha=$(sha256sum "$STAGE/meta.json" | cut -d' ' -f1)
+
+  # restic exits 3 when it could not read every file: that is an incomplete
+  # snapshot and counts as a failure, never as a partial success.
+  step=upload
+  restic backup --host "$HOST_TAG" --tag aegis --tag "rev=$revision" --json "$STAGE" |
+    python3 -I -c 'import json,sys
+for line in sys.stdin:
+    d=json.loads(line)
+    if d.get("message_type")=="summary": print(d["snapshot_id"])' >"$STATE/snapshot.tmp"
+  id=$(cat "$STATE/snapshot.tmp"); rm -f "$STATE/snapshot.tmp"
+  [[ $id =~ ^[0-9a-f]{64}$ ]] || { echo 'restic reported no snapshot' >&2; exit 1; }
+
+  # Read back through the repository key: the snapshot decrypts and matches.
+  step=readback
+  [ "$(restic dump -q "$id" "$STAGE/meta.json" | sha256sum | cut -d' ' -f1)" = "$meta_sha" ]
+  [ "$(restic dump -q "$id" "$STAGE/database.dump" | sha256sum | cut -d' ' -f1)" = "$dump_sha" ]
+  [ "$(restic dump -q "$id" "$STAGE/manifest.tsv" | sha256sum | cut -d' ' -f1)" = "$manifest_sha" ]
+
+  # Retention is relative to the newest snapshot, so the latest always survives.
+  step=retention
+  restic forget -q --host "$HOST_TAG" --group-by host --keep-within "$RETENTION" --prune
+  # Structure every run; a rotating seventh of all pack data, so a week reads it all.
+  step=check
+  restic check -q --read-data-subset "$CHECK_SUBSET"
+
+  step=record
+  rm -rf "$STAGE"
+  json_record last-success.json time="$(utc)" consistency_point="$point" snapshot_id="$id" \
+    revision="$revision" accepted_files="$files" accepted_bytes="$bytes" database_sha256="$dump_sha"
+  rm -f "$STATE/last-failure.json"
+  echo "backup ok: $id point=$point files=$files bytes=$bytes"
+}
+
+backup_status() {
+  local success=$STATE/last-success.json
+  [ -f "$STATE/last-failure.json" ] && { echo "LAST RUN FAILED: $(tr -d '\n' <"$STATE/last-failure.json")"; }
+  [ -f "$success" ] || { echo 'NO VERIFIED BACKUP'; exit 1; }
+  python3 -I - "$success" "$MAX_AGE_HOURS" <<'PY'
+import json, sys
+from datetime import datetime, timezone
+record = json.load(open(sys.argv[1]))
+point = datetime.fromisoformat(record["consistency_point"].replace("Z", "+00:00"))
+age = (datetime.now(timezone.utc) - point).total_seconds() / 3600
+state = "OK" if age <= float(sys.argv[2]) else "STALE"
+print(f"{state}: snapshot {record['snapshot_id'][:12]} point {record['consistency_point']} "
+      f"age {age:.1f}h files {record['accepted_files']}")
+sys.exit(0 if state == "OK" else 1)
+PY
+  [ ! -f "$STATE/last-failure.json" ]
+}
+
+case "${1:-}" in
+  init)
+    require_volume
+    [ ! -e "$CONF" ] || { echo "refused: $CONF already exists" >&2; exit 1; }
+    IFS= read -r key_id || [ -n "$key_id" ]; IFS= read -r app_key || [ -n "$app_key" ]
+    : "${AEGIS_BACKUP_REPOSITORY:?set AEGIS_BACKUP_REPOSITORY=s3:https://<endpoint>/<bucket>/aegis}"
+    printf 'RESTIC_REPOSITORY=%s\nAWS_ACCESS_KEY_ID=%s\nAWS_SECRET_ACCESS_KEY=%s\n' \
+      "$AEGIS_BACKUP_REPOSITORY" "$key_id" "$app_key" >"$CONF"
+    unset key_id app_key
+    [ -e "$PASSWORD_FILE" ] || openssl rand -base64 48 | tr -d '\n' >"$PASSWORD_FILE"
+    load_repository
+    install -d -m 0700 "$STATE"
+    restic init
+    ;;
+  run) run_backup ;;
+  status) backup_status ;;
+  bundle)
+    require_volume
+    IFS= read -r passphrase || [ -n "$passphrase" ]
+    [ ${#passphrase} -ge 16 ] || { echo 'refused: passphrase shorter than 16 characters' >&2; exit 1; }
+    work=$(mktemp -d /run/aegis-bundle.XXXXXX); trap 'rm -rf "$work"' EXIT
+    install -m 0600 "$KEYRING" "$work/keyring.json"
+    install -m 0600 "$PASSWORD_FILE" "$work/restic.pass"
+    grep '^RESTIC_REPOSITORY=' "$CONF" >"$work/repository"
+    echo "created $(utc); keyring ids $(python3 -I -c 'import json,sys; print(",".join(k["id"] for k in json.load(open(sys.argv[1]))["keys"]))' "$KEYRING")" >"$work/README"
+    tar -C "$work" -cf - keyring.json restic.pass repository README |
+      gpg --batch --quiet --symmetric --cipher-algo AES256 --s2k-digest-algo SHA512 \
+        --s2k-count 65011712 --pinentry-mode loopback --passphrase-fd 3 3<<<"$passphrase"
+    ;;
+  verify-bundle)
+    bundle=${2:?bundle path}; load_repository
+    IFS= read -r passphrase || [ -n "$passphrase" ]
+    work=$(mktemp -d /run/aegis-bundle.XXXXXX); trap 'rm -rf "$work"' EXIT
+    gpg --batch --quiet --decrypt --pinentry-mode loopback --passphrase-fd 3 "$bundle" 3<<<"$passphrase" |
+      tar -C "$work" -xf -
+    cmp -s "$work/keyring.json" "$KEYRING" || { echo 'FAIL: keyring differs from live' >&2; exit 1; }
+    # The application's own loader must accept the recovered copy.
+    chown 10001:10001 "$work/keyring.json"
+    docker run --rm --network none --read-only -v "$work/keyring.json:/k.json:ro" \
+      "aegis-tools:$(cat /opt/aegis/current)" node --no-warnings -e \
+      "import('/app/apps/api/src/keyring.ts').then(m => { const k = m.loadKeyring('/k.json'); console.log('keyring loads:', ['totp','session','mail','backup','audit-checkpoint'].map(p => p + '@v' + k.versions(p)[0].version).join(' ')); })"
+    RESTIC_PASSWORD_FILE=$work/restic.pass restic cat config >/dev/null
+    echo 'bundle verified: keyring matches and loads; restic password opens the repository'
+    ;;
+  restic) shift; load_repository; restic "$@" ;;
+  *) echo 'usage: aegis backup init|run|status|bundle|verify-bundle <path>|restic ...' >&2; exit 2 ;;
+esac
