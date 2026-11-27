@@ -117,6 +117,36 @@ Reproduced locally against the pinned image: with a warm signature volume the da
 takes several minutes of database loading after the healthcheck turns green, which is
 exactly the window the old single-shot probe failed in.
 
+### Confirmed on `592b308` (run `46053991771`)
+
+The retry fix was verified by the next run: `unit` and `scan` passed, and both
+`integration` and `browser` now fail with the same accurate message instead of a
+timeout —
+
+```
+ClamAV signature database is older than 48h and could not be refreshed;
+the daemon reports 28194, built 2026-11-25T06:26:59.000Z (60.6h old).
+```
+
+No `clamd zVERSION timed out` appears in either job. The remaining failure is the
+vendor gap alone: the CI step's own `freshclam` refreshed to `28194`, which is that
+same 60-hour-old build, and the vendor's `current.cvd.clamav.net` record still
+publishes `28194` as newest. Consequences while it lasts, all correct behaviour:
+
+- `integration` and `browser` fail at the freshness gate before any suite runs, so CI
+  currently provides **no** ClamAV-dependent coverage on any branch, `master`
+  included (`46017761224`).
+- The VPS monitor keeps failing `scanner-signatures`, and uploads are refused
+  fail-closed.
+- `master` merged #29 (PR #50) with these two jobs red, on the owner's approval;
+  `master` is still red for the same reason.
+
+Not weakened to get green: the 48-hour gate is the control that makes the
+clean/EICAR evidence mean something, and the application refuses uploads with the
+same stale database, so the suites cannot pass by relaxing the runner alone. CI goes
+green again on the first run after the vendor publishes a newer daily.
+
+
 ## Live: deploy and first export (VPS, revision `0cae5dd71725`)
 
 Before deploying, a backup run succeeded (snapshot `5340ff96`, files 41). The
