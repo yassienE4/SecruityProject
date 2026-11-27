@@ -30,6 +30,20 @@ Central, bucket `backups-aegis`. The design and operator commands are in
 | Staging after the run | Removed | Not present |
 | `aegis backup status` | OK | `OK: snapshot 10a65d8b5649 … age 0.0h files 41` |
 
+## Deployed and scheduled
+
+Merged as `1483d6dfed86` (PR #50) and deployed by hand on 27 November 2026 with
+`infra/release/deploy.sh` and `aegis activate`. No `demo-*` tag was pushed, because
+the CI test jobs could not pass at the time: ClamAV had not published signatures for
+more than 48 hours (newest daily 28194, built 25 Nov 06:26 UTC), and our 48-hour
+limit refuses them. No backup code is involved. The owner approved merging anyway.
+
+| Check | Expected | Actual |
+| --- | --- | --- |
+| Install and enable `aegis-backup.timer` | Enabled, next run around 03:00 UTC | Next `Sat 2026-11-28 04:02:28 CET` (03:02 UTC, within the random delay) |
+| `systemctl start aegis-backup.service` | `Result=success` | `Result=success`, `ExecMainStatus=0`, snapshot `9bd4bbad`, `rev=1483d6dfed86` |
+| `aegis backup status` | OK | `OK: snapshot 9bd4bbadb9ba point 2026-11-27T14:37:20.335531Z age 0.0h files 41` |
+
 ## Failure rehearsal (`infra/release/backup-rehearsal.sh`)
 
 The rehearsal used a scratch local repository, scratch state and a copied (not
