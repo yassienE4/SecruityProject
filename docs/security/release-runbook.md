@@ -17,6 +17,8 @@ Run from the owner's Mac; `contabo` is the SSH alias.
 | Activate a shipped revision | `ssh contabo sudo aegis activate <revision>` |
 | Roll back to the previous images | `ssh contabo sudo aegis rollback` |
 | Status and logs | `ssh contabo sudo aegis compose ps` / `... logs` |
+| Backup now / backup health | `ssh contabo sudo aegis backup run` / `... backup status` |
+| List or restore snapshots | `ssh contabo sudo aegis backup restic snapshots` / `... restic restore` |
 
 Activation is the manual release approval. Migrations only move forward, so a
 rollback target must be compatible with the current schema.
@@ -28,6 +30,53 @@ the LUKS2 volume (`/srv/aegis-data/secrets`, `/srv/aegis-data/demo`). The agent
 generated the LUKS passphrase, on the owner's instruction, into an owner-only file
 on the owner's Mac. The owner moves it to a password manager and deletes the file.
 There is no second custodian.
+
+## Backups (#29)
+
+`infra/release/aegis-backup`, called as `aegis backup`, sends encrypted restic
+snapshots to Backblaze B2 (EU Central, bucket `backups-aegis`, prefix `aegis`). The
+B2 application key is limited to that one bucket. The restic password and the B2
+key are stored only on the encrypted volume (`secrets/restic.pass`,
+`secrets/backup.env`, root 0600), so backups run only while the volume is unlocked.
+
+A run is one consistent set. A single `REPEATABLE READ` transaction exports a
+snapshot, and both `pg_dump --snapshot` and the accepted-file manifest (`CLEAN` and
+not deleted) read that same snapshot. Each accepted file is hard-linked into staging
+and checked against its recorded size and SHA-256. A missing or changed file fails
+the whole run. Pending, rejected, deleted and orphan bytes are never included.
+`meta.json` records the consistency point (`now()` of that transaction, so the RPO
+is measured from the data rather than from when the job finished), the hashes, the
+revision and the keyring IDs (not their material) needed to read the data.
+
+After upload, the run reads the dump, manifest and meta back through restic and
+compares their hashes. It then applies 30-day retention (`forget --keep-within 30d
+--group-by host --prune`; the newest snapshot always stays) and runs `restic check`
+on one seventh of the pack data, rotating by weekday, so a week reads everything.
+Only then does it write `/var/lib/aegis/backup/last-success.json`. Any failure
+writes `last-failure.json` with the failed step, exits non-zero and leaves the last
+success unchanged. `aegis backup status` exits 1 when the last run failed or the
+newest verified consistency point is older than 26 hours.
+
+The owner approved a daily run on 27 November 2026: `infra/host/aegis-backup.timer`
+runs at 03:00 UTC with up to 10 minutes of random delay, and `Persistent=true`
+catches up after downtime. Install it on the host:
+
+```sh
+sudo install -m 0644 /opt/aegis/releases/$(cat /opt/aegis/current)/infra/host/aegis-backup.{service,timer} /etc/systemd/system/
+sudo systemctl daemon-reload && sudo systemctl enable --now aegis-backup.timer
+```
+
+**Recovery copy.** The runtime keyring and the restic password are not stored in
+the backups. `aegis backup bundle` writes both, and the repository URL, as a
+GnuPG-encrypted file (AES-256, passphrase chosen by the owner).
+`aegis backup verify-bundle <file>` decrypts it. It then checks that the keyring is
+byte-identical to the live one and loads in the application's own loader, and that
+the restic password opens the repository. The owner keeps the file outside the VPS
+and the passphrase in a password manager. When a key rotates, make a new bundle.
+
+**Rehearsal.** `infra/release/backup-rehearsal.sh` exercises the failure cases
+against a scratch repository and a copy of the files. Results are in
+[backup-evidence.md](backup-evidence.md).
 
 ## Lockout recovery
 
@@ -54,7 +103,11 @@ Contabo VNC console. Public SSH is not a recovery shortcut once it is closed.
   deploy.
 - **CI deploy key.** It is limited to a forced command with three steps, but the code
   it deploys runs on the host, so it is as powerful as the release itself.
-- Backups are not yet in place (#29). The five moderate `pnpm audit` advisories left
+- **Backups.** The B2 key can delete objects, because restic needs that for
+  retention. Root on the VPS can therefore erase the off-host copies; B2 Object Lock
+  is not used. A successful backup is not a restore drill (#30). There is one
+  custodian for the recovery bundle and its passphrase.
+- The five moderate `pnpm audit` advisories left
   are in development tooling; the gate is high and critical.
 
 ## Verified on 25 November 2026 (revision `e3c58aeecc46`)

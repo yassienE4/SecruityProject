@@ -1,4 +1,4 @@
-# Provider and custody record (#3, closed; open items moved to #28 and #29)
+# Provider and custody record (#3, closed; open item moved to #28)
 
 Recorded from the Contabo API on 25 November 2026 unless marked otherwise.
 
@@ -13,15 +13,20 @@ Recorded from the Contabo API on 25 November 2026 unless marked otherwise.
 | TLS                      | Let's Encrypt, no purchase                                                                                                                                 |
 | CI                       | GitHub Actions on the private repository                                                                                                                   |
 | Mail                     | Mailpit on the same host; nothing leaves it                                                                                                                |
-| Backups and audit export | Backblaze B2 EU planned (#29); **account and price open**                                                                                                  |
+| Backups                  | Backblaze B2, account created by the owner on 27 November 2026; region EU Central (`s3.eu-central-003`), bucket `backups-aegis`, one bucket-restricted read/write key. About 22 MB per snapshot; expected cost US$0 within the 10 GB free tier (#29) |
+| Audit export             | Planned on the same B2 account (#28)                                                                                                                       |
 | Monitoring               | UptimeRobot and healthchecks.io planned (#28); **accounts open**                                                                                           |
 
 ## Custody
 
 The owner holds the LUKS passphrase in a password manager and verified that copy
 against the volume before the reboot test. There is no second custodian and no
-independent recovery authority; this is a disclosed limitation. The runtime keyring
-exists only on the encrypted volume, so **its separate protected copy is open** (#29).
+independent recovery authority; this is a disclosed limitation. On 27 November 2026 the
+owner received a separate protected copy of the runtime keyring and the restic
+password: a GnuPG-encrypted bundle stored outside the VPS, with the passphrase in the
+owner's password manager. It was verified against the live keyring and the B2
+repository (see `backup-evidence.md`). The owner holds both the bundle and its
+passphrase; having no second custodian is a disclosed limitation.
 
 The owner is the operator. No institutional privacy contact, legal authority or
 independent reviewer exists; under the 2026/27 amendment these are disclosed
