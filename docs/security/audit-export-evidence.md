@@ -78,6 +78,14 @@ signatures older than 48 hours (see below), so the ClamAV and mail suites could 
 run. The other suites passed against the disposable database. `pnpm typecheck` and
 426 unit tests pass.
 
+Re-run directly against the disposable database with a real, 60-hour-old daemon, the
+result is precise: 18 suites and 321 tests pass, including `audit-export.spec.ts`
+(14/14). The 28 failures are all in the four suites the runner's gate guards —
+`materials`, `private-files`, `publications` and `submissions` — and every one of them
+is the scanner answering `stale-signatures` / `scanner-unavailable`, which is the
+fail-closed behaviour those tests exist to prove. No failure in that run had any other
+cause.
+
 ## CI: which job failures this branch owns (27 November 2026)
 
 `ci` on `40e19cb` (run `46048324051`) failed `integration` and `browser`. The `unit`
@@ -128,10 +136,12 @@ ClamAV signature database is older than 48h and could not be refreshed;
 the daemon reports 28194, built 2026-11-25T06:26:59.000Z (60.6h old).
 ```
 
-No `clamd zVERSION timed out` appears in either job. The remaining failure is the
-vendor gap alone: the CI step's own `freshclam` refreshed to `28194`, which is that
-same 60-hour-old build, and the vendor's `current.cvd.clamav.net` record still
-publishes `28194` as newest. Consequences while it lasts, all correct behaviour:
+(`browser` on the same run reports the same build at 60.7h; the difference is only
+the minute the job started.) No `clamd zVERSION timed out` appears in either job.
+The remaining failure is the vendor gap alone: the CI step's own `freshclam`
+refreshed to `28194`, which is that same 60-hour-old build, and the vendor's
+`current.cvd.clamav.net` record still publishes `28194` as newest. Consequences while
+it lasts, all correct behaviour:
 
 - `integration` and `browser` fail at the freshness gate before any suite runs, so CI
   currently provides **no** ClamAV-dependent coverage on any branch, `master`
