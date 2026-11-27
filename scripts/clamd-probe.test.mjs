@@ -57,6 +57,86 @@ test('refuses a stale database it cannot refresh instead of testing a stale engi
   }
 });
 
+test('retries the handshake while the daemon is still starting, then accepts a fresh database', async () => {
+  // A daemon that is up but not yet listening: the port refuses connections for
+  // the first attempts. That is a startup delay, not a signature problem, and it
+  // must not be reported as a stale database.
+  const probe = net.createServer();
+  await new Promise((resolve) => probe.listen(0, '127.0.0.1', resolve));
+  const { port } = probe.address();
+  await new Promise((resolve) => probe.close(resolve));
+
+  const stamp = new Date(Date.now() - 60 * 60 * 1000)
+    .toUTCString()
+    .replace('GMT', '')
+    .trim();
+  const later = net.createServer((socket) => {
+    socket.on('data', () => socket.write(`ClamAV 1.5.4/28194/${stamp}\0`));
+  });
+  const started = setTimeout(
+    () => later.listen(port, '127.0.0.1'),
+    150,
+  );
+  try {
+    const version = await awaitFreshSignatures({
+      port,
+      maxSignatureAgeHours: 48,
+      attempts: 1,
+      delayMs: 20,
+      readyAttempts: 20,
+    });
+    assert.equal(version.signatureVersion, '28194');
+  } finally {
+    clearTimeout(started);
+    await new Promise((resolve) => later.close(resolve));
+  }
+});
+
+test('names an unreachable daemon instead of blaming the signature age', async () => {
+  const probe = net.createServer();
+  await new Promise((resolve) => probe.listen(0, '127.0.0.1', resolve));
+  const { port } = probe.address();
+  await new Promise((resolve) => probe.close(resolve));
+  await assert.rejects(
+    awaitFreshSignatures({
+      port,
+      maxSignatureAgeHours: 48,
+      readyAttempts: 3,
+      delayMs: 5,
+    }),
+    /did not answer zVERSION/,
+  );
+});
+
+test('reports the stale build the daemon actually loaded', async () => {
+  const server = net.createServer((socket) => {
+    socket.on('data', (chunk) => {
+      const command = chunk.toString('utf8').replace(/\0+$/, '');
+      socket.write(
+        command === 'zRELOAD'
+          ? 'RELOADING\0'
+          : 'ClamAV 1.5.4/28194/Wed Nov 25 06:26:59 2026\0',
+      );
+    });
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  try {
+    await assert.rejects(
+      awaitFreshSignatures({
+        port,
+        maxSignatureAgeHours: 48,
+        attempts: 1,
+        delayMs: 5,
+        readyAttempts: 1,
+      }),
+      /daemon reports 28194, built 2026-11-25T06:26:59\.000Z/,
+    );
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
 test('accepts a fresh database without forcing a reload', async () => {
   const stamp = new Date(Date.now() - 60 * 60 * 1000)
     .toUTCString()

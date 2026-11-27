@@ -78,6 +78,45 @@ signatures older than 48 hours (see below), so the ClamAV and mail suites could 
 run. The other suites passed against the disposable database. `pnpm typecheck` and
 426 unit tests pass.
 
+## CI: which job failures this branch owns (27 November 2026)
+
+`ci` on `40e19cb` (run `46048324051`) failed `integration` and `browser`. The `unit`
+and `scan` jobs passed. Neither branch commit touches `scripts/`, `.github/` or the
+private-file specs, and `master` fails the same two jobs on the same runs
+(`46017761224`, `46015105297`), so this is a pre-existing environment failure, not a
+regression from this PR.
+
+The cause in every run is the ClamAV fixture, and it has two distinct shapes:
+
+| Run and job | Failure |
+| --- | --- |
+| `46017761224` integration and browser | `ClamAV signature database is older than 48h` |
+| `46015105297` integration and browser | `clamd zVERSION timed out` |
+| `46048324051` integration | `ClamAV signature database is older than 48h` |
+| `46048324051` browser | `clamd zVERSION timed out` |
+
+The age failures are genuine and unavoidable: the vendor's newest published daily is
+`28194`, built 25 Nov 2026 06:26 UTC, which is 60 hours old against our 48-hour gate,
+and `freshclam` (including the CI step that runs it) confirms there is nothing newer
+to fetch. The application is right to refuse uploads in that state; the price is that
+the ClamAV-dependent suites cannot pass until the vendor publishes.
+
+The timeouts were a defect in the test runner, fixed here. `awaitFreshSignatures`
+did a single `zVERSION` with no retry, so a daemon that had answered the compose
+healthcheck (`PING`/`PONG`) but was still loading or reloading the database was
+reported as having stale signatures. Worse, an unreachable daemon produced the
+stale-signature message, which would have pointed an operator at the vendor for a
+local startup problem. The handshake now retries, an unreachable daemon is named as
+such, and the stale message reports the build and age the daemon actually loaded.
+The age gate itself is unchanged and never bypassed; three new cases in
+`scripts/clamd-probe.test.mjs` cover the retry, the unreachable daemon and the build
+stamp in the message. All six cases pass, as do `pnpm typecheck`, 426 unit tests and
+53 local-script tests.
+
+Reproduced locally against the pinned image: with a warm signature volume the daemon
+takes several minutes of database loading after the healthcheck turns green, which is
+exactly the window the old single-shot probe failed in.
+
 ## Live: deploy and first export (VPS, revision `0cae5dd71725`)
 
 Before deploying, a backup run succeeded (snapshot `5340ff96`, files 41). The
