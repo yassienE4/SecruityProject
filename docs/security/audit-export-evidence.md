@@ -199,7 +199,7 @@ the contrast: 343/349 with the six failures all `stale-signatures` (the 34-minut
 `28196` set was *not* yet loaded when `submissions` and `publications` constructed
 their scanners), and `audit-export` failing as above.
 
-### CI green (`a6723ea`, run `46319853828`)
+### CI green (`a6723ea`, run `46319853828`; head `06d555f`, run `46323684081`)
 
 The fixed spec plus the refreshable signature set made every job pass for the first
 time on this branch:
@@ -217,6 +217,21 @@ passed together on this branch. `images` is gated on the other four (`needs:`), 
 is why it read `skipped` on every earlier run. `master` was red on `integration` and
 `browser` for three days (`46017761224`, 27 November) and is not made green by this
 branch; it picks the fix up when this branch merges.
+
+### A second test defect, unrelated to this ticket (`06d555f`)
+
+The next run on documentation-only commits (`46321820955`) failed `integration` on
+`mfa.spec.ts`, a suite this branch does not touch. It is a timing defect in the test,
+not a hole in the control: the case accepted `code(secret, 1)`, then re-generated
+`code(secret, 1)` a few seconds later and asserted the server must refuse it. The
+helper follows the wall clock, so when the 30-second step rolled over between the two
+calls it produced a *different, fresh* code for the next step — and the server
+correctly accepted it. The replay check only means anything with the identical string,
+so the accepted value is now pinned and reused. Reproduced from the clock alone (the
+old shape returns 201 at a step boundary, the pinned string 403), `mfa.spec.ts` passed
+three consecutive isolated runs, and `46323684081` is green on all five jobs. This is
+recorded because it is a real flake on the branch head, not because it weakens any
+claim of this ticket.
 
 ## Live: deploy and first export (VPS, revision `0cae5dd71725`)
 
@@ -293,13 +308,14 @@ signatures. That is the intended signal, not a defect in the unit.
 | Failure path, `aegis heartbeat monitor fail "failed=scanner-signatures test=1"` | Delivered | `heartbeat monitor: fail sent`, rc 0 |
 | Timer-driven `aegis-monitor.service`, 22:58:36 and 23:02:44 UTC | Success ping each run | `heartbeat monitor: ok sent`, `Result=success`, `ExecMainStatus=0`, `{"ok":true}` |
 | Timer-driven `aegis-audit-export.service`, 23:00:34 and 23:05:43 UTC | Success ping each run | `heartbeat audit-export: ok sent` |
+| Timer-driven totals by 23:49 UTC the same day | One ping per run, none lost | `aegis-monitor` 10, `aegis-audit-export` 10, `NOT delivered` 0; last state `{"time":"2026-11-29T23:47:44Z","ok":true}` |
 | `hc-ping.com/<uuid>` reachability for all three URLs | 200 | 200, 200, 200 |
 | Ping URLs in the host journal | Absent | 0 matches |
 
 The URLs themselves are not reproduced in this document or in any log. The heartbeat
 script prints only the check name and outcome; `curl` writes nothing unless it fails,
 and a failure prints `NOT delivered` without the URL. The four manual pings and the
-four timer-driven pings above are the receipt record.
+twenty timer-driven pings above are the receipt record.
 
 What this does **not** yet prove:
 
