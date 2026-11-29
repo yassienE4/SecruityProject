@@ -191,10 +191,14 @@ The first `aegis monitor` run passed every check except one:
 | disk-system | ok (31%) |
 | disk-volume | ok (1%) |
 
-The failure is real. ClamAV upstream has not published a signature update since
+The failure is real. ClamAV upstream had not published a signature update since
 daily 28194 (25 November, 06:26 UTC), and the application refuses uploads with
 signatures older than 48 hours. The monitor exits 1 and names the check. No alert
-was delivered, because healthchecks.io is not configured yet.
+was delivered, because healthchecks.io was not configured yet.
+
+Daily 28196 (29 November, 06:25 UTC) resumed publication. The monitor's first green
+run, after the signature set refreshed, was `{"time":"2026-11-29T21:47:21Z","ok":true}`
+— scanner-signatures `15h` — after two days of correctly failing on the same check.
 
 ## Live: timers
 
@@ -213,23 +217,73 @@ signatures. That is the intended signal, not a defect in the unit.
 - **Recipient and response:** the owner is the only operator and the only alert
   recipient. Response is best-effort, when the owner next reads their email. There
   is no staffed, continuous or 24/7 response and no response-time commitment.
-- **Alert receipt is not yet evidenced.** The healthchecks.io and UptimeRobot
-  accounts do not exist yet; only the owner can create them. Until they do, every
-  heartbeat prints `not configured`, no failure reaches anyone, and the total-host
-  outage check does not exist.
-- **Owner steps:**
-  1. Create the two accounts.
-  2. Put the three ping URLs into `/srv/aegis-data/secrets/monitor.env` (0600). The
-     agent can do this through T3's secret prompt.
-  3. Add an UptimeRobot HTTPS monitor for the public URL.
-  4. Run `aegis heartbeat monitor fail test` and confirm that the email arrives.
-  5. Record the receipt here, and record the actual cost and processing regions in
-     [provider-record.md](provider-record.md).
+- **healthchecks.io is configured and delivering (29–30 November 2026).** The owner
+  created the account and supplied three ping URLs on 29 November. They were written
+  to `/srv/aegis-data/secrets/monitor.env` as root `0600` on the host (three keys,
+  223 bytes); the file holds the URLs only and no other credential. The agent did not
+  create the account and has not seen the check names, periods or grace times in the
+  owner's dashboard, so those settings are **owner-reported, not verified**.
+
+| Evidence (VPS, revision `0cae5dd71725`) | Expected | Actual |
+| --- | --- | --- |
+| Manual `aegis heartbeat monitor ok` | Delivered | `heartbeat monitor: ok sent`, rc 0 |
+| Manual `aegis heartbeat audit-export ok` | Delivered | `heartbeat audit-export: ok sent`, rc 0 |
+| Manual `aegis heartbeat backup ok` | Delivered | `heartbeat backup: ok sent`, rc 0 |
+| Failure path, `aegis heartbeat monitor fail "failed=scanner-signatures test=1"` | Delivered | `heartbeat monitor: fail sent`, rc 0 |
+| Timer-driven `aegis-monitor.service`, 22:58:36 and 23:02:44 UTC | Success ping each run | `heartbeat monitor: ok sent`, `Result=success`, `ExecMainStatus=0`, `{"ok":true}` |
+| Timer-driven `aegis-audit-export.service`, 23:00:34 and 23:05:43 UTC | Success ping each run | `heartbeat audit-export: ok sent` |
+| `hc-ping.com/<uuid>` reachability for all three URLs | 200 | 200, 200, 200 |
+| Ping URLs in the host journal | Absent | 0 matches |
+
+The URLs themselves are not reproduced in this document or in any log. The heartbeat
+script prints only the check name and outcome; `curl` writes nothing unless it fails,
+and a failure prints `NOT delivered` without the URL. The four manual pings and the
+four timer-driven pings above are the receipt record.
+
+What this does **not** yet prove:
+
+- **No failure was raised through the real path.** The failure ping was sent manually
+  because every check passes. A genuine monitor failure — a stopped timer, a locked
+  volume, stale signatures — has not been observed reaching the owner's inbox. The
+  unit previously did exit 1 with `scanner-signatures` for two days while the account
+  did not exist, so that path is proven to *fire* but not proven to *deliver*.
+- **The owner has not confirmed receipt.** The agent cannot read the owner's email.
+- **No missing-heartbeat alert has been tested.** That is the property that covers a
+  dead or locked host, and proving it requires stopping the timer for longer than the
+  grace period and confirming the alert arrives. It is untested.
+- **UptimeRobot is not evidenced at all.** No monitor exists; the public HTTPS check
+  currently relies on `aegis monitor`'s own `https` check, which runs *on* the host it
+  is checking and therefore cannot detect a total host outage. The row in
+  [provider-record.md](provider-record.md) still reads "accounts not yet created" and
+  must be corrected from the owner's dashboard.
+
+### Remaining owner steps
+
+1. Confirm the three check names, periods and grace times in the healthchecks.io
+   dashboard match the table below, and correct the period/grace if not.
+2. Create the UptimeRobot HTTPS monitor for `https://aegis.194-163-179-150.sslip.io`
+   at a 5-minute interval, verify the alert contact, and send one test alert.
+3. Report the actual plan, cost and processing region of both accounts so
+   [provider-record.md](provider-record.md) can be corrected.
+4. Optional but recommended: stop `aegis-monitor.timer` for longer than its grace
+   period once, confirm the missing-heartbeat email arrives, then re-enable it.
+
+Suggested periods and grace times (owner-reported if the dashboard matches):
+
+| Check | Period | Grace |
+| --- | --- | --- |
+| backup | 1 day | 2 hours |
+| audit-export | 5 minutes | 15 minutes |
+| monitor | 5 minutes | 15 minutes |
+
 
 ## Not claimed and open
 
-- **Alert delivery and the off-host outage check:** open until the accounts exist
-  (above).
+- **Alert delivery and the off-host outage check:** healthchecks.io delivery is
+  evidenced for all three checks from two timer cycles each, and the failure path was
+  exercised manually. Still open: no *automatically* raised failure has been received,
+  the missing-heartbeat alert is untested, UptimeRobot does not exist, and the owner
+  has not confirmed receipt in their inbox (above).
 - **Shared key:** one B2 key covers backups and audit evidence. It can read,
   overwrite and delete both, and root on the VPS holds it.
 - **Detection, not prevention:** without Object Lock or WORM, deleting off-host

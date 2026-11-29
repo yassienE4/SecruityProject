@@ -139,6 +139,19 @@ stopped. healthchecks.io raises that from outside the host after its grace perio
 and that is the off-host outage check. UptimeRobot separately checks the public
 HTTPS URL. Both services email the owner.
 
+Since 29 November 2026 the three URLs are installed and delivering. To check them by
+hand:
+
+```
+sudo aegis heartbeat monitor ok          # success ping
+sudo aegis heartbeat monitor fail test   # failure ping, short reason
+sudo journalctl -u aegis-monitor.service -n 5   # prints "ok sent" or "NOT delivered"
+```
+
+A ping that prints `NOT delivered` means the service was unreachable, not that the
+host is broken. The URLs are credentials and are never printed or logged; do not put
+them in a ticket, a commit or a message body.
+
 Suggested periods and grace times:
 
 | Check | Period | Grace |
