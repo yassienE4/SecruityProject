@@ -49,8 +49,15 @@ describe('off-host audit export through real PostgreSQL', () => {
   });
 
   beforeEach(async () => {
-    // Each case starts an independent chain against an empty bucket.
-    await admin.query('TRUNCATE audit_export_batch');
+    // Each case starts an independent chain against an empty bucket *and* an
+    // empty audit table. Without the audit truncation a case inherits rows that
+    // earlier suites in the same run committed: batch 1 would then seal them,
+    // and a later forged-clock retention sweep in this file would delete rows
+    // that the sealed batch still has to regenerate. That produced a
+    // `regenerate` failure only in a full-suite run, never for this spec alone.
+    // TRUNCATE is the only way to clear them — the retention guard refuses a
+    // row DELETE, and no runtime role has DELETE on `audit_event` anyway.
+    await admin.query('TRUNCATE audit_export_batch, audit_event');
     s3 = await startFakeS3();
   });
 

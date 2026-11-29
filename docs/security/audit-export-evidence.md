@@ -156,6 +156,48 @@ clean/EICAR evidence mean something, and the application refuses uploads with th
 same stale database, so the suites cannot pass by relaxing the runner alone. CI goes
 green again on the first run after the vendor publishes a newer daily.
 
+### The vendor published, and CI narrowed to one real defect (`a49ba99`)
+
+ClamAV published daily `28196` (29 November, 06:25 UTC). On the re-run of
+`46054998083` the `browser` job went green, `unit` and `scan` stayed green, and
+`integration` failed for a different reason — a genuine test defect in this PR's own
+spec:
+
+```
+AuditExportError: Audit export failed at regenerate for batch 1
+```
+
+**Cause.** `audit-export.spec.ts` truncates `audit_export_batch` before each case but
+not `audit_event`. Every suite in one process shares a database, so this spec sealed
+whatever audit rows earlier suites had committed, and one of its own later cases
+deletes rows past the 90-day period using a forged retention clock. That deleted a
+row the sealed batch still had to regenerate, and the integrity check correctly
+refused to fabricate it. It passed alone and failed in the full run — which is why it
+survived the earlier local sweeps.
+
+**Reproduction.** Three back-dated rows inserted into an otherwise clean database
+turned `audit-export.spec.ts` from 14/14 into 4 failures; three fresh rows produced a
+different failure in the same suite. Both shapes are now green with the fix.
+
+**Fix.** The spec truncates `audit_event` alongside `audit_export_batch` in
+`beforeEach`. `TRUNCATE` is the only available route: the retention guard raises on
+any row `DELETE`, and no runtime role holds `DELETE` on `audit_event`.
+
+**Verification.** A full runner-driven run on this revision:
+
+```
+pnpm test:integration   → Test Suites: 22 passed, 22 total
+                          Tests:       349 passed, 349 total
+                          demo-seed.spec: 8 passed
+                          exit 0
+pnpm typecheck          → clean
+```
+
+The earlier instrumented run of the same revision, before this fix, is kept here as
+the contrast: 343/349 with the six failures all `stale-signatures` (the 34-minute-old
+`28196` set was *not* yet loaded when `submissions` and `publications` constructed
+their scanners), and `audit-export` failing as above.
+
 
 ## Live: deploy and first export (VPS, revision `0cae5dd71725`)
 
