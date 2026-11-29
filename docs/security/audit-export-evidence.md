@@ -315,7 +315,7 @@ What this does **not** yet prove:
 - **UptimeRobot is not evidenced at all.** No monitor exists; the public HTTPS check
   currently relies on `aegis monitor`'s own `https` check, which runs *on* the host it
   is checking and therefore cannot detect a total host outage. The row in
-  [provider-record.md](provider-record.md) still reads "accounts not yet created" and
+  [provider-record.md](provider-record.md) records UptimeRobot as not yet created and
   must be corrected from the owner's dashboard.
 
 ### Remaining owner steps
