@@ -143,13 +143,14 @@ refreshed to `28194`, which is that same 60-hour-old build, and the vendor's
 `current.cvd.clamav.net` record still publishes `28194` as newest. Consequences while
 it lasts, all correct behaviour:
 
-- `integration` and `browser` fail at the freshness gate before any suite runs, so CI
-  currently provides **no** ClamAV-dependent coverage on any branch, `master`
-  included (`46017761224`).
+- `integration` and `browser` failed at the freshness gate before any suite ran, so
+  CI provided **no** ClamAV-dependent coverage on any branch while the outage lasted,
+  `master` included (`46017761224`).
 - The VPS monitor keeps failing `scanner-signatures`, and uploads are refused
   fail-closed.
-- `master` merged #29 (PR #50) with these two jobs red, on the owner's approval;
-  `master` is still red for the same reason.
+- `master` merged #29 (PR #50) with these two jobs red, on the owner's approval.
+  `master` has not re-run since; its last run (`98558418`, 27 November) failed on the
+  same two jobs for the same reason.
 
 Not weakened to get green: the 48-hour gate is the control that makes the
 clean/EICAR evidence mean something, and the application refuses uploads with the
@@ -198,6 +199,24 @@ the contrast: 343/349 with the six failures all `stale-signatures` (the 34-minut
 `28196` set was *not* yet loaded when `submissions` and `publications` constructed
 their scanners), and `audit-export` failing as above.
 
+### CI green (`a6723ea`, run `46319853828`)
+
+The fixed spec plus the refreshable signature set made every job pass for the first
+time on this branch:
+
+| Job | Result |
+| --- | --- |
+| `unit` | success |
+| `integration` | success |
+| `browser` | success |
+| `scan` | success |
+| `images` | success (build plus the four-image Trivy scan; it also runs the deploy step only on a `demo-*` tag, so it built and scanned without deploying) |
+
+That is the complete `ci` workflow, not a subset, and the first time all five have
+passed together on this branch. `images` is gated on the other four (`needs:`), which
+is why it read `skipped` on every earlier run. `master` was red on `integration` and
+`browser` for three days (`46017761224`, 27 November) and is not made green by this
+branch; it picks the fix up when this branch merges.
 
 ## Live: deploy and first export (VPS, revision `0cae5dd71725`)
 
