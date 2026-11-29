@@ -425,10 +425,15 @@ describe('mandatory MFA through Nest and real PostgreSQL', () => {
       '1234567',
     ])
       expect((await factor(recipient, value)).status).toBe(403);
-    expect((await factor(recipient, code(fixture.secret, 1))).status).toBe(201);
+    // Pin the accepted value instead of regenerating it below: `code()` follows
+    // the wall clock, so a later call can land in the next 30-second step and
+    // produce a *fresh* valid code. The replay check must reuse this exact
+    // string, which is what "already-used" means.
+    const used = code(fixture.secret, 1);
+    expect((await factor(recipient, used)).status).toBe(201);
     const replay = await login(fixture.email);
     expect((await factor(replay, code(fixture.secret))).status).toBe(403);
-    expect((await factor(replay, code(fixture.secret, 1))).status).toBe(403);
+    expect((await factor(replay, used)).status).toBe(403);
     await replay.browser.get('/api/learning').expect(403);
   });
 
