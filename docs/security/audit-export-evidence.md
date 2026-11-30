@@ -281,7 +281,9 @@ is recorded here because the branch head is only green when all four are.
 
 All five jobs pass — `unit`, `integration`, `browser`, `scan`, `images` — with the
 integration job reporting 349/349 tests and the queue probe `PASS`. `mergeable:
-MERGEABLE`, `mergeStateStatus: CLEAN`.
+MERGEABLE`, `mergeStateStatus: CLEAN`. Documentation-only commits made after it were
+green on the same five jobs, so the branch carries no failing code at any point after
+that run.
 
 ## Live: deploy and first export (VPS, revision `0cae5dd71725`)
 
