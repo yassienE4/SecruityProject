@@ -259,6 +259,30 @@ Verified with 5 isolated probe runs, then the full runner: 22/22 suites, 349/349
 tests, demo-seed 8/8, exit 0, probe passing. `check-queue.ts` was identical to
 `master` before this change, so `master` carries the same masked diagnostic.
 
+### A fourth budget, in the browser suite (`794577a`)
+
+`46333939604` failed `browser` on `invitation.spec.ts` with the password field still
+`disabled`: the activation form only enables once the client component has read the
+fragment token, and the default expect budget is 5 s on a stack that compiles routes on
+demand behind the edge. The same run passed on retry, and the spec passes locally, so
+this is a budget rather than a broken control. `page.goto` is now awaited and its
+status asserted — a failed navigation is reported as such instead of as a disabled
+field — and the readiness wait gets 20 s, the budget this file already uses for one
+local mail round trip. The field must still become enabled, the fragment must still be
+cleared and the path must still be `/activate`.
+
+That is the fourth test-side timing defect this branch has surfaced, all in code this
+ticket does not change, and none of them relaxed a control: the fixes are a
+wall-clock-following TOTP helper, a double close that hid its own timeout, a close
+deadline with under a second of margin, and a 5 s wait for a dev-server compile. Each
+is recorded here because the branch head is only green when all four are.
+
+### Final green run (`794577a`, `46337325311`)
+
+All five jobs pass — `unit`, `integration`, `browser`, `scan`, `images` — with the
+integration job reporting 349/349 tests and the queue probe `PASS`. `mergeable:
+MERGEABLE`, `mergeStateStatus: CLEAN`.
+
 ## Live: deploy and first export (VPS, revision `0cae5dd71725`)
 
 Before deploying, a backup run succeeded (snapshot `5340ff96`, files 41). The
