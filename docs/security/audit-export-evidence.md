@@ -233,6 +233,32 @@ three consecutive isolated runs, and `46323684081` is green on all five jobs. Th
 recorded because it is a real flake on the branch head, not because it weakens any
 claim of this ticket.
 
+### A third defect of the same kind: the queue probe hid its own timeout (`5ace823`)
+
+`46325403575` then failed `integration` twice with **no test failures at all** —
+`349/349` passed, and the runner's queue probe exited 1 with `All queue probe
+resources must close`. That assertion was the messenger, not the fault.
+
+The probe races `worker.close()` against a 12 s deadline because the database is
+paused at that point. When the deadline won, the `worker` handle was still set, so
+`finally` called `close()` a second time; closing an already-closed pool rejects with
+`Called end on pool more than once`, and that rejection replaced the timeout message.
+The probe was built to report a close that outlived its budget and could not say so.
+
+The real fault is a thin margin: under a paused database the worker waits up to 6 s
+for in-flight dispatch and then up to 5 s in pg-boss's graceful stop — 11 s worst
+case, **measured at 9.85 s** in three local runs — so 12 s was under a second of
+slack. The fix closes the worker once, names each resource so a leak says which one,
+never prints a rejection reason (it can carry a connection string), and raises the
+deadline to 20 s, which is the worker's own budget plus margin rather than a second
+opinion about it. No assertion was relaxed: forcing the constant to 2 s now fails with
+`Worker shutdown exceeded outage deadline`, the message the probe always meant to
+print.
+
+Verified with 5 isolated probe runs, then the full runner: 22/22 suites, 349/349
+tests, demo-seed 8/8, exit 0, probe passing. `check-queue.ts` was identical to
+`master` before this change, so `master` carries the same masked diagnostic.
+
 ## Live: deploy and first export (VPS, revision `0cae5dd71725`)
 
 Before deploying, a backup run succeeded (snapshot `5340ff96`, files 41). The
