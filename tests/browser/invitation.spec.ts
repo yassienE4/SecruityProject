@@ -47,8 +47,16 @@ async function activationLink(request: APIRequestContext, email: string) {
 }
 
 async function openActivation(page: Page, link: string) {
-  await page.goto(link);
-  await expect(page.getByLabel('New password')).toBeEnabled();
+  const response = await page.goto(link);
+  expect(response?.status(), 'Activation page must load').toBe(200);
+  // The form stays disabled until the client component reads the fragment
+  // token, and this stack compiles routes on demand behind the edge, so a 5 s
+  // default expect timeout is a bet on the dev server rather than a statement
+  // about the control. The rest of this file already budgets 20 s for one
+  // local round trip.
+  await expect(page.getByLabel('New password')).toBeEnabled({
+    timeout: 20000,
+  });
   await expect.poll(() => new URL(page.url()).hash === '').toBe(true);
   expect(new URL(page.url()).pathname).toBe('/activate');
 }
