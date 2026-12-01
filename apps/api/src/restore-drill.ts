@@ -35,6 +35,12 @@ export type DrillTimeline = {
     where: string;
     synthetic: boolean;
     keysAndAccessPresent: boolean;
+    /**
+     * False when the exercise stopped at the data path (restore, hold, reconcile,
+     * checks) and never started the application. The RTO is then not a time to
+     * service. Absent means true.
+     */
+    serviceStarted?: boolean;
   };
 };
 
@@ -100,6 +106,10 @@ export function measureDrill(
   if (!timeline.environment.keysAndAccessPresent)
     notes.push(
       'Keys or access were not available at the declared start; the RTO is not the conditional four-hour figure.',
+    );
+  if (timeline.environment.serviceStarted === false)
+    notes.push(
+      'No service was started; the RTO covers the data path only and is not a time to verified service.',
     );
   if (timeline.environment.synthetic)
     notes.push(

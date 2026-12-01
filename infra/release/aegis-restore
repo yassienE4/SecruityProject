@@ -25,15 +25,18 @@
 # recovery workflow. Nothing here re-enables an account.
 #
 # Required environment: AEGIS_RESTORE_OPERATOR (the name of the person running this;
-# the confirmer must be someone else). AEGIS_RESTORE_WHERE describes the host for the
-# evidence record. Credentials and passphrases arrive on stdin and are never echoed.
+# the confirmer must be someone else). `report` also needs AEGIS_RESTORE_KEYS_PRESENT
+# (1 only if the bundle, passphrase, provider access and operator were all available
+# at the declared start) and AEGIS_RESTORE_WHERE (the host, for the evidence record).
+# AEGIS_RESTORE_REAL=1 marks a restore of real data, which this software cannot
+# confirm: real accounts then stay held. Credentials and passphrases arrive on stdin
+# and are never echoed.
 set -euo pipefail
 umask 077
 ROOT=${AEGIS_DATA_ROOT:-/srv/aegis-data}
 WORK=$ROOT/restore
 STAGE=$WORK/stage
 SECRETS=$ROOT/secrets
-HERE=$(dirname "$(readlink -f "$0")")
 [ "$(id -u)" = 0 ] || { echo 'refused: run as root' >&2; exit 1; }
 
 utc() { date -u +%Y-%m-%dT%H:%M:%SZ; }
@@ -112,7 +115,9 @@ cmd_unseal() {
   [ ! -e "$SECRETS/keyring.json" ] || { echo 'refused: a keyring already exists on this host' >&2; exit 1; }
   [ ! -e "$SECRETS/restic.pass" ] || { echo 'refused: a restic password already exists on this host' >&2; exit 1; }
   IFS= read -r passphrase || [ -n "$passphrase" ]
-  work=$(mktemp -d /run/aegis-bundle.XXXXXX); trap 'rm -rf "$work"' EXIT
+  work=$(mktemp -d /run/aegis-bundle.XXXXXX)
+  # Expanded now: a trap that read the local variable later would find it gone.
+  trap "rm -rf '$work'" EXIT
   gpg --batch --quiet --decrypt --pinentry-mode loopback --passphrase-fd 3 "$bundle" 3<<<"$passphrase" >"$work/bundle.tar"
   unset passphrase
   # Exactly the four members `aegis backup bundle` writes, and nothing else, so a
@@ -134,17 +139,23 @@ cmd_credentials() {
   [ -f "$WORK/repository" ] || { echo 'refused: unseal the recovery bundle first' >&2; exit 1; }
   [ ! -e "$SECRETS/backup.env" ] || { echo 'refused: backup.env already exists' >&2; exit 1; }
   IFS= read -r key_id || [ -n "$key_id" ]; IFS= read -r app_key || [ -n "$app_key" ]
+  # The file is sourced by the other commands, so only plain key characters are allowed.
+  [[ $key_id =~ ^[A-Za-z0-9]{8,64}$ && $app_key =~ ^[A-Za-z0-9/+_.-]{16,128}$ ]] ||
+    { echo 'refused: the key ID or application key has unexpected characters' >&2; exit 1; }
   { cat "$WORK/repository"
     printf 'AWS_ACCESS_KEY_ID=%s\nAWS_SECRET_ACCESS_KEY=%s\n' "$key_id" "$app_key"; } >"$SECRETS/backup.env"
   unset key_id app_key
-  load_repository
-  restic cat config >/dev/null
+  # A key that does not open the repository must not leave a file that blocks a retry.
+  if ! ( load_repository && restic cat config >/dev/null ); then
+    rm -f "$SECRETS/backup.env"; echo 'refused: the repository did not open' >&2; exit 1
+  fi
   echo 'repository opened with the recovered password'
 }
 
 cmd_fetch() {
   local selector=${1:-latest} target found id
   load_repository
+  [ ! -e "$WORK/restore-id" ] || { echo 'refused: the restore is already held; staging is evidence now' >&2; exit 1; }
   # Staging is rebuilt from scratch: a half-extracted earlier attempt must never
   # be mistaken for a verified snapshot.
   rm -rf "$STAGE" "$WORK/extract"; install -d -m 0700 "$WORK/extract"
@@ -168,11 +179,12 @@ cmd_load() {
   # Restore only into an empty database: loading over live data would be a merge.
   tables=$(psql_db -c "SELECT count(*) FROM information_schema.tables WHERE table_schema IN ('public','pgboss')")
   [ "$tables" = 0 ] || { echo 'refused: the database is not empty' >&2; exit 1; }
-  # Run as the bootstrap superuser so the dump's owner and grant statements apply.
-  aegis compose exec -T postgres pg_restore -U aegis_bootstrap -d aegis_local --exit-on-error <"$STAGE/database.dump"
+  # Checked before anything is loaded, so a refusal never leaves a half-restored host.
   install -d -m 0700 -o 10001 -g 10001 "$ROOT/app/private-files"
   [ -z "$(find "$ROOT/app/private-files" -mindepth 1 -print -quit)" ] ||
     { echo 'refused: the private-files directory is not empty' >&2; exit 1; }
+  # Run as the bootstrap superuser so the dump's owner and grant statements apply.
+  aegis compose exec -T postgres pg_restore -U aegis_bootstrap -d aegis_local --exit-on-error <"$STAGE/database.dump"
   if [ -n "$(find "$STAGE/files" -mindepth 1 -print -quit)" ]; then
     cp -a --no-preserve=ownership "$STAGE/files/." "$ROOT/app/private-files/"
     chown -R 10001:10001 "$ROOT/app/private-files"; find "$ROOT/app/private-files" -type f -exec chmod 0600 {} +
@@ -188,16 +200,20 @@ cmd_migrate() {
 }
 
 cmd_hold() {
-  local output
+  local output id real=${AEGIS_RESTORE_REAL:-0}
   require_volume; operator
   [ ! -e "$WORK/restore-id" ] || { echo 'refused: this restore is already held' >&2; exit 1; }
-  # `--synthetic-only` is the truth for this demonstration: no real account exists.
-  # A real restore omits it, and the confirmation step then refuses by design.
   local flags=(--dir /restore/stage --operator "$AEGIS_RESTORE_OPERATOR")
-  [ "${AEGIS_RESTORE_REAL:-0}" = 1 ] || flags+=(--synthetic-only)
-  output=$(tool hold "${flags[@]}")
+  # Synthetic is a statement of fact about the data, so it is recorded with the restore
+  # and read back by `report`. A real restore omits the flag and is then unconfirmable.
+  [ "$real" = 1 ] || flags+=(--synthetic-only)
+  output=$(tool hold "${flags[@]}") || { printf '%s\n' "$output" >&2; exit 1; }
   printf '%s\n' "$output"
-  printf '%s' "$output" | python3 -I -c 'import json,sys; print(json.loads(sys.stdin.read().strip().splitlines()[-1])["restoreId"])' >"$WORK/restore-id"
+  id=$(printf '%s' "$output" | python3 -I -c 'import json,sys; print(json.loads(sys.stdin.read().strip().splitlines()[-1])["restoreId"])')
+  [[ $id =~ ^[0-9a-f-]{36}$ ]] || { echo 'refused: no restore id was reported' >&2; exit 1; }
+  # Written last and atomically: an empty file would block every retry.
+  echo "$real" >"$WORK/real"
+  printf '%s\n' "$id" >"$WORK/restore-id.tmp" && mv "$WORK/restore-id.tmp" "$WORK/restore-id"
 }
 
 cmd_reconcile() {
@@ -209,6 +225,7 @@ cmd_reconcile() {
 cmd_confirm() {
   local manifest=${1:?manifest} signature=${2:?signature} key=${3:?trusted public key}
   require_volume
+  [ -f "$WORK/restore-id" ] || { echo 'refused: hold and reconcile the restore first' >&2; exit 1; }
   install -d -m 0700 "$WORK/confirm"
   install -m 0600 "$manifest" "$WORK/confirm/manifest.json"
   install -m 0600 "$signature" "$WORK/confirm/manifest.sig"
@@ -229,7 +246,11 @@ cmd_serve() {
 cmd_report() {
   require_volume
   [ -f "$WORK/declared" ] || { echo 'refused: nothing was declared' >&2; exit 1; }
-  python3 -I - "$WORK" "${AEGIS_RESTORE_WHERE:-unspecified host}" "${AEGIS_RESTORE_KEYS_PRESENT:-1}" >"$WORK/timeline.json" <<'PY'
+  # Not defaulted: whether the keys and access were really waiting at the start decides
+  # whether the four-hour figure applies, so the operator has to say.
+  [[ ${AEGIS_RESTORE_KEYS_PRESENT:-} =~ ^[01]$ ]] ||
+    { echo 'refused: set AEGIS_RESTORE_KEYS_PRESENT to 1 or 0' >&2; exit 1; }
+  python3 -I - "$WORK" "${AEGIS_RESTORE_WHERE:?set AEGIS_RESTORE_WHERE to describe the host}" "$AEGIS_RESTORE_KEYS_PRESENT" >"$WORK/timeline.json" <<'PY'
 import json, os, sys
 work, where, keys = sys.argv[1:4]
 def read(name):
@@ -241,7 +262,8 @@ print(json.dumps({
     "consistencyPoint": meta["consistency_point"],
     "phases": [json.loads(line) for line in open(os.path.join(work, "phases.jsonl")) if line.strip()],
     "serviceVerifiedAt": read("verified"),
-    "environment": {"where": where, "synthetic": True, "keysAndAccessPresent": keys == "1"},
+    "environment": {"where": where, "synthetic": read("real") != "1",
+                    "keysAndAccessPresent": keys == "1", "serviceStarted": read("verified") is not None},
 }, indent=1))
 PY
   tool measure --timeline /restore/timeline.json

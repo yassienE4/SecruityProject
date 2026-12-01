@@ -166,6 +166,7 @@ export async function readOffHostEvents(
   store: ObjectStore,
   keyring: Keyring,
   prefix = auditExportPrefix,
+  options: { consistencyPoint?: Date; lookbackMinutes?: number } = {},
 ): Promise<OffHostRead> {
   const bySequence = new Map<number, ExportedObject>();
   for (const key of await store.list(prefix)) {
@@ -180,6 +181,9 @@ export async function readOffHostEvents(
     }
     bySequence.set(sequence, entry);
   }
+  // No off-host record at all is not "nothing happened": it is no independent
+  // authority, so the restore is refused rather than reconciled against nothing.
+  if (bySequence.size === 0) throw new RestoreError('off-host-empty');
   const verification = verifyExport([...bySequence.values()], keyring);
   if (!verification.ok)
     throw new RestoreError(
@@ -225,6 +229,19 @@ export async function readOffHostEvents(
         createdAt: new Date(row.createdAt),
       });
     }
+  }
+  // An export that stops before the backup cannot speak about what came after it.
+  // This does not detect a tail removed beyond what the restored copy knew; the
+  // report's limitations say so.
+  if (options.consistencyPoint) {
+    const newest = events.reduce(
+      (latest, event) => Math.max(latest, event.createdAt.getTime()),
+      0,
+    );
+    const earliest =
+      options.consistencyPoint.getTime() -
+      (options.lookbackMinutes ?? 60) * 60_000;
+    if (newest < earliest) throw new RestoreError('off-host-behind-restore');
   }
   return {
     events,
@@ -301,6 +318,7 @@ const limitations = [
   'Only revocations recorded in the verified off-host audit chain are replayed; a revocation that left no off-host record cannot be re-derived.',
   'Accepted-file erasures are exported as counts without identifiers and cannot be replayed individually.',
   'Replayed events include only those whose id is absent from the restored audit table.',
+  'A tail of the off-host chain removed beyond what the restored database already knew is not detectable by comparison; the chain checks cover the restored prefix and internal linkage.',
   'The confirmer’s independence is asserted by a separately held signing key; it is not proven by this software.',
 ];
 
@@ -394,6 +412,16 @@ export async function reconcileRevocations(
   const client = await database.connect();
   try {
     await client.query('BEGIN');
+    // A sealed report is what a confirmer signs; replaying again after the seal
+    // would change state the digest does not cover.
+    const sealed = await one<{ report_sha256: string | null }>(
+      client,
+      'SELECT report_sha256 FROM restore_run WHERE id = $1::uuid FOR UPDATE',
+      [input.restoreId],
+    );
+    if (!sealed) throw new RestoreError('not-found');
+    if (sealed.report_sha256)
+      throw new RestoreError('confirmation-invalid', ['already-sealed']);
     const local = await client.query<{ id: string }>(
       'SELECT id FROM audit_event WHERE created_at >= $1',
       [new Date(earliest)],
@@ -517,14 +545,23 @@ function canonical(value: unknown): string {
 export const reportDigest = (report: ReconciliationReport) =>
   createHash('sha256').update(canonical(report)).digest('hex');
 
+/** Obligations a report could not resolve; any makes the restore unconfirmable. */
+export function openObligations(report: ReconciliationReport) {
+  return (
+    report.unresolved +
+    Object.values(report.unmapped).reduce((a, b) => a + b, 0)
+  );
+}
+
 export async function sealReport(
   database: Queryable,
   report: ReconciliationReport,
 ): Promise<string> {
   const digest = reportDigest(report);
-  await database.query('SELECT restore_seal_report($1::uuid, $2)', [
+  await database.query('SELECT restore_seal_report($1::uuid, $2, $3::int)', [
     report.restoreId,
     digest,
+    openObligations(report),
   ]);
   return digest;
 }
@@ -573,15 +610,22 @@ export async function confirmRestore(
       synthetic_only: boolean;
       operator_name: string;
       report_sha256: string | null;
+      open_obligations: number | null;
       reconciled_at: Date | null;
     }>(
       client,
-      `SELECT synthetic_only, operator_name, report_sha256, reconciled_at
+      `SELECT synthetic_only, operator_name, report_sha256, open_obligations, reconciled_at
        FROM restore_run WHERE id = $1::uuid FOR UPDATE`,
       [input.restoreId],
     );
     if (!run) throw new RestoreError('not-found');
     if (!run.report_sha256) throw new RestoreError('not-sealed');
+    // Checked here for a clear refusal; `restore_confirm` enforces it again, so
+    // no caller can confirm a report that still has open obligations.
+    if ((run.open_obligations ?? 1) > 0)
+      throw new RestoreError('unresolved-obligations', [
+        `open-obligations:${run.open_obligations}`,
+      ]);
     if (run.reconciled_at)
       throw new RestoreError('confirmation-invalid', ['already-confirmed']);
     if (!run.synthetic_only)
@@ -778,18 +822,22 @@ export async function heldStateFindings(
 ): Promise<HeldStateReport> {
   const result = await database.query<Record<string, number>>(`SELECT
     (SELECT count(*)::int FROM user_account account
-       WHERE account.status = 'ACTIVE' AND NOT EXISTS (
+       WHERE account.status = 'ACTIVE'
+         AND account.created_at < (SELECT max(restored_at) FROM restore_run) AND NOT EXISTS (
          SELECT 1 FROM restore_hold hold
          WHERE hold.user_id = account.id AND hold.released_at IS NOT NULL)) AS "activeWithoutRelease",
     (SELECT count(*)::int FROM user_account account
-       WHERE account.status <> 'CLOSED' AND account.password_hash IS NOT NULL AND NOT EXISTS (
+       WHERE account.status <> 'CLOSED' AND account.password_hash IS NOT NULL
+         AND account.created_at < (SELECT max(restored_at) FROM restore_run) AND NOT EXISTS (
          SELECT 1 FROM restore_hold hold
          WHERE hold.user_id = account.id AND hold.released_at IS NOT NULL)) AS "restoredPasswords",
     (SELECT count(*)::int FROM session
        WHERE (sess::jsonb ? 'authenticatedMfa') OR (sess::jsonb ? 'mfaPending')) AS "authenticatedSessions",
-    (SELECT count(*)::int FROM totp_factor factor WHERE NOT EXISTS (
-       SELECT 1 FROM restore_hold hold
-       WHERE hold.user_id = factor.user_id AND hold.released_at IS NOT NULL)) AS "restoredFactors",
+    (SELECT count(*)::int FROM totp_factor factor
+       JOIN user_account owner ON owner.id = factor.user_id
+       WHERE owner.created_at < (SELECT max(restored_at) FROM restore_run) AND NOT EXISTS (
+         SELECT 1 FROM restore_hold hold
+         WHERE hold.user_id = factor.user_id AND hold.released_at IS NOT NULL)) AS "restoredFactors",
     (SELECT count(*)::int FROM action_token token
        WHERE token.consumed_at IS NULL AND token.created_at < (SELECT max(restored_at) FROM restore_run)) AS "restoredOpenTokens",
     (SELECT count(*)::int FROM notification

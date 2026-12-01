@@ -33,6 +33,7 @@ KEYRING=$ROOT/secrets/keyring.json
 [ "$(id -u)" = 0 ] || { echo 'refused: run as root' >&2; exit 1; }
 mountpoint -q "$ROOT" && [ -f "$ROOT/.aegis-volume" ] || { echo 'refused: volume locked' >&2; exit 1; }
 docker image inspect "$IMAGE" >/dev/null 2>&1 || { echo "refused: no image $IMAGE" >&2; exit 1; }
+[ "$(stat -c %a "$CONF")" = 600 ] || { echo "refused: $CONF must be 0600" >&2; exit 1; }
 [ -d "/opt/aegis/releases/$REV" ] || { echo "refused: no release directory for $REV" >&2; exit 1; }
 
 cleanup() {
@@ -66,34 +67,55 @@ export RESTIC_PASSWORD_FILE=$ROOT/secrets/restic.pass RESTIC_CACHE_DIR=$SCRATCH/
   { echo 'refused: not a B2 S3 repository' >&2; exit 1; }
 ENDPOINT=${BASH_REMATCH[1]} REGION=${BASH_REMATCH[2]} BUCKET=${BASH_REMATCH[3]}
 
-# Scratch credentials: never the live ones.
+# Scratch credentials: never the live ones. They travel in a 0600 file, not on a
+# command line, where `ps` and `docker inspect` would show them.
 rand() { openssl rand -hex 24; }
 BOOTSTRAP=$(rand) MIGRATOR=$(rand) API=$(rand) WORKER=$(rand)
 KEY_TOKEN=$(openssl rand -hex 32)
+cat >"$SCRATCH/pg.env" <<EOF
+POSTGRES_USER=aegis_bootstrap
+POSTGRES_PASSWORD=$BOOTSTRAP
+POSTGRES_DB=aegis_local
+MIGRATOR_DB_PASSWORD=$MIGRATOR
+API_DB_PASSWORD=$API
+WORKER_DB_PASSWORD=$WORKER
+EOF
+cat >"$SCRATCH/tool.env" <<EOF
+APP_MODE=synthetic-release
+NODE_ENV=production
+API_PORT=3001
+APP_ORIGIN=https://rehearsal.invalid
+TRUSTED_PROXY_ADDRESSES=172.30.20.10
+AEGIS_EDGE_TOKEN=$KEY_TOKEN
+AEGIS_DATA_ROOT=/srv/aegis-data
+AEGIS_KEYRING_FILE=/run/aegis/keys/keyring.json
+AEGIS_STORAGE_GUARD=verify
+AEGIS_SYNTHETIC_DEMO=1
+DATABASE_URL=postgresql://aegis_api:$API@postgres:5432/aegis_local
+WORKER_DATABASE_URL=postgresql://aegis_worker:$WORKER@postgres:5432/aegis_local
+MIGRATION_DATABASE_URL=postgresql://aegis_migrator:$MIGRATOR@postgres:5432/aegis_local
+EOF
 
 docker network create "$NETWORK" >/dev/null
 docker run -d --name "$PG" --network "$NETWORK" --network-alias postgres \
   --cap-drop ALL --cap-add CHOWN --cap-add DAC_OVERRIDE --cap-add FOWNER --cap-add SETGID --cap-add SETUID \
   --security-opt no-new-privileges:true --memory 1536m --shm-size 256m \
   --tmpfs /var/lib/postgresql:rw --tmpfs /run/postgresql:rw \
-  -e POSTGRES_USER=aegis_bootstrap -e POSTGRES_PASSWORD="$BOOTSTRAP" -e POSTGRES_DB=aegis_local \
-  -e MIGRATOR_DB_PASSWORD="$MIGRATOR" -e API_DB_PASSWORD="$API" -e WORKER_DB_PASSWORD="$WORKER" \
+  --env-file "$SCRATCH/pg.env" \
   -v "/opt/aegis/releases/$REV/infra/local/init-database.sql:/docker-entrypoint-initdb.d/010-roles.sql:ro" \
   "$PG_IMAGE" >/dev/null
-for _ in $(seq 1 60); do
-  docker exec "$PG" pg_isready -h 127.0.0.1 -U aegis_bootstrap -d aegis_local >/dev/null 2>&1 && break; sleep 1
+ready=false
+for _ in $(seq 1 90); do
+  docker exec "$PG" pg_isready -h 127.0.0.1 -U aegis_bootstrap -d aegis_local >/dev/null 2>&1 && { ready=true; break; }
+  sleep 1
 done
+$ready || { echo 'refused: the scratch database did not become ready' >&2; exit 1; }
 sleep 2
 
 tool() { # one-shot restore tool on the scratch network, application user, no live mounts but the keyring
   docker run --rm -i --network "$NETWORK" --user 10001:10001 --read-only --cap-drop ALL \
     --security-opt no-new-privileges:true --tmpfs /tmp:rw,size=256m --memory 1g \
-    -e APP_MODE=synthetic-release -e NODE_ENV=production -e API_PORT=3001 -e APP_ORIGIN=https://rehearsal.invalid \
-    -e TRUSTED_PROXY_ADDRESSES=172.30.20.10 -e AEGIS_EDGE_TOKEN="$KEY_TOKEN" -e AEGIS_DATA_ROOT=/srv/aegis-data \
-    -e AEGIS_KEYRING_FILE=/run/aegis/keys/keyring.json -e AEGIS_STORAGE_GUARD=verify -e AEGIS_SYNTHETIC_DEMO=1 \
-    -e "DATABASE_URL=postgresql://aegis_api:$API@postgres:5432/aegis_local" \
-    -e "WORKER_DATABASE_URL=postgresql://aegis_worker:$WORKER@postgres:5432/aegis_local" \
-    -e "MIGRATION_DATABASE_URL=postgresql://aegis_migrator:$MIGRATOR@postgres:5432/aegis_local" \
+    --env-file "$SCRATCH/tool.env" \
     -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY -e AEGIS_AUDIT_EXPORT_ENDPOINT \
     -e AEGIS_AUDIT_EXPORT_REGION -e AEGIS_AUDIT_EXPORT_BUCKET \
     -e AEGIS_RESTORE_SNAPSHOT_ID -e AEGIS_RESTORE_OPERATOR \
@@ -121,7 +143,8 @@ fetch() {
   printf '%s' "$id" >"$SCRATCH/snapshot-id"
 }
 phase fetch fetch
-export AEGIS_RESTORE_SNAPSHOT_ID=$(cat "$SCRATCH/snapshot-id")
+AEGIS_RESTORE_SNAPSHOT_ID=$(cat "$SCRATCH/snapshot-id")
+export AEGIS_RESTORE_SNAPSHOT_ID
 
 verify_out=$(restore_tool verify --dir /restore/stage || true)
 result 'newest real snapshot verifies (hashes, completeness, keys)' true \
@@ -131,21 +154,27 @@ AGE=$(printf '%s' "$verify_out" | field ageHours)
 echo "     consistency point $POINT, age ${AGE}h at rehearsal start"
 
 # --- negative controls on a copy: corrupt, missing, extra, stale ------------------------
-control() { # name expected-finding mutate-command
+control() { # name expected-finding mutate-function [argument]
   rm -rf "$SCRATCH/restore/bad"; cp -a "$SCRATCH/restore/stage" "$SCRATCH/restore/bad"
-  ( cd "$SCRATCH/restore/bad" && eval "$3" ); chown -R 10001:10001 "$SCRATCH/restore/bad"
+  ( cd "$SCRATCH/restore/bad" && "$3" "${4:-}" ); chown -R 10001:10001 "$SCRATCH/restore/bad"
   local out; out=$(restore_tool verify --dir /restore/bad || true)
   result "$1" "$2" "$(printf '%s' "$out" | python3 -I -c 'import json,sys; d=json.loads(sys.stdin.read().strip().splitlines()[-1]); print(d["findings"][0]["code"] if d["findings"] else "accepted")')"
   rm -rf "$SCRATCH/restore/bad"
 }
+drop_file() { rm -- "files/$1"; }
+corrupt_file() { printf '\000' | dd of="files/$1" bs=1 seek=0 conv=notrunc status=none; }
+add_file() { head -c 64 /dev/urandom >"files/$1"; }
+append_dump() { printf x >>database.dump; }
+append_manifest() { printf '%s\t%s\t1\n' "$1" "$(openssl rand -hex 32)" >>manifest.tsv; }
 FIRST=$(head -1 "$SCRATCH/restore/stage/manifest.tsv" | cut -f1)
-if [ -n "$FIRST" ]; then
-  control 'a missing accepted file is refused' file-missing "rm files/$FIRST"
-  control 'a corrupted accepted file is refused' file-hash-mismatch "printf '\\000' | dd of=files/$FIRST bs=1 seek=0 conv=notrunc status=none"
-  control 'an extra, unnamed file is refused' file-unexpected "head -c 64 /dev/urandom >files/$(openssl rand -hex 24)"
+# The key comes from the repository, so it is validated before it names a path.
+if [[ $FIRST =~ ^[0-9a-f]{48}$ ]]; then
+  control 'a missing accepted file is refused' file-missing drop_file "$FIRST"
+  control 'a corrupted accepted file is refused' file-hash-mismatch corrupt_file "$FIRST"
+  control 'an extra, unnamed file is refused' file-unexpected add_file "$(openssl rand -hex 24)"
 fi
-control 'a replaced database dump is refused' database-hash-mismatch "printf 'x' >>database.dump"
-control 'an edited manifest is refused' manifest-hash-mismatch "printf '%s\\t%s\\t1\\n' $(openssl rand -hex 24) $(openssl rand -hex 32) >>manifest.tsv"
+control 'a replaced database dump is refused' database-hash-mismatch append_dump
+control 'an edited manifest is refused' manifest-hash-mismatch append_manifest "$(openssl rand -hex 24)"
 openssl rand -base64 48 >"$SCRATCH/wrong"
 result 'the wrong repository password cannot decrypt' refused \
   "$(outcome env RESTIC_PASSWORD_FILE="$SCRATCH/wrong" restic cat config)"
@@ -153,7 +182,9 @@ result 'the wrong repository password cannot decrypt' refused \
 # --- load into a scratch PostgreSQL with the real pg_restore -------------------------------
 load() {
   docker exec -i "$PG" pg_restore -U aegis_bootstrap -d aegis_local --exit-on-error <"$SCRATCH/restore/stage/database.dump"
-  cp -a --no-preserve=ownership "$SCRATCH/restore/stage/files/." "$SCRATCH/files/" 2>/dev/null || true
+  if [ -n "$(find "$SCRATCH/restore/stage/files" -mindepth 1 -print -quit)" ]; then
+    cp -a --no-preserve=ownership "$SCRATCH/restore/stage/files/." "$SCRATCH/files/"
+  fi
   chown -R 10001:10001 "$SCRATCH/files"
 }
 phase load load
@@ -202,7 +233,7 @@ PY
     --signature /restore/manifest.sig --trusted-public-key /restore/trusted.pem
 }
 phase confirm confirm
-result 'the restore is recorded as independently confirmed' 1 \
+result 'the confirmation path accepts a scratch-key manifest (self-signed: NOT independent)' 1 \
   "$(psql_scratch -c "SELECT count(*) FROM restore_run WHERE id = '$RESTORE_ID' AND reconciled_at IS NOT NULL")"
 result 'confirmation does not release any account' 0 \
   "$(psql_scratch -c "SELECT count(*) FROM restore_hold WHERE run_id = '$RESTORE_ID' AND released_at IS NOT NULL")"
@@ -210,17 +241,21 @@ result 'no account is ACTIVE after confirmation' 0 "$(psql_scratch -c "SELECT co
 
 consistency() { restore_tool consistency --files-dir /srv/aegis-data/private-files; }
 phase consistency consistency
-VERIFIED=$(utc)
+VERIFIED=$(utc)   # the data path is verified; no service is started in a rehearsal
 
 # --- measurement ------------------------------------------------------------------------------
 {
   printf '{"declaredAt":"%s","consistencyPoint":"%s","phases":[' "$DECLARED" "$POINT"
   (IFS=,; printf '%s' "${phases[*]}")
-  printf '],"serviceVerifiedAt":"%s","environment":{"where":"%s (rehearsal: live keys and credentials present, not a clean host)","synthetic":true,"keysAndAccessPresent":true}}\n' \
+  printf '],"serviceVerifiedAt":"%s","environment":{"where":"%s (rehearsal: live keys and credentials present, not a clean host)","synthetic":true,"keysAndAccessPresent":true,"serviceStarted":false}}\n' \
     "$VERIFIED" "$(hostname -s)"
 } >"$SCRATCH/restore/timeline.json"
 chown 10001:10001 "$SCRATCH/restore/timeline.json"
-restore_tool measure --timeline /restore/timeline.json || true
+# The measurement is the point of the exercise: a failure to measure is a failure.
+measure_out=$(restore_tool measure --timeline /restore/timeline.json || true)
+printf '%s\n' "$measure_out"
+result 'RPO and RTO were both measured' true \
+  "$(printf '%s' "$measure_out" | python3 -I -c 'import json,sys; d=json.loads(sys.stdin.read().strip().splitlines()[-1]); print(str(d["rpoHours"] is not None and d["rtoMinutes"] is not None).lower())')"
 
 echo "failures=$failures"
 [ "$failures" = 0 ]

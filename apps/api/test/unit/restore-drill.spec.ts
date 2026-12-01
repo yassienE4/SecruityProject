@@ -76,6 +76,17 @@ describe('restore drill measurement (RPO and RTO, #30)', () => {
     expect(notes).toMatch(/Keys or access were not available/);
   });
 
+  it('does not present a data-path-only exercise as a time to service', () => {
+    const result = measureDrill({
+      ...base,
+      environment: { ...base.environment, serviceStarted: false },
+    });
+    expect(result.notes.join(' ')).toMatch(/No service was started/);
+    expect(measureDrill(base).notes.join(' ')).not.toMatch(
+      /No service was started/,
+    );
+  });
+
   it('flags a verified service whose phases failed', () => {
     const result = measureDrill({
       ...base,

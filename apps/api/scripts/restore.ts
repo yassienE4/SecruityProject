@@ -140,7 +140,13 @@ async function main(command: string | undefined) {
         accessKeyId: required('AWS_ACCESS_KEY_ID'),
         secretAccessKey: required('AWS_SECRET_ACCESS_KEY'),
       });
-      const offHost = await readOffHostEvents(database, store, keyring);
+      const offHost = await readOffHostEvents(
+        database,
+        store,
+        keyring,
+        undefined,
+        { consistencyPoint: run.rows[0].consistency_point },
+      );
       const report = await reconcileRevocations(database, {
         restoreId,
         snapshotId: run.rows[0].snapshot_id,

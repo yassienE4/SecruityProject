@@ -308,6 +308,7 @@ describe('clean-host restore: hold, reconcile and release through HTTP and real 
     recoveringToken: string;
     privilegedRequestId: string;
     privacyRequestId: string;
+    erasureRequestId: string;
     enrollmentId: string;
     teachingId: string;
     offeringId: string;
@@ -363,6 +364,20 @@ describe('clean-host restore: hold, reconcile and release through HTTP and real 
          recorded_by, status, expires_at)
        VALUES ($1, $2, 'ACCESS', 'IN_PERSON', 'IN_PERSON_DESK', $3, 'PENDING_REVIEW', clock_timestamp() + interval '20 days')`,
       [world.privacyRequestId, world.student.userId, world.officer.userId],
+    );
+    // An erasure approved before the backup but not yet completed: a deletion
+    // obligation the restore must not lose.
+    world.erasureRequestId = randomUUID();
+    await source.admin.query(
+      `INSERT INTO privacy_request(id, subject_user_id, kind, verification_method, channel_reference,
+         recorded_by, status, expires_at)
+       VALUES ($1, $2, 'ERASURE', 'IN_PERSON', 'IN_PERSON_DESK', $3, 'PENDING_REVIEW', clock_timestamp() + interval '20 days')`,
+      [world.erasureRequestId, world.closee.userId, world.officer.userId],
+    );
+    await source.admin.query(
+      `UPDATE privacy_request SET status = 'APPROVED', reviewed_by = $2, decided_at = clock_timestamp(),
+         outcome = 'profile-access-closed', version = 1 WHERE id = $1`,
+      [world.erasureRequestId, world.authority.userId],
     );
     // The recovering account is in RECOVERY_HOLD already; a fresh account takes the
     // student role below so every case has an ordinary live session to lose.
@@ -787,6 +802,23 @@ describe('clean-host restore: hold, reconcile and release through HTTP and real 
     run.report = report;
   });
 
+  it('lets an erasure approved before the backup still be completed, once its account is closed', async () => {
+    // The replay closed the subject; completion is the safe direction and stays possible.
+    await restored.admin.query(
+      `UPDATE privacy_request SET status = 'COMPLETED', completed_at = clock_timestamp(), version = 2
+       WHERE id = $1`,
+      [world.erasureRequestId],
+    );
+    expect(
+      (
+        await restored.admin.query(
+          'SELECT status FROM privacy_request WHERE id = $1',
+          [world.erasureRequestId],
+        )
+      ).rows[0].status,
+    ).toBe('COMPLETED');
+  });
+
   it('is idempotent: a second replay changes nothing and applies nothing', async () => {
     const offHost = await readOffHostEvents(restored.admin, s3.store, keyring);
     const again = await reconcileRevocations(restored.admin, {
@@ -880,6 +912,66 @@ describe('clean-host restore: hold, reconcile and release through HTTP and real 
     expect(() => assertConfirmable(report)).toThrow(RestoreError);
     // The first restore's report, sealed before these events existed, stays clean.
     expect(() => assertConfirmable(run.report!)).not.toThrow();
+
+    // The refusal does not depend on the caller: once sealed, the database itself
+    // will not record a confirmation for a report with open obligations.
+    const digest = await sealReport(restored.admin, report);
+    await expect(
+      restored.admin.query('SELECT restore_confirm($1::uuid, $2, $3, $4)', [
+        second,
+        'Independent Confirmer',
+        digest,
+        'e'.repeat(64),
+      ]),
+    ).rejects.toThrow(/no open obligations/);
+    const bytes = Buffer.from(
+      JSON.stringify({
+        restoreId: second,
+        reportSha256: digest,
+        confirmerName: 'Independent Confirmer',
+        attestation: 'current-access-reconciled',
+        syntheticOnly: true,
+        issuedAt: new Date(Date.now() - 60_000).toISOString(),
+        expiresAt: new Date(Date.now() + 600_000).toISOString(),
+      }),
+    );
+    await expect(
+      confirmRestore(restored.admin, {
+        restoreId: second,
+        manifest: bytes,
+        signature: sign(null, bytes, pair.privateKey),
+        trustedPublicKey: pair.publicKey
+          .export({ type: 'spki', format: 'pem' })
+          .toString(),
+      }),
+    ).rejects.toMatchObject({ code: 'unresolved-obligations' });
+    // A sealed report is final: replaying again would change what the digest covers.
+    await expect(
+      reconcileRevocations(restored.admin, {
+        restoreId: second,
+        snapshotId: 'bbbbbbbbbbbb',
+        consistencyPoint: world.point,
+        offHost: await readOffHostEvents(restored.admin, s3.store, keyring),
+      }),
+    ).rejects.toMatchObject({ detail: ['already-sealed'] });
+  });
+
+  it('refuses an empty off-host store, and an export that stops before the backup', async () => {
+    const empty = await startFakeS3();
+    try {
+      await expect(
+        readOffHostEvents(restored.admin, empty.store, keyring),
+      ).rejects.toMatchObject({
+        code: 'off-host-empty',
+      });
+    } finally {
+      await empty.close();
+    }
+    await expect(
+      readOffHostEvents(restored.admin, s3.store, keyring, undefined, {
+        consistencyPoint: new Date(Date.now() + 30 * 86_400_000),
+      }),
+    ).rejects.toMatchObject({ code: 'off-host-behind-restore' });
   });
 
   // --- independent confirmation ---------------------------------------------------
@@ -1254,6 +1346,14 @@ describe('clean-host restore: hold, reconcile and release through HTTP and real 
         'SELECT count(DISTINCT run_id)::int AS count FROM restore_hold',
       ),
     ).toBe(2);
+  });
+
+  it('keeps the held-state check quiet about accounts created after the restore', async () => {
+    // Post-restore staff and the released account are legitimate and must not trip it.
+    expect(await heldStateFindings(restored.admin)).toMatchObject({
+      ok: true,
+      findings: [],
+    });
   });
 
   it('applies retention obligations to the restored copy', async () => {

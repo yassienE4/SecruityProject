@@ -26,13 +26,18 @@ CREATE TABLE restore_run (
   held_accounts integer NOT NULL DEFAULT 0 CHECK (held_accounts >= 0),
   -- Digest of the canonical reconciliation report; set once, before confirmation.
   report_sha256 char(64) CHECK (report_sha256 ~ '^[0-9a-f]{64}$'),
+  -- Obligations the report could not resolve (unreplayable revocations, erasure
+  -- completions with no findable subject), sealed with the digest. A restore with any
+  -- cannot be confirmed: the database refuses, whatever the caller does.
+  open_obligations integer CHECK (open_obligations >= 0),
   reconciled_at timestamptz,
   confirmer_name varchar(120),
   confirmation_sha256 char(64) CHECK (confirmation_sha256 ~ '^[0-9a-f]{64}$'),
   CHECK (consistency_point <= restored_at),
   CHECK ((reconciled_at IS NULL) = (confirmer_name IS NULL)),
   CHECK ((reconciled_at IS NULL) = (confirmation_sha256 IS NULL)),
-  CHECK (reconciled_at IS NULL OR report_sha256 IS NOT NULL)
+  CHECK ((report_sha256 IS NULL) = (open_obligations IS NULL)),
+  CHECK (reconciled_at IS NULL OR (report_sha256 IS NOT NULL AND open_obligations = 0))
 );
 
 -- Keyed by restore *and* account: restoring a backup that itself came from an
@@ -54,14 +59,15 @@ BEGIN
     RAISE EXCEPTION 'A restore record cannot be deleted';
   END IF;
   IF TG_OP = 'UPDATE' THEN
-    IF (to_jsonb(NEW) - ARRAY['held_accounts', 'report_sha256', 'reconciled_at',
-        'confirmer_name', 'confirmation_sha256'])
+    IF (to_jsonb(NEW) - ARRAY['held_accounts', 'report_sha256', 'open_obligations',
+        'reconciled_at', 'confirmer_name', 'confirmation_sha256'])
        IS DISTINCT FROM
-       (to_jsonb(OLD) - ARRAY['held_accounts', 'report_sha256', 'reconciled_at',
-        'confirmer_name', 'confirmation_sha256']) THEN
+       (to_jsonb(OLD) - ARRAY['held_accounts', 'report_sha256', 'open_obligations',
+        'reconciled_at', 'confirmer_name', 'confirmation_sha256']) THEN
       RAISE EXCEPTION 'A restore record is immutable';
     END IF;
-    IF OLD.report_sha256 IS NOT NULL AND NEW.report_sha256 IS DISTINCT FROM OLD.report_sha256 THEN
+    IF OLD.report_sha256 IS NOT NULL AND (NEW.report_sha256 IS DISTINCT FROM OLD.report_sha256
+        OR NEW.open_obligations IS DISTINCT FROM OLD.open_obligations) THEN
       RAISE EXCEPTION 'The reconciliation report is sealed once';
     END IF;
     IF OLD.reconciled_at IS NOT NULL THEN
@@ -123,7 +129,12 @@ GRANT EXECUTE ON FUNCTION restore_stale(timestamptz) TO aegis_api, aegis_worker;
 CREATE FUNCTION restore_stale_decision_guard() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
+  -- One exception, in the safe direction: an erasure already approved before the
+  -- backup may still be completed (its own guard requires the account to be closed),
+  -- so a deletion obligation is not lost by restoring.
   IF NEW.status IN ('APPROVED', 'COMPLETED') AND OLD.status IS DISTINCT FROM NEW.status
+     AND NOT (TG_TABLE_NAME = 'privacy_request' AND NEW.status = 'COMPLETED'
+              AND to_jsonb(NEW) ->> 'kind' = 'ERASURE')
      AND restore_stale((to_jsonb(OLD) ->> TG_ARGV[0])::timestamptz) THEN
     RAISE EXCEPTION 'A request recorded before a restore cannot be decided; record it again';
   END IF;
@@ -310,16 +321,16 @@ REVOKE ALL ON FUNCTION restore_hold_system(uuid) FROM PUBLIC;
 -- ---------------------------------------------------------------------------
 -- Independent confirmation, and release by the ordinary recovery path.
 -- ---------------------------------------------------------------------------
-CREATE FUNCTION restore_seal_report(p_run uuid, p_sha256 char(64)) RETURNS void
+CREATE FUNCTION restore_seal_report(p_run uuid, p_sha256 char(64), p_open integer) RETURNS void
 LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
 BEGIN
-  UPDATE restore_run SET report_sha256 = p_sha256
+  UPDATE restore_run SET report_sha256 = p_sha256, open_obligations = p_open
     WHERE id = p_run AND report_sha256 IS NULL AND reconciled_at IS NULL;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'The reconciliation report is already sealed or the restore is closed';
   END IF;
 END $$;
-REVOKE ALL ON FUNCTION restore_seal_report(uuid, char) FROM PUBLIC;
+REVOKE ALL ON FUNCTION restore_seal_report(uuid, char, integer) FROM PUBLIC;
 
 CREATE FUNCTION restore_confirm(
   p_run uuid, p_confirmer varchar, p_report_sha256 char(64), p_confirmation_sha256 char(64)
@@ -327,9 +338,10 @@ CREATE FUNCTION restore_confirm(
 BEGIN
   UPDATE restore_run SET reconciled_at = clock_timestamp(), confirmer_name = p_confirmer,
       confirmation_sha256 = p_confirmation_sha256
-    WHERE id = p_run AND reconciled_at IS NULL AND report_sha256 = p_report_sha256;
+    WHERE id = p_run AND reconciled_at IS NULL AND report_sha256 = p_report_sha256
+      AND open_obligations = 0;
   IF NOT FOUND THEN
-    RAISE EXCEPTION 'Confirmation does not match the sealed reconciliation report';
+    RAISE EXCEPTION 'Confirmation does not match a sealed reconciliation report with no open obligations';
   END IF;
   INSERT INTO audit_event(id, action, target_id, correlation_id, outcome)
     VALUES (gen_random_uuid(), 'restore.reconciled', p_run, gen_random_uuid(), 'success');
