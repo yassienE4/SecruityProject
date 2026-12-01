@@ -11,6 +11,16 @@ import { createQueueWorker, queueName } from '../src/queue';
 import { databaseTimeouts } from '../src/database-timeouts';
 import { createApplication } from '../src/create-app';
 
+/**
+ * Bound on a worker close that happens while PostgreSQL is paused. The worker
+ * itself spends up to 6 s waiting for an in-flight dispatch and then up to 5 s
+ * in pg-boss's graceful stop, so its own worst case is 11 s; measured at 9.85 s
+ * locally. A 12 s deadline left under a second of margin and did fail on a
+ * loaded CI runner, so this is deliberately the worker's budget plus margin
+ * rather than a second opinion about it.
+ */
+const SHUTDOWN_DEADLINE_MS = 20_000;
+
 function runDocker(args: string[]) {
   const result = spawnSync('docker', args, {
     encoding: 'utf8',
@@ -337,23 +347,38 @@ async function main() {
       );
       await new Promise((resolve) => setTimeout(resolve, 100));
       const started = Date.now();
+      // Take the handle out of `worker` before awaiting so the cleanup below
+      // cannot close it a second time. A second `close()` ends an already-ended
+      // pool and rejects, which used to mask this timeout when it fired.
+      const closing = worker;
+      worker = undefined;
+      // The loser of the race keeps running. Swallow its rejection here so a
+      // timed-out close cannot surface later as an unhandled rejection that
+      // says nothing, and report the deadline as an assertion so its fixed
+      // message survives the sanitised error printer below.
+      const closed = closing.close();
+      closed.catch(() => undefined);
       await Promise.race([
-        worker.close(),
+        closed,
         new Promise<never>((_resolve, reject) => {
           closeDeadlineTimer = setTimeout(
-            () => reject(new Error('Worker shutdown exceeded outage deadline')),
-            12000,
+            () =>
+              reject(
+                new assert.AssertionError({
+                  message: 'Worker shutdown exceeded outage deadline',
+                }),
+              ),
+            SHUTDOWN_DEADLINE_MS,
           );
         }),
       ]);
-      worker = undefined;
       assert.equal(
         await query,
         false,
         'A stalled established query must time out client-side',
       );
       assert.ok(
-        Date.now() - started < 12000,
+        Date.now() - started < SHUTDOWN_DEADLINE_MS,
         'Worker close must finish before the database resumes',
       );
     } finally {
@@ -364,18 +389,23 @@ async function main() {
       'PASS: pg-boss and actual-dispatcher rollback, duplicate-safe outbox delivery, abandoned-job recovery, blocked-dispatch shutdown, API/session outage deadlines, partial API startup cleanup, API/worker command failure propagation and paused-database worker query/close timeouts.',
     );
   } finally {
-    const cleanup = await Promise.allSettled([
-      worker?.close(),
-      runtime?.close(),
-      sender.stop(),
-      database.$disconnect(),
-      pool.end(),
-      admin.end(),
-    ]);
-    assert.ok(
-      cleanup.every((result) => result.status === 'fulfilled'),
-      'All queue probe resources must close',
+    // Close each resource by name so a failure says which one leaked. The
+    // rejection reason is never printed: it can carry a connection string.
+    const resources: [string, Promise<unknown> | undefined][] = [
+      ['worker', worker?.close()],
+      ['runtime', runtime?.close()],
+      ['sender', sender.stop()],
+      ['database', database.$disconnect()],
+      ['pool', pool.end()],
+      ['admin', admin.end()],
+    ];
+    const cleanup = await Promise.allSettled(
+      resources.map(([, closing]) => closing ?? Promise.resolve()),
     );
+    const leftover = resources
+      .filter((_, index) => cleanup[index]!.status === 'rejected')
+      .map(([name]) => name);
+    assert.deepEqual(leftover, [], 'All queue probe resources must close');
   }
 }
 

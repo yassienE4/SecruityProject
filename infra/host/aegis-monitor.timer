@@ -1,0 +1,10 @@
+[Unit]
+Description=Five-minute Aegis host checks (owner-approved 27 November 2026)
+
+[Timer]
+OnCalendar=*:2/5
+RandomizedDelaySec=30s
+Persistent=true
+
+[Install]
+WantedBy=timers.target

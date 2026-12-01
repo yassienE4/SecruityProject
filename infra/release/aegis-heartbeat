@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# Off-host heartbeats to healthchecks.io (#28). Run as root, through `aegis heartbeat`.
+#
+#   aegis heartbeat <check> ok            success ping
+#   aegis heartbeat <check> fail [text]   failure ping; text is a short reason
+#
+# <check> is backup, audit-export or monitor. Ping URLs live in
+# /srv/aegis-data/secrets/monitor.env (0600) as HC_PING_BACKUP=..., and so on.
+# The URL is the only credential: a ping can report, never read or change.
+#
+# An unconfigured check prints a notice and succeeds, so a missing account never
+# breaks a backup. The alert for a dead or locked host is the *missing* ping,
+# which healthchecks.io raises off-host after its grace period.
+set -euo pipefail
+ROOT=${AEGIS_DATA_ROOT:-/srv/aegis-data}
+CONF=${AEGIS_MONITOR_CONF:-$ROOT/secrets/monitor.env}
+check=${1:?check name}; outcome=${2:?ok or fail}; detail=${3:-}
+[[ $check =~ ^(backup|audit-export|monitor)$ ]] || { echo "unknown check: $check" >&2; exit 2; }
+[[ $outcome =~ ^(ok|fail)$ ]] || { echo "outcome must be ok or fail" >&2; exit 2; }
+
+[ -f "$CONF" ] || { echo "heartbeat $check: not configured"; exit 0; }
+[ "$(stat -c %a "$CONF")" = 600 ] || { echo "refused: $CONF must be 0600" >&2; exit 1; }
+name=HC_PING_$(tr 'a-z-' 'A-Z_' <<<"$check")
+url=$(sed -n "s/^$name=//p" "$CONF" | tail -n1)
+[ -n "$url" ] || { echo "heartbeat $check: not configured"; exit 0; }
+[[ $url =~ ^https://hc-ping\.com/[A-Za-z0-9/_-]+$ ]] || { echo "refused: $name is not an hc-ping.com URL" >&2; exit 1; }
+
+[ "$outcome" = fail ] && url=$url/fail
+# The body is the reason only: check names and steps, never a secret or row.
+detail=$(printf '%s' "$detail" | tr -cd 'A-Za-z0-9 =:,._/-' | head -c 500)
+# Never fail the caller because the monitoring service is unreachable.
+if curl -fsS -m 10 --retry 3 -o /dev/null --data-raw "$detail" "$url"; then
+  echo "heartbeat $check: $outcome sent"
+else
+  echo "heartbeat $check: $outcome NOT delivered" >&2
+fi

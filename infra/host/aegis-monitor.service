@@ -1,0 +1,11 @@
+[Unit]
+Description=Aegis host failure checks with a healthchecks.io heartbeat
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/aegis monitor
+TimeoutStartSec=3min
+PrivateTmp=yes
+NoNewPrivileges=yes

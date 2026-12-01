@@ -669,9 +669,36 @@ model AuditEvent {
   correlationId String   @map("correlation_id") @db.Uuid
   outcome       String   @db.VarChar(30)
   createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz
+  /// Inserting transaction ID; the off-host export cursor (#28).
+  exportTx      Unsupported("xid8") @default(dbgenerated("pg_current_xact_id()")) @map("export_tx")
 
   @@index([createdAt])
+  @@index([exportTx, id], map: "audit_event_export_cursor")
   @@map("audit_event")
+}
+
+/// The local copy of one off-host audit checkpoint (#28): counts, instants and
+/// digests only. Sealed columns are immutable; see the migration guard.
+model AuditExportBatch {
+  sequence        Int                  @id
+  fromTx          Unsupported("xid8")? @map("from_tx")
+  fromId          String?              @map("from_id") @db.Uuid
+  toTx            Unsupported("xid8")  @map("to_tx")
+  toId            String               @map("to_id") @db.Uuid
+  rowCount        Int                  @map("row_count")
+  firstAt         DateTime             @map("first_at") @db.Timestamptz
+  lastAt          DateTime             @map("last_at") @db.Timestamptz
+  contentSha256   String               @map("content_sha256") @db.Char(64)
+  previousMac     String               @map("previous_mac") @db.Char(64)
+  mac             String               @unique(map: "audit_export_batch_mac") @db.Char(64)
+  keyId           String               @map("key_id") @db.VarChar(64)
+  keyVersion      Int                  @map("key_version")
+  checkpoint      Json
+  sealedAt        DateTime             @map("sealed_at") @db.Timestamptz
+  exportedAt      DateTime?            @map("exported_at") @db.Timestamptz
+  remoteExpiredAt DateTime?            @map("remote_expired_at") @db.Timestamptz
+
+  @@map("audit_export_batch")
 }
 
 model OutboxEvent {

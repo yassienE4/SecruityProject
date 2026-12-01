@@ -233,8 +233,45 @@ services:
     depends_on:
       postgres: { condition: service_healthy }
 
+  # Off-host audit export (#28). One-shot, started by `aegis audit-export`
+  # every five minutes. Unlike the worker it may reach the internet, so it runs
+  # nothing else: the worker identity, the keyring read-only, and the B2
+  # credentials passed by name from the host's 0600 file at run time.
+  audit-export:
+    <<: *hardened
+    restart: 'no'
+    profiles: [ops]
+    image: aegis-tools:${AEGIS_REVISION:?}
+    command:
+      [
+        'pnpm',
+        '--filter',
+        '@aegis/api',
+        'exec',
+        'tsx',
+        'scripts/audit-export.ts',
+        'run',
+      ]
+    tmpfs: ['/tmp:rw,nosuid,nodev,size=128m']
+    mem_limit: 512m
+    cpus: 1
+    environment:
+      NODE_ENV: production
+      AEGIS_KEYRING_FILE: /run/aegis/keys/keyring.json
+      WORKER_DATABASE_URL: postgresql://aegis_worker:${WORKER_DB_PASSWORD:?}@postgres:5432/aegis_local
+    volumes:
+      - type: bind
+        source: /srv/aegis-data/secrets/keyring.json
+        target: /run/aegis/keys/keyring.json
+        read_only: true
+        bind: { create_host_path: false }
+    networks: [data, egress]
+    depends_on:
+      postgres: { condition: service_healthy }
+
 networks:
   public: {}
+  egress: {}
   updates: {}
   ops: {}
   front: { internal: true }

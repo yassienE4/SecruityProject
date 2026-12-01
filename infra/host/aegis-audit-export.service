@@ -1,0 +1,15 @@
+[Unit]
+Description=Aegis off-host audit export (audit/v1/ in Backblaze B2)
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# A locked volume or any failed step exits non-zero, which leaves this unit
+# failed, writes /var/lib/aegis/audit-export/last-failure.json and sends a
+# healthchecks.io failure ping when configured.
+ExecStart=/usr/local/sbin/aegis audit-export run
+TimeoutStartSec=4min
+Nice=10
+PrivateTmp=yes
+NoNewPrivileges=yes

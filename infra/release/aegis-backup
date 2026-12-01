@@ -31,6 +31,7 @@ CHECK_SUBSET=${AEGIS_BACKUP_CHECK_SUBSET:-$(date -u +%u)/7}
 RETENTION=${AEGIS_BACKUP_RETENTION:-30d}
 MAX_AGE_HOURS=${AEGIS_BACKUP_MAX_AGE_HOURS:-26}
 HOST_TAG=aegis-vps
+HERE=$(dirname "$(readlink -f "$0")")
 [ "$(id -u)" = 0 ] || { echo 'refused: run as root' >&2; exit 1; }
 
 require_volume() {
@@ -57,7 +58,9 @@ run_backup() {
   exec 9>"$STATE/lock"
   flock -n 9 || { echo 'refused: another backup is running' >&2; exit 1; }
   step=start
-  trap 'code=$?; [ $code = 0 ] || { json_record last-failure.json time="$(utc)" step="$step" exit="$code"; echo "backup FAILED at step $step" >&2; }' EXIT
+  # The heartbeat (#28) never changes the exit code; a missing ping is itself
+  # the off-host alert when this host cannot report at all.
+  trap 'code=$?; if [ $code = 0 ]; then "$HERE/aegis-heartbeat" backup ok || true; else json_record last-failure.json time="$(utc)" step="$step" exit="$code"; echo "backup FAILED at step $step" >&2; "$HERE/aegis-heartbeat" backup fail "step=$step" || true; fi; exit $code' EXIT
   step=volume; load_repository
   revision=$(cat /opt/aegis/current)
 

@@ -71,7 +71,14 @@ export function clamdCommand({ host, port, command, timeoutMs = 30000 }) {
 }
 
 /**
- * Force a reload and wait until the reported signature age is acceptable.
+ * Wait for the daemon to answer at all, then force a reload and wait until the
+ * reported signature age is acceptable.
+ *
+ * The first answer is retried because a daemon that has just started, or that
+ * is still reloading the database freshclam replaced, is slow or silent on the
+ * command socket without its signatures being stale. Retrying only the
+ * handshake cannot turn a stale database into an acceptable one: the age gate
+ * below is still the single decision, and it is never skipped.
  *
  * Returns the parsed version on success and throws a message that names the
  * real cause (no answer, no reload, still stale) on failure.
@@ -82,13 +89,30 @@ export async function awaitFreshSignatures({
   maxSignatureAgeHours,
   attempts = 12,
   delayMs = 5000,
+  readyAttempts = 12,
 }) {
-  const version = parseClamdVersion(
-    await clamdCommand({ host, port, command: 'zVERSION', timeoutMs: 15000 }),
-  );
+  let version = null;
+  let unanswered = null;
+  for (let attempt = 1; attempt <= readyAttempts && !version; attempt += 1) {
+    try {
+      version = parseClamdVersion(
+        await clamdCommand({
+          host,
+          port,
+          command: 'zVERSION',
+          timeoutMs: 15000,
+        }),
+      );
+    } catch (error) {
+      unanswered = error instanceof Error ? error : new Error(String(error));
+    }
+    if (!version && attempt < readyAttempts)
+      await new Promise((resolve) => setTimeout(resolve, delayMs));
+  }
   if (!version)
     throw new Error(
-      'ClamAV did not answer zVERSION with a recognisable reply.',
+      'ClamAV did not answer zVERSION with a recognisable reply' +
+        (unanswered ? ` (${unanswered.message}).` : '.'),
     );
   if (version.ageHours <= maxSignatureAgeHours) return version;
   await clamdCommand({ host, port, command: 'zRELOAD', timeoutMs: 30000 });
@@ -101,6 +125,9 @@ export async function awaitFreshSignatures({
   }
   throw new Error(
     `ClamAV signature database is older than ${maxSignatureAgeHours}h and could not be refreshed; ` +
-      'the private-file specs require a current signature set (freshclam needs network access).',
+      `the daemon reports ${version.signatureVersion}, built ${version.loadedAt.toISOString()} ` +
+      `(${version.ageHours.toFixed(1)}h old). ` +
+      'The private-file specs require a current signature set, and freshclam cannot refresh ' +
+      'past the newest database the vendor publishes (freshclam needs network access).',
   );
 }
