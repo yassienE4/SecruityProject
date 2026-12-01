@@ -474,6 +474,17 @@ export class PrivacyService implements OnModuleDestroy {
         const closed = await transaction.$queryRaw<{ closed: boolean }[]>`
           SELECT retention_close_profile(${row.subjectUserId}::uuid) AS closed`;
         accessChanged = closed[0]?.closed === true;
+        // The completion audit names the request, which a later restore may not
+        // hold; this row names the closed account so that a restore from an
+        // older backup can replay the closure from the off-host audit chain (#30).
+        if (accessChanged)
+          await this.audit(
+            transaction,
+            'privacy.profile.closed',
+            'success',
+            officer.userId,
+            row.subjectUserId,
+          );
         const state = await transaction.$queryRaw<
           { status: string; disabledAt: Date | null }[]
         >`SELECT account.status::text AS status, account.disabled_at AS "disabledAt"

@@ -103,5 +103,6 @@ case "${1:-}" in
   audit-export) shift; exec "$(dirname "$(readlink -f "$0")")/aegis-audit-export" "$@" ;;
   monitor) shift; exec "$(dirname "$(readlink -f "$0")")/aegis-monitor" "$@" ;;
   heartbeat) shift; exec "$(dirname "$(readlink -f "$0")")/aegis-heartbeat" "$@" ;;
-  *) echo 'usage: aegis provision|unlock|lock|init|build|activate|rollback|start|stop|seed-demo|compose|backup|audit-export|monitor|heartbeat' >&2; exit 2 ;;
+  restore) shift; exec "$(dirname "$(readlink -f "$0")")/aegis-restore" "$@" ;;
+  *) echo 'usage: aegis provision|unlock|lock|init|build|activate|rollback|start|stop|seed-demo|compose|backup|audit-export|monitor|heartbeat|restore' >&2; exit 2 ;;
 esac

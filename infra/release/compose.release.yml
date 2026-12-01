@@ -269,6 +269,51 @@ services:
     depends_on:
       postgres: { condition: service_healthy }
 
+  # Clean-host restore (#30). One-shot, started by `aegis restore`. It holds the
+  # schema-owner identity, because holding a restored system and replaying
+  # revocations rewrite protected tables, so it is never a long-running service.
+  # It reaches the internet only to read the off-host audit chain, and the
+  # credentials arrive by name from the operator's shell, never from a file here.
+  restore:
+    <<: *hardened
+    restart: 'no'
+    profiles: [ops]
+    image: aegis-tools:${AEGIS_REVISION:?}
+    entrypoint:
+      [
+        'pnpm',
+        '--silent',
+        '--filter',
+        '@aegis/api',
+        'exec',
+        'tsx',
+        'scripts/restore.ts',
+      ]
+    tmpfs: ['/tmp:rw,nosuid,nodev,size=256m']
+    mem_limit: 1g
+    cpus: 2
+    environment:
+      <<: *release-env
+      AEGIS_SYNTHETIC_DEMO: '1'
+      MIGRATION_DATABASE_URL: postgresql://aegis_migrator:${POSTGRES_PASSWORD:?}@postgres:5432/aegis_local
+    volumes:
+      - type: bind
+        source: /srv/aegis-data/app
+        target: /srv/aegis-data
+        bind: { create_host_path: false }
+      - type: bind
+        source: /srv/aegis-data/secrets/keyring.json
+        target: /run/aegis/keys/keyring.json
+        read_only: true
+        bind: { create_host_path: false }
+      - type: bind
+        source: /srv/aegis-data/restore
+        target: /restore
+        bind: { create_host_path: false }
+    networks: [data, egress]
+    depends_on:
+      postgres: { condition: service_healthy }
+
 networks:
   public: {}
   egress: {}
