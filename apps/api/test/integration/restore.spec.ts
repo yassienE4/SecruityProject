@@ -331,6 +331,10 @@ describe('clean-host restore: hold, reconcile and release through HTTP and real 
 
     source = await open();
     await source.admin.query('DELETE FROM identity_attempt');
+    // Start this suite's off-host chain from nothing. An earlier suite in the same run
+    // may have sealed a checkpoint whose audit rows retention has since reclaimed, and
+    // a sealed batch must be regenerable, so the export would refuse to continue.
+    await source.admin.query('TRUNCATE audit_export_batch');
 
     world.student = await enrolled(source);
     world.suspendee = await enrolled(source);
