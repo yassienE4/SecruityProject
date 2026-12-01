@@ -292,7 +292,7 @@ Contabo VNC console. Public SSH is not a recovery shortcut once it is closed.
 - **Backups.** The B2 key can delete objects, because restic needs that for
   retention. Root on the VPS can therefore erase the off-host copies; B2 Object Lock
   is not used. A successful backup is not a restore drill; see
-  [restore-evidence.md](restore-evidence.md) for what #30 did and did not exercise.
+  [restore-evidence.md](restore-evidence.md) for what #30 did and did not exercise. No clean-host restore was run: no second Linux VM exists, and the owner decided not to run one.
   There is one custodian for the recovery bundle and its passphrase.
 - **Audit export.**
   - The owner decided to reuse the backup bucket and key (27 November 2026). One

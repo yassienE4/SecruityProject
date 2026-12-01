@@ -11,7 +11,11 @@ The design and operator commands are in
 
 ## What this ticket proves, and what it does not
 
-**The clean-host drill has not been run.** The brief's amendment puts the clean host on
+**The clean-host drill has not been run, and by the owner's decision on 1 December
+2026 it will not be: there is no second Linux VM to restore onto.** The amendment's
+requirement to restore from B2 into a local VM and measure the RTO from that run is
+therefore a disclosed limitation, not pending work. The tooling exists for anyone who
+later has a clean host. The brief's amendment puts the clean host on
 a local Linux VM, restoring from the B2 backup with the real recovery bundle, its
 passphrase, manual unlock and a named operator. None of those was used. What exists:
 
