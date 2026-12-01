@@ -1,0 +1,164 @@
+LOST  .local/issue-20-unit.log  .local/issue-31-final-unit.log
+LOST  .local/issue-20-integration.log  .local/issue-31-final-integration.log
+LOST  .local/issue-20-e2e.log  .local/issue-31-final-e2e.log
+LOST  .local/issue-20-web.log  .local/issue-31-final-web.log
+LOST  .local/issue-20-typecheck.log  .local/issue-31-final-typecheck.log
+LOST  .local/issue-20-build.log  .local/issue-31-final-build.log
+LOST  .local/issue-21-unit.log  .local/issue-31-final-unit.log
+LOST  .local/issue-21-integration.log  .local/issue-31-final-integration.log
+LOST  .local/issue-21-e2e.log  .local/issue-31-final-e2e.log
+LOST  .local/issue-21-web.log  .local/issue-31-final-web.log
+LOST  .local/issue-21-typecheck.log  .local/issue-31-final-typecheck.log
+LOST  .local/issue-21-build.log  .local/issue-31-final-build.log
+LOST  .local/issue-18-unit.log  .local/issue-31-final-unit.log
+LOST  .local/issue-18-integration.log  .local/issue-31-final-integration.log
+LOST  .local/issue-18-build.log  .local/issue-31-final-build.log
+LOST  .local/issue-17-unit.log  .local/issue-31-final-unit.log
+LOST  .local/issue-17-build.log  .local/issue-31-final-build.log
+LOST  .local/issue-17-local-scripts.log  .local/issue-31-final-local-scripts.log
+LOST  .local/issue-11-build-final.log  .local/issue-31-final-build.log
+LOST  .local/issue-15-unit-final.log  .local/issue-31-final-unit.log
+LOST  .local/issue-16-unit-final.log  .local/issue-31-final-unit.log
+bf06078ab9ca8163228294d471790680e327ccb60d0ee2cb9d8030a117c577de  .local/issue-31-final-unit.log
+df91381e798d8a55793bf58b1c39e8c25a530b922cd7902b916d6e705f831672  .local/issue-31-final-integration.log
+dbbe5797cc42eeafafcb34ed8b9d60d9876dbd81fa8a263f00498ce3c9dfcede  .local/issue-31-final-e2e.log
+56bba27a1e9c12be90b9fd044e89f065ebc5b15a606b88a94fdf4e8306a7564b  .local/issue-31-final-web.log
+25ff1718adf1b04e52f156ab61367e1118b69c6bb112f28a11b222c18bb4f0e9  .local/issue-31-final-typecheck.log
+eb63ee191c7feddb26bdaeff7d75e0c234364f6d8fc65de6547797c4bdce33c0  .local/issue-31-final-build.log
+fb78be2f992583c732c90851637f6ac580f2afcffe42b5c6236ddeb824d9b732  .local/issue-15-integration-final.log
+265b6737747bc63d09d21f67de2e602b25b8f7a31dd0a9d2baf963e995210240  .local/issue-15-e2e-final.log
+01ca0f182a936796545d9c69b20744ed81c59c981f2107b49db9ea2893432c60  .local/issue-15-build-final.log
+9f75d9e868dc9321743e38097245834e2edff67008be3583bec23550a76fa469  .local/issue-31-final-tree.log
+f2126f717f1a16e24f8d8a38bd0ea8389bf7dedc26cc2a6c34fef8abd6779c6c  .local/issue-31-final-acceptance.log
+43954d88b1fbf426cd11e6e24b3d6ee556366c06f67d9761184569d98f283c7e  .local/issue-31-final-crypto.log
+d1e0d5cd2ea7fa6e2f742d66316311f13a7e1f33a3611a3f32f6f2ef169953fd  .local/issue-31-final-edge-build.log
+8064485906daa039f4e7845fa7177648750ed039202301718001fc93aab79fc4  .local/issue-31-final-format.log
+20cf3e1d485e606382a43b8a46a747f9cac1bd8907033db2ad0265afcfdb6f84  .local/issue-31-mfa-red.log
+c17e865335ac259eadc4b0e466bf5ee947b100f58ac9d24bfdcfbe5f00dfe77e  .local/issue-31-amendments-red.log
+3fc0eec7d4eaa3460e47a101fbad412ae6055a8cc7811428c649795235217874  .local/issue-31-privacy-red.log
+2821e4299f23f9e3ca189e256f6cd5d4381129504a1a56470fac5069caf25bfd  .local/issue-31-pnpm-audit.log
+428ae93726782963beeb8e9bd7465d7f4b4d321998f442deacbfa750c2936a7a  .local/issue-31-pnpm-audit-detail.log
+29bbb051066f869ab4dbd72d02ba5645c22007c3b6d7fcbebbe884d15f76576c  .local/issue-31-gitleaks-history.log
+a5255be1093327a5d6cbf6f2b9982841601f7b5822a54c6bd43c338fc4dd7944  .local/issue-31-gitleaks-pentest.log
+f408472bce8ea3b251d7903c2d14b913120a7a8bbbe1061c1c61c835a1871668  .local/issue-31-semgrep-error.log
+3ae43196b7593d11f75506dd0a8a4084153cd5d35db630aa76bfcb1d57e7d8df  .local/issue-31-semgrep-warning.json
+1f06189684ff43936a1bd5bc51075dfe5ad251e7c7b3d29a042be01c2e31d6a5  .local/issue-31-scan-stamp
+fd8c917660671ed3df571b3952bfb8794f6d6bbcf3aa243c237bab790a95a234  .local/issue-31-scan-tree.log
+directory  .local/zap-baseline-20261201T190020Z
+directory  .local/issue-31-zap-full-20261201T194532Z
+directory  .local/
+d602ae5a9c69b1e41f32c4ac99c49f381876d5e14c0300e7e7a4ea1d5d533cdb  .local/issue-16-integration-final.log
+e709ad49897b432c331ac40885af38c19e35ea75beb16c5b1372189ea03de475  .local/issue-16-e2e-final.log
+ef2a4d44e336758632e3d3dac13d60007115b9b48af982086f4db13efa7661c9  .local/issue-16-build-final.log
+8bcf64b3b5445beb132ffd3dec578055e3fd2f9d633fde3e2354cae75943a9ad  .local/issue-24-edge.log
+2913dcdefdc54b39262e890adcdf9cc8bc760b4182a07c6c34378fbf6e203bb7  .local/issue-24-waf.log
+7d2cdf6bbf7535d38c6a3e4780108d9466dff568d55e3e010c4cd66302dc50d6  .local/waf-spike/result.json
+fd12d769aef9c00d415a5004b9e79c3b1db14bc712a334aa38490bd117cf65fb  .local/issue-24-integration.log
+de700ef1a15211733352cdd5b219f711d141b309df430c3a7b9a44f2240eef3d  .local/issue-24-e2e.log
+9914d69cb0268872d0d892d8b0d801ec5ccc7f73d071916d083e311f89ce14f0  .local/issue-24-unit.log
+d55cc1628a04adb017765c300e62211f71aa22a65860d629baab2aa9d01e40f6  .local/issue-24-typecheck.log
+1106caaaf8e326ca17d002b2e72b108ca2bac45bf543aaee18957231c4a75934  .local/issue-25-rehearsal-final.log
+c01cd7735baba34d8c9a9113155fab928ba91dd1204b646e9464559dc1225410  .local/encrypted-rehearsal-20261029T230352Z-69272.log
+603128c4fb3060208d20b12932d48ea30da970f511c8ba1b26c43ada73c380a9  .local/encrypted-rehearsal-20261029T230352Z-69272.jsonl
+faba86bfe504630b1bb159c679f5076acae6ea3052854df68ddfbcccbda89f9d  .local/issue-25-custody.log
+27263a03b6f25ddad46e09cff948ae48ba99896802d1d266b18afdb59ddeeeb8  .local/issue-25-unit.log
+f669fa5d79300e3dab700ccc85742e2b7bace49d0fdefbe786e2ecfba1afd091  .local/issue-25-integration.log
+ea509323dbd5b8a9a5f825ae1b255311151d3fdb1fe0c26421451ce527521c6d  .local/issue-25-e2e.log
+b97418791ef2d3562062b4a7d4ecef676b86453f555b2dd50e29896fec6fbba5  .local/issue-25-typecheck.log
+63b9fb5352b11ac2829ff751c0020cf150ef0b942ee2656f7fec9efda99b5e51  .local/issue-25-build.log
+a3070f1f00156b5d82efb8912967221296491444aa8f69fb7ff5c980f45ef919  .local/issue-25-static.log
+74d051cb6e3f09c8b34321ccdab0921e71b396ee2a209a10d8e244c6ebf20bbc  .local/issue-12-integration-final.log
+b29b559b921f0dcd56874854e40a770c7b535f53f25f073ab3531d4060085dde  .local/issue-12-e2e-final.log
+eac2921fd18008d58c10e72cd03b172fcca7a19e2121dd4222b41afe7ae2830a  .local/issue-12-build-final.log
+97092124d591968330d6ac4cdb224f80f9b477a2cc7af886f52c0067357db591  .local/review-fixes-unit.log
+cb72eef09599861eda5f5072d3954b1953dad5533461657b2b6ca02bd0e277bf  .local/review-fixes-integration.log
+28c0b1be42db6d576e9a575b764966e2f60744ebd047f81020e1cc0ad606de9f  .local/review-fixes-e2e.log
+46d3d65bad446b8689ddc23a6086a7ba09f839351447ee761410ae86acb2c85f  .local/review-fixes-typecheck.log
+faf03bc90b3b6bcaba65d696b23502163297f40193b52d93c87f83efafc3aee7  .local/review-fixes-build.log
+0134a5f69acee4cc5655fdcef689abc3fc5b0bb98373d94726f4c930042d72c6  .local/review-fixes-format.log
+0a05f7955a175f115dacf8f13d87ea0b4b3a9f27f86b29801d49661a545e79b5  .local/issue-18-e2e-run.log
+7a9131c497d1bfefa3b1652d2f92a1b052213ffe980852016ad349a8a38353a6  .local/issue-5-final-validation.log
+3efc5707dc689464dd82b68225be618d78d943ebed4dcf6bed8e9dbc7c92c328  .local/issue-5-green.log
+ca108a5f621e268c1dd0743258baef8c9097bf6335e038203309ee12fe56cb32  .local/issue-5-browser.log
+0f16836a9cd464d2f6620648306588d5d1930940af936c92f9d66721fc01627a  .local/issue-5-unit.log
+bd994d9a4de39b6b9ad3230426eef5f08b3222baab4ad5da661cf8bebac313f8  .local/issue-5-password-benchmark-pinned.log
+e4b39220ca051fd3a591cf8d4cd4cb741c040c5c4578a05cd83b28a6ae45cde1  .local/issue-4-clean-final.log
+461b8199b1137de757d8c83d998634fd31bd32489a13c5c6647a1b330d5562c5  .local/issue-14-unit-merged.log
+bec34bbee7688848572df64e52610f4be03a8d9b9b7e1ca8f98dfab676a894e1  .local/issue-14-integration-merged.log
+94d792ce451203ef13c9e587b04d25c78ea125951378801ca6ed1b9d58b74c06  .local/issue-14-e2e-merged.log
+fdd04487a9651ea8a2da757ac7853bf2e73bc2cce00ff07ecdf9f12d8a0b9a1f  .local/issue-14-build-merged.log
+42749d8fbb22c6d9ca0ddc03c4de34919d517f9347f11b846fe44bdd96a191ca  .local/issue-6-unit.log
+b25a467aeb12a61c0a03603c8a3e2e62641a80b61db566b1749c387f3e3f03de  .local/issue-6-integration.log
+f07e4e2c748bc133d516a1341c8500dc60fd48d36666b7a82e33c2a13a56f77d  .local/issue-6-browser.log
+654b57942a4490ae49028a67f74a7e894c3c4b26a6efd5e09a2bfe43313b89f3  .local/issue-6-typecheck.log
+c9603e36f01839511c453a5920118f4fb3248711de509a6dd9e192f25a48d39b  .local/issue-6-build.log
+e1b8a97313d0ab8d40a02e3b840f760a08bcf2f2edf7962c1215a8952fd8331a  .local/issue-6-format.log
+f78b39ecf78568afdc451e193625b4ad9efbeb7da088b9e8dfdd837c60c5371a  .local/issue-22-unit.log
+ab6eb108ee8c2195b2344ad586d01890242b45bd464074d42107b26a3866c484  .local/issue-22-integration-final.log
+9c3c762338759bca76b3285dd7f753b791080402d13b7223842b6c042ae8a51f  .local/issue-22-proxy.log
+e73a94310d4e815806a72a8a973c0993a108ee890d7507cb4121a2a06836b66f  .local/issue-22-browser.log
+5b06a4af84be8d47f211567083c0e6f8f31f5426abfd3a1784710611acd2388a  .local/issue-22-local-scripts.log
+d57c4751cfc566776187b4e543d6c6d036758772d3017945a19086fc481625ff  .local/issue-22-typecheck.log
+490430d529cd1b72e5e741fff2ffcb73c31d309bb79acf19ecaa614f070ec954  .local/issue-22-build.log
+b21c6e87b161e91a16598331231f6b2e1eaa42353a7cb2f5f45f0eb0b9914b30  .local/issue-22-format.log
+7dae1d37242135993e6d90e28eb5647b41419fab4948e07d805833a2d79cf5a6  .local/issue-11-unit-final.log
+36e40c790f11831529da9d08eb108082a515645b7e7999916823cafdbe846dd0  .local/issue-11-integration-final.log
+74119588bc4336dee6dbc6421bc830a402b1b733c10158b23fdfbde1383872c4  .local/issue-11-e2e-final.log
+directory  .local/tooling/node-v24.22.0-darwin-arm64/bin
+directory  .local/bin
+45ec91a87a2862ae444233e1f9882b92382bdb1c56005836cd1f25b968dbb047  .local/issue-8-unit-final.log
+baae6477be5166804664bf6801b28eda78d9b49d70d10348de00691aa5a76e75  .local/issue-8-integration-final.log
+4c9a42c3d402a08209aa7956068378ee02ad70a133d8fca756f2f8b325312e26  .local/issue-8-browser-final.log
+cc0676c28bf1ff1cc7604adc6f60e0308dde99ce0096c28c5c90bd40419cb021  .local/issue-8-proxy-final.log
+963ab5cef48476326eeae840a8e5e27e165d5659fc75d6d5b594ecf032717525  .local/issue-8-local-scripts.log
+22e2a868a7a381baf9596b0c433fc337c54320cc1a5ec0a517216364729a195b  .local/issue-8-typecheck-final.log
+f51f105ba0212a877f25743317118196cc70edccaa2dc2f52df18e25f11585c4  .local/issue-8-build-final.log
+e1b8a97313d0ab8d40a02e3b840f760a08bcf2f2edf7962c1215a8952fd8331a  .local/issue-8-format-final.log
+2adb3df17205fb062d3f5338089f0ba7209d2aad114b5a0c3fc7a862a7b231c4  .local/issue-23-unit.log
+817ee31fb6c96a593c40a0d336d3efff08881224530afdaec145d3d50515b78e  .local/issue-23-integration.log
+76cf5a6b9a83e8aff1ff6e07314dab121d7854c1a8b6f2041b4869a6421e8903  .local/issue-23-browser.log
+14fea51b605d9b8b8d0d81e85437b6c4fba4e77155993b33698a58ce5afb5ddf  .local/issue-23-web.log
+d8c0be350e73557519b9c4b3426dd4a75452379605b241d10ff0e88b76d30723  .local/issue-23-checks.log
+d88381904849a3d15344eea8cbd1ddacb671f4e3e0057b66032aedde15331f94  .local/issue-13-unit-final.log
+ba3680cfc5f4376d7e2fd1c3530908ec85afa80fc9ceff68697d4609db27d2b4  .local/issue-13-integration-merged.log
+d846e972fe7a8c526b519df4b4c3250aa34fcc28450def744890cde2bc021557  .local/issue-13-proxy.log
+2773017478518c2afdde9695ec436b133e09de766737e2d4f2b58353e5f59e8d  .local/issue-13-browser-merged.log
+bf26637d1e207bc9f92de4ecc4fe5b28418bc363524f9c00d5b10c45f9a5bcb6  .local/issue-13-local-scripts.log
+470d2fb6f4cbbd5f3c081ffe44e71e2734e61a725fe7175a37352e7287b65ea5  .local/issue-13-typecheck.log
+e4245172eb67ceb460b272be5b0fe6955d135e17376c9bb711797dbc1b6503b7  .local/issue-13-build.log
+17aa973d3f004560237d9a95171210b0671deff23d61628eecf7322ff5938f20  .local/issue-13-format.log
+e4cfdcb30ecea9f0df8c2f0400dd04e88f6baef93c5d77b599969f24b2ed8e59  .local/issue-9-final-validation.log
+9dd8a70f10ab69406397926b2c8b8008943f1a0df9067e0c40054effafecbf20  .local/issue-9-final-integration.log
+0d41206baf65672e221806f6d532a5e14de31c7ea6f7a1fc81a99321c4a0f41c  .local/issue-9-browser-final.log
+043727a54ffc1c4676047a70c00d2413280e4acf6453619ec4378a95bc1ea584  .local/issue-9-evidence-checks.log
+e9da3793a3e2f588e039c6d8adfcae43d0f21b35acee37a190cd630658e91280  .local/issue-19-unit.log
+c69488edd8c32bca94e916220e30bf66a47fef9cd5ef117d8edafadd1005359d  .local/issue-19-integration.log
+ed18807840792706830e4581a0480feb34ce40ea13dc869544ca0cae73c415e4  .local/issue-19-e2e.log
+0acf9e8ee42e4e1046c625006b4176d56cc1ccc52fcf75ced2a6a207c2443d27  .local/issue-19-web.log
+9ac72a60b929dcb7cedfa8553382ca2b3fa097eba0f04ff488e5127488c14922  .local/issue-19-typecheck.log
+0e95e3d6e0401c2942d5b55d49a9f92d4061552133b360ba2dda38d29e849347  .local/issue-19-build.log
+8fe1f88a19c4662c12fca7a2bb4759e00dba58b9558f8ff0d340ff460f9772ac  .local/issue-10-unit.log
+32e5de5c90fb4c93015b419f1d1d19aaf15e0c10a2cd50bcd49f5d34463b421b  .local/issue-10-integration.log
+a58e178311e1a2f65b9444123ecf77cc75ae069c990d2a356644cb04d566f3a4  .local/issue-10-browser.log
+4c6076b541889c0d35b8791f0398fa5c25f022e8955c1fe8a117cb5e4c4c7931  .local/issue-10-web.log
+516a43842a1a694370d230384dbf6553933466a9c0287e8528efb73af027d792  .local/issue-10-checks.log
+df041d94e43fe1c35e1b7d5c59bc5644e67d921ba7fc7e492c9aa2395979ad88  .local/issue-7-unit.log
+d94c16879f843c4dad09a7115373bcdb0bdb67b7c81c522f0411df697252ef32  .local/issue-7-integration.log
+08e827090149c33fb7b4869916a5820f37571fe1ce234cbeb9962936ec92a3cb  .local/issue-7-browser.log
+48f6453b7697d5c7af57f289c110139436aa735fee5aa9be5b7a02c9b0832514  .local/issue-7-proxy.log
+52bf8376c4ddf73699f172cc2694c4c31a58147d9fb91e1c38f30df49a4d10e0  .local/issue-7-typecheck.log
+a189e934a3028872b51c8319886d7f44d8dfa04db179e5ff0ae7269b76ebf8da  .local/issue-7-build.log
+05daf8723c8d74e7604188816ba962f63fde7915e93064769616460cc59c46a5  .local/issue-7-local-scripts.log
+e1b8a97313d0ab8d40a02e3b840f760a08bcf2f2edf7962c1215a8952fd8331a  .local/issue-7-format.log
+072d13d2400571eb562297a9214a19a55e7c85b4b118442ebc62a17be9724195  .local/issue-17-integration.log
+69fac9745248c490019bb5810e095aa18da35f3323aa7e34bec1d0a502c872b5  .local/issue-17-e2e-run.log
+b7b00e3530ad38c3db0e23aeaa25a10ab85436f274d133ddeb600292737574b0  .local/issue-8-browser.log
+92080c1cb10652816594507341c46efa762b2899002ff16df3689da271a1753a  .local/issue-8-build.log
+caf0a6aee9b3f46c76af3db9d1158d70ce4e45cbdd04b5964a747684a7b1740d  .local/issue-8-format.log
+5cfb5ac96f03379264d9e52a04977e99df8aeb5178b213f6dbc5e974040e1027  .local/issue-8-integration-green.log
+a3c2c3b80b2cf468be9fa72cddf5b2dfb57dc79197d86082c571cec598f0fe20  .local/issue-8-integration-reviewed.log
+3d5bd76ac308a9fcaccfa0c81ff19dd9e0a9a6216e0b170934e5df4b03b4fd02  .local/issue-8-integration.log
+e86fcefd9fd40582651f5e96da4dd0de74220739e0007984d405cf96156d2eeb  .local/issue-8-proxy.log
+ed7ac18aaaba6ffffbd4f123338ac33cad0860b496f27f4ac5e068615fb57944  .local/issue-8-typecheck.log
+a94048d461ef2fe08742c52688fbbd299588ca4ec72f531278cac9b83f6ab4cf  .local/issue-8-unit.log
+5105ed134569939cfdccc06de536b591c7f6e83cc309967502613dc5ef279957  .local/issue-31-final-local-scripts.log
