@@ -11,7 +11,14 @@ WORKDIR /app
 
 FROM base AS tools
 # pnpm replaces npm, whose bundled packages are never used here.
-RUN npm install -g pnpm@10.34.7 && rm -rf /root/.npm /usr/local/lib/node_modules/npm
+# Its bundled cross-spawn 7.0.6 carries CVE-2026-137199 (fixed in 7.1.0); every
+# pnpm 10 release still bundles it, so replace it with the fixed release, which
+# has the same dependency ranges.
+RUN npm install -g pnpm@10.34.7 \
+ && cd /tmp && npm pack cross-spawn@7.1.2 --silent && tar xzf cross-spawn-7.1.2.tgz \
+ && cp -r package/. /usr/local/lib/node_modules/pnpm/dist/node_modules/cross-spawn/ \
+ && node -e "if (require('/usr/local/lib/node_modules/pnpm/dist/node_modules/cross-spawn/package.json').version !== '7.1.2') process.exit(1)" \
+ && rm -rf /tmp/package /tmp/cross-spawn-7.1.2.tgz /root/.npm /usr/local/lib/node_modules/npm
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc tsconfig.base.json ./
 COPY apps/api/package.json apps/api/
 COPY apps/web/package.json apps/web/
