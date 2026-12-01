@@ -15,7 +15,7 @@ Recorded from the Contabo API on 25 November 2026 unless marked otherwise.
 | Mail                     | Mailpit on the same host; nothing leaves it                                                                                                                |
 | Backups                  | Backblaze B2, account created by the owner on 27 November 2026; region EU Central (`s3.eu-central-003`), bucket `backups-aegis`, one bucket-restricted read/write key. About 22 MB per snapshot; expected cost US$0 within the 10 GB free tier (#29) |
 | Audit export             | Same B2 account, bucket and bucket-restricted key as the backups, prefix `audit/v1/` (owner decision, 27 November 2026; #28). A few KB per five-minute batch; expected cost US$0 within the free tier |
-| Monitoring               | healthchecks.io (heartbeats) and UptimeRobot (public HTTPS check) chosen. healthchecks.io account created by the owner on 29 November 2026 and its three ping URLs installed on the host; **plan, cost and processing region pending owner confirmation**. UptimeRobot **account not yet created**, so its cost and region are not recorded (#28) |
+| Monitoring               | healthchecks.io (heartbeats) and UptimeRobot (public HTTPS check). healthchecks.io account created by the owner on 29 November 2026 and its three ping URLs installed on the host. UptimeRobot monitors `https://aegis.194-163-179-150.sslip.io` on a 305 s interval, measured from the edge access log (472 probes, 0 gaps, 29 Nov 21:56 UTC onward), so the off-host check exists and is continuous. **Plan, cost and processing region for both accounts pending owner confirmation**; no alert from either has yet been received (#28) |
 
 ## Custody
 

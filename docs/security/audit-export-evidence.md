@@ -369,6 +369,32 @@ script prints only the check name and outcome; `curl` writes nothing unless it f
 and a failure prints `NOT delivered` without the URL. The four manual pings and the
 twenty timer-driven pings above are the receipt record.
 
+### UptimeRobot: the off-host probe is real and continuous
+
+The agent cannot read the UptimeRobot dashboard, so this was verified from the
+receiving end instead: every probe it sends lands in the edge container's access log,
+which is the only path that can reach the application from outside the host.
+
+| Evidence (edge access log, `aegis-release-edge-1`) | Expected | Actual |
+| --- | --- | --- |
+| Probes carrying the UptimeRobot user agent | Present | 472 records |
+| Window covered | Continuous since creation | `2026-11-29T21:56:06Z` → `2026-12-01T13:53:30Z`, 39.96 h |
+| Interval | 5 minutes | consecutive gaps `[304, 306, 305, 305, 304, 305…]` s |
+| Probes counted against interval | No gap wider than one period | 472 observed vs 471.6 expected; **0 gaps > 350 s** |
+| Request shape | Public HTTPS check | `HEAD /`, `host: aegis.194-163-179-150.sslip.io`, HTTP/1.1 |
+| Responses | All 200 | `{200: 472}` |
+
+Probes arrive from many distinct provider addresses (`5.161.177.47`,
+`178.156.185.127`, `54.167.223.174`, `52.22.236.30` and others), which is consistent
+with a hosted multi-node monitor rather than a single scheduler. Because the checker
+sits outside the VPS, this is the check that can still fail when the host is dead — the
+capability `aegis monitor`'s own `https` check structurally cannot provide.
+
+What is still unproven is only the **alert** half: no probe has failed, so the monitor
+has never had a reason to raise anything, and the agent cannot read the owner's inbox
+to confirm a test alert arrived. The probe itself, its interval and its continuity are
+measured facts above.
+
 What this does **not** yet prove:
 
 - **No failure was raised through the real path.** The failure ping was sent manually
@@ -380,20 +406,20 @@ What this does **not** yet prove:
 - **No missing-heartbeat alert has been tested.** That is the property that covers a
   dead or locked host, and proving it requires stopping the timer for longer than the
   grace period and confirming the alert arrives. It is untested.
-- **UptimeRobot is not evidenced at all.** No monitor exists; the public HTTPS check
-  currently relies on `aegis monitor`'s own `https` check, which runs *on* the host it
-  is checking and therefore cannot detect a total host outage. The row in
-  [provider-record.md](provider-record.md) records UptimeRobot as not yet created and
-  must be corrected from the owner's dashboard.
+- **UptimeRobot is running, but no alert from it has been received.** The monitor
+  exists and probes from outside the host; the edge access log proves it. What is
+  unproven is the other half — that a failure it detects actually reaches the owner.
+  No probe has failed yet, so no alert has been raised or received.
 
 ### Remaining owner steps
 
 1. Confirm the three check names, periods and grace times in the healthchecks.io
    dashboard match the table below, and correct the period/grace if not.
-2. Create the UptimeRobot HTTPS monitor for `https://aegis.194-163-179-150.sslip.io`
-   at a 5-minute interval, verify the alert contact, and send one test alert.
+2. In UptimeRobot, confirm the monitor's alert contact and fire one test alert so the
+   receipt is proven; the probe itself is already verified from the edge log.
 3. Report the actual plan, cost and processing region of both accounts so
-   [provider-record.md](provider-record.md) can be corrected.
+   [provider-record.md](provider-record.md) can be corrected. The UptimeRobot interval
+   is measured at 305 s from the log; its plan and region are not.
 4. Optional but recommended: stop `aegis-monitor.timer` for longer than its grace
    period once, confirm the missing-heartbeat email arrives, then re-enable it.
 
@@ -410,9 +436,11 @@ Suggested periods and grace times (owner-reported if the dashboard matches):
 
 - **Alert delivery and the off-host outage check:** healthchecks.io delivery is
   evidenced for all three checks from two timer cycles each, and the failure path was
-  exercised manually. Still open: no *automatically* raised failure has been received,
-  the missing-heartbeat alert is untested, UptimeRobot does not exist, and the owner
-  has not confirmed receipt in their inbox (above).
+  exercised manually. The UptimeRobot probe is evidenced continuous from outside the
+  host (472 probes, 0 gaps over 39.96 h). Still open: no *automatically* raised failure
+  has been received from either service, no UptimeRobot alert has fired, the
+  missing-heartbeat alert is untested, and the owner has not confirmed receipt in their
+  inbox (above).
 - **Shared key:** one B2 key covers backups and audit evidence. It can read,
   overwrite and delete both, and root on the VPS holds it.
 - **Detection, not prevention:** without Object Lock or WORM, deleting off-host
