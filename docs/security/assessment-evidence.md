@@ -1,0 +1,95 @@
+# Integrated security assessment: evidence
+
+**Ticket:** GitHub #31, Aegis 30/34. **Traceability:** B25; the E-checkpoints in the ticket are mapping
+references, not passed checkpoints. **Date:** 1 December 2026. **Reviewer:** none independent; the
+implementation agent ran everything below. **Revision tested:** base `fcf2c8dfeb34` plus this ticket's
+uncommitted changes, which are committed as the commit that adds this file. The diff at the time of each
+run is recorded in `.local/issue-31-final-tree.log`. The integration and format runs were repeated after
+two test-only isolation fixes (below). The other suites ran before those fixes and did not include those
+two test files. **Data:** synthetic only.
+
+Findings, severities and fixes are in [assessment-findings.md](assessment-findings.md).
+
+## Test suites
+
+| Check | Result | Artifact |
+| --- | --- | --- |
+| `pnpm typecheck` | Passed | `.local/issue-31-final-typecheck.log` |
+| `pnpm test` | 445 unit tests in 32 suites passed | `.local/issue-31-final-unit.log` |
+| `pnpm test:web` | 27 passed | `.local/issue-31-final-web.log` |
+| `pnpm test:local-scripts` | 62 passed, including 9 new `check-evidence.test.mjs` cases | `.local/issue-31-final-local-scripts.log` |
+| `pnpm test:acceptance`, `pnpm check:crypto` | 19 passed; crypto check passed | `.local/issue-31-final-acceptance.log`, `.local/issue-31-final-crypto.log` |
+| `pnpm test:integration`, real PostgreSQL | 377 passed in 23 suites, plus the 8-test demo-seed run. New: 3 AUTH-01 cases in `mfa.spec.ts`, 1 AUTH-02 case in `amendments.spec.ts`, 1 bucket-expiry case in `privacy.spec.ts` | `.local/issue-31-final-integration.log` |
+| `pnpm test:e2e`, Chromium through the edge | 28 passed | `.local/issue-31-final-e2e.log`, `.local/issue-31-final-edge-build.log` |
+| `pnpm build`, `pnpm format:check` | Both passed | `.local/issue-31-final-build.log`, `.local/issue-31-final-format.log` |
+
+Red runs before each fix: `.local/issue-31-mfa-red.log` (3 failed with 403),
+`.local/issue-31-amendments-red.log` (stale approval returned 201) and `.local/issue-31-privacy-red.log`.
+
+**Two order-dependent test failures surfaced and were fixed as test isolation, not product changes.**
+The new tests changed Jest's suite order. That exposed two assertions that depended on rows other
+suites leave in the shared database:
+
+- `recovery.spec.ts` "holds privileged recovery when no independent authority exists" assumed no live
+  university-wide `recovery.approve` grant anywhere. It now suspends any such grant for the recording and
+  restores exactly those rows. It passed alone before and after the change.
+- `restore.spec.ts` "accepts a file that matches its restored receipt exactly" compared `ok` against
+  `missing` only, while `ok` also requires zero orphaned memberships, which the suite neither creates nor
+  asserts on. The expectation now states that conjunct.
+
+The first full run with both failures is not kept as a separate artifact: the reruns overwrote
+`issue-31-final-integration.log`. This note is the record.
+
+## Scanners
+
+| Tool | Scope | Result | Artifact |
+| --- | --- | --- | --- |
+| `pnpm audit --audit-level high` | Lockfile | Exit 0: 8 moderate, all dev or test tooling (F31-10) | `.local/issue-31-pnpm-audit.log`, `.local/issue-31-pnpm-audit-detail.log` |
+| Gitleaks (CI image digest), `git` mode | Every local ref, 281 commits | 21 hits. All are in two unpushed commits carrying the Shannon record and in three local T3 checkpoint refs (F31-07), or are reviewed fixtures | `.local/issue-31-gitleaks-history.log` |
+| Gitleaks, `dir` mode | `docs/security/pentest` before the last redaction | 6 hits: one refused probe credential, since redacted, and placeholder values | `.local/issue-31-gitleaks-pentest.log` |
+| Semgrep (CI image and rule packs) | `apps infra scripts`, git-tracked files | 0 at ERROR, 0 at WARNING; 44 rules on 262 files | `.local/issue-31-semgrep-error.log`, `.local/issue-31-semgrep-warning.json` |
+| Trivy | Release images | Not run locally. The CI `images` job scans exactly the images it would deploy | none |
+
+The scanners ran on the working tree at `.local/issue-31-scan-stamp`, recorded in
+`.local/issue-31-scan-tree.log`. Semgrep scans git-tracked files only, so the new uncommitted files were
+not in that run. CI scans them on push.
+
+## Dynamic testing against the demo
+
+Target `https://aegis.194-163-179-150.sslip.io`. The demo runs the **previous** release, not this
+ticket's fixes. ZAP image `ghcr.io/zaproxy/zaproxy@sha256:d0fa70b1…` (2.17.1).
+
+| Run | Preconditions | Result | Artifact |
+| --- | --- | --- | --- |
+| ZAP baseline, 19:00Z | Unauthenticated; spider 5 min; passive rules only | 0 FAIL, 10 WARN, 61 PASS. Warnings dispositioned in F31-08, F31-09 and F31-11 | `.local/zap-baseline-20261201T190020Z` |
+| ZAP authenticated full scan, 19:45–20:13Z | One synthetic **student** session (password + TOTP, via a script outside the repo), injected by replacer rules; 40 seeded pages and API reads; spider, AJAX spider (370 URLs); active scan 24 min 40 s with 2 threads. Excluded so the session survived and no account was changed: sign-in, factor, logout, account lifecycle, activation, invitations, credential reset, recovery completion and the retention run | 2 Medium (CSP `style-src 'unsafe-inline'` F31-08; anti-CSRF token heuristic F31-11), informational only otherwise. No injection, XSS, path traversal or server error alert. The session was still authenticated after the scan and was then signed out | `.local/issue-31-zap-full-20261201T194532Z` (reports, plan and console with session values redacted) |
+| Shannon, 28 November 2026 | Authenticated, exploitation enabled | 2 confirmed (F31-01, F31-02), the rest blocked | [pentest/shannon-2026-11-28](pentest/shannon-2026-11-28/README.md) |
+
+Limits of the dynamic runs: one student role was scanned, so ZAP gives **no IDOR coverage of staff or approver paths**; those were exercised only by Shannon and the integration suite.
+The WAF sits in front of everything, so a quiet active scan partly measures the WAF. The authentication
+endpoints were excluded from ZAP's active scan and tested by Shannon and the integration suite instead.
+
+## Evidence-record guard
+
+`pnpm check:evidence` (`scripts/check-evidence.mjs`, run in the CI `unit` job) fails when a
+`docs/security/*-evidence.md` file cites a `.local/...` artifact that is neither recorded in
+[evidence-artifacts.sha256](evidence-artifacts.sha256) nor declared lost with a recorded recapture. Where
+the file is present, its digest must still match.
+
+- 73 cited logs missing from this checkout were restored byte-for-byte from the run archive
+  (`aegis-orchestration/artifacts/local-logs`) and recorded. The digests prove the bytes on 1 December
+  2026, not at slice time.
+- The 21 logs listed in [evidence-artifact-gaps.md](evidence-artifact-gaps.md) exist nowhere. Each is
+  declared `LOST` in the manifest, and its row now says it was not retained and names the later recapture
+  from this ticket's suite run. A recapture is a fresh run at a later revision; it is **not** the
+  slice-time artifact and does not reproduce the slice-time counts.
+- CI has no `.local/`, so in CI the guard checks the record: every citation is recorded or declared lost.
+  It cannot see whether a file exists there. On an operator's checkout, `pnpm check:evidence:local`
+  (`--strict`) also fails when a recorded file is absent. It passed on 1 December 2026.
+- The guard checks that each record resolves, not that a log proves its claim.
+
+## Not claimed
+
+No ASVS requirement is marked verified. No live retest of F31-01 or F31-02 was done, because that needs
+a deploy. No real-user, provider, legal or independent human review is implied. Trivy was not run in this
+pass.
