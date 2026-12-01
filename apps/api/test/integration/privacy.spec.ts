@@ -1412,6 +1412,28 @@ describe('privacy requests and retention through HTTP and real PostgreSQL', () =
       expect(summary.actionTokens).toBe(0);
     }, 240000);
 
+    // Throttle buckets are keyed by source and account, so a spraying source
+    // leaves rows behind; the sweep must reclaim them once they expire (#31).
+    it('reclaims expired throttle buckets and keeps live ones', async () => {
+      const expired = randomBytes(32).toString('hex');
+      const live = randomBytes(32).toString('hex');
+      await admin.query(
+        "INSERT INTO identity_attempt (bucket, attempts, expires_at) VALUES ($1, 31, clock_timestamp() - interval '1 minute'), ($2, 31, clock_timestamp() + interval '10 minutes')",
+        [expired, live],
+      );
+      const summary = await sweepRetention(worker, { batch: 50 });
+      expect(summary.identityAttempts).toBeGreaterThanOrEqual(1);
+      expect(summary.noop).toBe(false);
+      const left = await admin.query(
+        'SELECT bucket FROM identity_attempt WHERE bucket = ANY($1::text[])',
+        [[expired, live]],
+      );
+      expect(left.rows.map((row) => row.bucket)).toEqual([live]);
+      await admin.query('DELETE FROM identity_attempt WHERE bucket = $1', [
+        live,
+      ]);
+    }, 240000);
+
     it('never deletes academic history, an account or a published revision', async () => {
       const officer = await auditor();
       const subject = await actor('Synthetic retained-history subject');

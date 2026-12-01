@@ -1300,7 +1300,11 @@ describe('clean-host restore: hold, reconcile and release through HTTP and real 
       expect(mine(result.missing)).toEqual([]);
       expect(mine(result.hashMismatches)).toEqual([]);
       expect(result.unexpected).toEqual([]);
-      expect(result.ok).toBe(result.missing.length === 0);
+      // `ok` is also false for another suite's orphaned membership rows, which
+      // this suite neither creates nor asserts on (#31: order-dependent).
+      expect(result.ok).toBe(
+        result.missing.length === 0 && result.orphanedMemberships === 0,
+      );
       expect(result.attemptsWithoutAcceptedFile).toBe(0);
       expect(result.revisionGaps).toBe(0);
     });

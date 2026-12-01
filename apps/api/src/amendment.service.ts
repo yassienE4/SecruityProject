@@ -111,9 +111,15 @@ export class AmendmentService {
     };
   }
 
+  /**
+   * `sensitive` adds the five-minute MFA freshness that P01 requires for an
+   * approval (AUTH-02). A stale reviewer's refusal is recorded against the
+   * request it tried to decide.
+   */
   private async actor(
     transaction: Transaction,
     session: AuthenticatedMfa,
+    sensitive?: { targetId: string },
   ): Promise<Actor> {
     const rows = await transaction.$queryRaw<{ personId: string }[]>`
       SELECT account.person_id AS "personId" FROM user_account account
@@ -126,7 +132,14 @@ export class AmendmentService {
       AND factor.verified_at IS NOT NULL
       AND challenge.consumed_at > statement_timestamp() - interval '12 hours'
       AND challenge.last_activity_at > statement_timestamp() - interval '30 minutes'
-      AND challenge.authenticated_until > statement_timestamp()`;
+      AND challenge.authenticated_until > statement_timestamp()
+      AND (${!sensitive} OR challenge.consumed_at > statement_timestamp() - interval '5 minutes')`;
+    if (!rows[0] && sensitive)
+      await this.deny(
+        'grade.amendment.denied',
+        session.userId,
+        sensitive.targetId,
+      );
     if (!rows[0]) throw new ForbiddenException();
     return { userId: session.userId, personId: rows[0].personId };
   }
@@ -664,7 +677,7 @@ export class AmendmentService {
     input: { decision: 'APPROVE' | 'REJECT'; expectedVersion: number },
   ) {
     return this.transaction(async (transaction) => {
-      const actor = await this.actor(transaction, session);
+      const actor = await this.actor(transaction, session, { targetId: id });
       // Locate the container first: the offering is immutable identity, so reading
       // it to point the authority check at the right scope is not reading
       // eligibility-dependent state.

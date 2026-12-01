@@ -71,6 +71,8 @@ export type RetentionSummary = {
   deliverySecrets: number;
   /** Browser session rows past their own expiry. */
   sessions: number;
+  /** Authentication throttle buckets past their own expiry. */
+  identityAttempts: number;
   profilesClosed: number;
   /** Receipts the private-file janitor erased since the last acknowledgement. */
   filesErased: number;
@@ -252,6 +254,7 @@ export async function sweepRetention(
     actionTokens: 0,
     deliverySecrets: 0,
     sessions: 0,
+    identityAttempts: 0,
     profilesClosed: 0,
     filesErased: 0,
     noop: false,
@@ -334,6 +337,16 @@ export async function sweepRetention(
     );
     summary.sessions = sessions.rows[0]!.removed;
 
+    // --- expired throttle buckets ------------------------------------------
+    // Keyed by source and account, so a spraying source leaves rows behind. An
+    // expired bucket throttles nothing; it is reclaimed like a session, and is
+    // not access evidence, so it writes no reconciliation row of its own.
+    const attempts = await client.query<{ removed: number }>(
+      'SELECT retention_expire_identity_attempts($1) AS removed',
+      [sessionBatch],
+    );
+    summary.identityAttempts = attempts.rows[0]!.removed;
+
     // --- rejected and orphaned uploads -------------------------------------
     // The bytes and the `private_file` receipt belong to the janitor; this is
     // only the reconciliation hand-off, so a later restore can answer "which
@@ -413,6 +426,7 @@ export async function sweepRetention(
       summary.actionTokens +
       summary.deliverySecrets +
       summary.sessions +
+      summary.identityAttempts +
       summary.profilesClosed +
       summary.filesErased;
     if (changed > 0) {
@@ -472,6 +486,7 @@ export function createRetentionHandler(
         actionTokens: summary.actionTokens,
         deliverySecrets: summary.deliverySecrets,
         sessions: summary.sessions,
+        identityAttempts: summary.identityAttempts,
         profilesClosed: summary.profilesClosed,
         filesErased: summary.filesErased,
         noop: summary.noop,

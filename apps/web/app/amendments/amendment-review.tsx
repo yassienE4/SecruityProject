@@ -129,7 +129,7 @@ export function AmendmentReviewWorkflow() {
       setFeedback({
         kind: 'error',
         message:
-          'Decision rejected. Your authority, the independence rule, the expiry, the posted version or the revision this request corrects may have changed. Refresh before retrying; no success is assumed.',
+          'Decision rejected. Your authority, the independence rule, the expiry, the posted version or the revision this request corrects may have changed, or your MFA sign-in may be more than five minutes old: deciding a correction needs a recent sign-in. Sign in again or refresh before retrying; no success is assumed.',
       });
       await load().catch(() => undefined);
     } finally {

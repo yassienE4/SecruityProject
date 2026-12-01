@@ -188,7 +188,21 @@ describe('assisted recovery and account lifecycle through HTTP and real PostgreS
     const support = await officerWith(['recovery.record', 'recovery.read']);
     const target = await enrolled();
     await seedPrivilegedRole(admin, { userId: target.userId });
-    const held = await record(support, target);
+    // "No independent authority" is a database-wide condition, so an approver
+    // another suite left behind would turn this into PENDING_APPROVAL. Suspend
+    // every live grant for the recording and restore exactly those rows.
+    const suspended = await admin.query<{ id: string }>(
+      "UPDATE permission_grant SET revoked_at = clock_timestamp() WHERE action = 'recovery.approve' AND revoked_at IS NULL RETURNING id",
+    );
+    let held;
+    try {
+      held = await record(support, target);
+    } finally {
+      await admin.query(
+        'UPDATE permission_grant SET revoked_at = NULL WHERE id = ANY($1::uuid[])',
+        [suspended.rows.map((row) => row.id)],
+      );
+    }
     expect(held.status).toBe(201);
     expect(held.body).toMatchObject({ status: 'HELD', privileged: true });
     // Nothing about the target changed while held.

@@ -816,6 +816,49 @@ describe('independently approved grade amendments through HTTP and real PostgreS
     expect(await publicationRows(admin, assignmentId)).toHaveLength(2);
   }, 240000);
 
+  // AUTH-02 (Shannon 2026-11-28): approving a changed mark is a sensitive
+  // approval under P01, so it needs MFA completed within the last five minutes.
+  it('refuses a decision from a reviewer whose MFA is older than five minutes', async () => {
+    await publishFirstResult();
+    const proposed = await requestAmendment(
+      instructor,
+      proposal(await gradeIdFor()),
+    );
+    expect(proposed.status).toBe(201);
+    const id: string = proposed.body.item.id;
+    const original = (
+      await admin.query(
+        'SELECT id, consumed_at FROM mfa_challenge WHERE user_id=$1 AND revoked_at IS NULL AND consumed_at IS NOT NULL',
+        [coordinator.userId],
+      )
+    ).rows[0];
+    await admin.query(
+      "UPDATE mfa_challenge SET consumed_at=clock_timestamp()-interval '6 minutes' WHERE id=$1",
+      [original.id],
+    );
+    try {
+      // Still a live session for ordinary reads.
+      expect(
+        (await coordinator.browser.get('/api/amendments?limit=10')).status,
+      ).toBe(200);
+      for (const decision of ['APPROVE', 'REJECT'] as const)
+        expect((await decide(coordinator, id, decision, 0)).status).toBe(403);
+    } finally {
+      await admin.query('UPDATE mfa_challenge SET consumed_at=$1 WHERE id=$2', [
+        original.consumed_at,
+        original.id,
+      ]);
+    }
+    expect(await publicationRows(admin, assignmentId)).toHaveLength(1);
+    const denials = await admin.query(
+      "SELECT count(*)::int AS count FROM audit_event WHERE action='grade.amendment.denied' AND outcome='denied' AND actor_id=$1 AND target_id=$2",
+      [coordinator.userId, id],
+    );
+    expect(denials.rows[0].count).toBe(2);
+    // Once fresh again, the same reviewer decides normally.
+    expect((await decide(coordinator, id, 'APPROVE', 0)).status).toBe(201);
+  }, 240000);
+
   it('binds the exact attempt the requester named and never re-selects another one', async () => {
     // Both attempts exist before anything is published, so the published revision
     // binds the one the marker actually selected (the later clean one) and the

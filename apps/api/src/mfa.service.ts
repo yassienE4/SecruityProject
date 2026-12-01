@@ -74,9 +74,6 @@ export async function createMfaChallenge(
   };
 }
 
-/** Added to every password check on an account that is being guessed at. */
-const accountThrottleDelay = 1000;
-
 @Injectable()
 export class MfaService {
   constructor(
@@ -101,30 +98,31 @@ export class MfaService {
   }
 
   async password(email: string, password: string, address: string) {
+    // A hard limit per source *and* account caps online guessing from one place
+    // without letting that place refuse anybody else's sign-in.
+    const pairAllowed = await this.invitations.attempt(
+      'password-pair',
+      `${address}\n${email}`,
+      30,
+    );
+    if (!pairAllowed) return this.deny('auth.password');
     const addressAllowed = await this.invitations.attempt(
       'password-address',
       address,
       30,
     );
-    if (!addressAllowed) return this.deny('auth.password');
     const accountAllowed = await this.invitations.attempt(
       'password-account',
       email,
       10,
     );
-    // The account bucket slows guessing; it never refuses a correct password. A
-    // refusal here would let anybody who knows an address lock its owner out
-    // (F14). The per-source limit above and mandatory MFA stay hard limits.
-    if (!accountAllowed) {
-      await this.database.auditEvent.create({
-        data: {
-          action: 'auth.password.throttled',
-          correlationId: randomUUID(),
-          outcome: 'delayed',
-        },
-      });
-      await new Promise((resolve) => setTimeout(resolve, accountThrottleDelay));
-    }
+    // The account and source buckets slow guessing; neither refuses a correct
+    // password. A refusal keyed on the account let anybody who knows an address
+    // lock its owner out (F14); one keyed on the source let anybody behind a
+    // shared egress address lock every other user of it out (AUTH-01). The pair
+    // limit above and mandatory MFA stay hard limits.
+    if (!addressAllowed || !accountAllowed)
+      await this.invitations.slow('auth.password.throttled');
     const account = await this.database.userAccount.findUnique({
       where: { emailCanonical: email },
     });
@@ -212,8 +210,7 @@ export class MfaService {
   }
 
   async enrollment(pending: PendingMfa | undefined, address: string) {
-    if (!(await this.invitations.attempt('enrollment-address', address, 30)))
-      return this.deny('auth.enrollment');
+    await this.invitations.throttle('enrollment-address', address, 30);
     const result = await this.database.$transaction(async (transaction) => {
       const account = await this.pending(transaction, pending);
       if (!account || pending?.purpose !== 'MFA_ENROLLMENT') {
@@ -258,12 +255,9 @@ export class MfaService {
     method: 'totp' | 'recovery',
     address: string,
   ) {
-    const addressAllowed = await this.invitations.attempt(
-      'factor-address',
-      address,
-      30,
-    );
-    if (!addressAllowed) return this.deny('auth.factor');
+    // The per-account limit below is the hard cap on factor guessing; the
+    // source is only slowed, for the same reason as the password step.
+    await this.invitations.throttle('factor-address', address, 30);
     const accountAllowed = await this.invitations.attempt(
       'factor-account',
       pending?.userId ?? 'anonymous',
