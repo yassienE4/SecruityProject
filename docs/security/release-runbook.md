@@ -19,6 +19,7 @@ Run from the owner's Mac; `contabo` is the SSH alias.
 | Status and logs | `ssh contabo sudo aegis compose ps` / `... logs` |
 | Backup now / backup health | `ssh contabo sudo aegis backup run` / `... backup status` |
 | List or restore snapshots | `ssh contabo sudo aegis backup restic snapshots` / `... restic restore` |
+| Restore on a clean host | `sudo aegis restore` (steps in the section below) |
 | Audit export now / lag / verify | `ssh contabo sudo aegis audit-export run` / `... status` / `... verify` |
 | Host checks now | `ssh contabo sudo aegis monitor` |
 
@@ -79,6 +80,89 @@ and the passphrase in a password manager. When a key rotates, make a new bundle.
 **Rehearsal.** `infra/release/backup-rehearsal.sh` exercises the failure cases
 against a scratch repository and a copy of the files. Results are in
 [backup-evidence.md](backup-evidence.md).
+
+## Clean-host restore and access reconciliation (#30)
+
+A restored database is evidence of the past. Its password hashes, TOTP factors,
+role assignments and queued jobs prove nothing about who may act now, so the
+restore procedure never trusts them. `infra/release/aegis-restore` (run as
+`aegis restore`) carries the steps; `apps/api/src/restore*.ts` and migration
+`202612010001_restore_hold` carry the rules.
+
+**Where it runs.** The brief's clean host is a local Linux VM, not the VPS. Install
+the release as for the VPS (`deploy.sh`, then `aegis provision` and the manual
+`aegis unlock`), but do not run `aegis init` first. `restore unseal` must install
+the recovered keyring before `init`, which would otherwise invent a new one that
+cannot read the data. The recovery bundle, its passphrase, the B2 key and a named
+operator must be available at the declared start; the four-hour target is
+conditional on them.
+
+| Step | Command | What it does |
+| --- | --- | --- |
+| 1 | `AEGIS_RESTORE_OPERATOR='<name>' aegis restore declare` | Records the declared start (the RTO clock) |
+| 2 | `aegis restore unseal <bundle>` (passphrase on stdin) | Installs the keyring and restic password; refuses over an existing keyring |
+| 3 | `aegis init <hostname> <ipv4>` | Secrets and directories; keeps the recovered keyring |
+| 4 | `aegis restore credentials` (key ID and key on stdin) | Opens the repository with the recovered password |
+| 5 | `aegis restore fetch [snapshot]` | Restores into staging and verifies it (below) |
+| 6 | `aegis restore load` | `pg_restore` into an empty database; accepted files into place |
+| 7 | `aegis restore migrate` | Forward-only migrations; creates the hold functions |
+| 8 | `aegis restore hold` | Ends every restored credential, token, factor, session and queued job |
+| 9 | `aegis restore reconcile` | Verifies the off-host audit chain, replays post-backup revocations, seals the report |
+| 10 | `aegis restore confirm <manifest> <sig> <key>` | Records the independent confirmation |
+| 11 | `aegis restore serve` | Starts the service; asserts the held state and file consistency |
+| 12 | `aegis restore report` | RPO and RTO from the recorded timeline |
+
+**Verification before loading.** `fetch` refuses the whole set on the first finding:
+a missing, resized, altered, non-regular or unlisted accepted file; a dump or
+manifest whose hash differs from `meta.json`; a malformed manifest; a consistency
+point in the future; or a keyring ID the snapshot needs that the recovered keyring
+lacks. The consistency-point age is reported against the 24-hour RPO but does not
+refuse the data: an old point is still the best data there is.
+
+**The hold.** `restore_hold_system` is one SQL transition, run as the schema owner:
+
+- every non-closed account gets a `restore_hold` row, loses its password hash and is
+  moved to `RECOVERY_HOLD` (a suspended account stays suspended);
+- every browser session, MFA challenge, recovery code and TOTP factor is ended;
+- every unconsumed action token is consumed; queued deliveries are revoked and their
+  ciphertext erased; undispatched delivery events are cancelled and queued delivery
+  jobs removed;
+- recovery requests open at the backup are expired;
+- other pending approvals (privilege, amendment, privacy) keep their rows, but a
+  database guard now refuses to approve any request recorded before the restore. They
+  can still be rejected, which frees the one-live-request slot.
+
+No person, account, grade, enrollment, publication or audit row is deleted. While a
+hold is unreleased a database trigger refuses to make the account `ACTIVE`, whatever
+the application does.
+
+**Reconciliation.** The off-host audit chain (HMAC-checked with the recovered
+`audit-checkpoint` key, and compared with every checkpoint the restored database
+knew) is the independent record of what happened after the backup. Events whose id is
+not in the restored audit table are replayed idempotently: `account.suspended`,
+`account.closed` and `privacy.profile.closed` (closure through the shared
+`retention_close_profile`), `enrollment.withdrawn` and `teaching.revoked`. The report
+also counts what cannot be replayed (`unmapped`) and erasure completions whose subject
+cannot be found (`unresolved`). Either makes the report unconfirmable. The retention
+sweep then runs on the restored copy, so restored data does not outlive its period.
+
+**Confirmation and release.** The report's digest is sealed in `restore_run`. A
+confirmation is a manifest signed with a key the confirmer holds, verified against a
+public key supplied out of band (never read from the restored database), naming the
+restore and the digest, expiring within an hour, and naming a confirmer other than the
+operator. A restore that is not synthetic cannot be confirmed by this software: no
+real independent authority is established, so real accounts stay held. Confirmation
+releases nothing. Each account then passes the ordinary recovery path (known-person
+verification, independent approval for a privileged account, a fresh password and a
+fresh second factor); `restore_release_hold` refuses until the restore is confirmed.
+Recovery staff for a restored system come from a post-restore ceremony, because the
+restored officers are held like everyone else.
+
+**Rehearsal.** `infra/release/restore-rehearsal.sh <revision>` runs the same
+pipeline in a scratch namespace on the VPS against the newest real snapshot. It
+reads the repository and never writes it, starts no live service and touches no live
+state. It is a rehearsal, not the clean-host exercise: the live keys are present.
+Results are in [restore-evidence.md](restore-evidence.md).
 
 ## Audit export, monitoring and alerts (#28)
 
@@ -207,8 +291,9 @@ Contabo VNC console. Public SSH is not a recovery shortcut once it is closed.
   it deploys runs on the host, so it is as powerful as the release itself.
 - **Backups.** The B2 key can delete objects, because restic needs that for
   retention. Root on the VPS can therefore erase the off-host copies; B2 Object Lock
-  is not used. A successful backup is not a restore drill (#30). There is one
-  custodian for the recovery bundle and its passphrase.
+  is not used. A successful backup is not a restore drill; see
+  [restore-evidence.md](restore-evidence.md) for what #30 did and did not exercise. No clean-host restore was run: no second Linux VM exists, and the owner decided not to run one.
+  There is one custodian for the recovery bundle and its passphrase.
 - **Audit export.**
   - The owner decided to reuse the backup bucket and key (27 November 2026). One
     leaked key can therefore read, overwrite or delete both backups and audit

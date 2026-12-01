@@ -435,6 +435,28 @@ Suggested periods and grace times (owner-reported if the dashboard matches):
 | monitor | 5 minutes | 15 minutes |
 
 
+## Defect found while testing #30 (1 December 2026)
+
+The cursor query selected `export_tx::text AS export_tx` and then ordered by
+`export_tx`. PostgreSQL resolves that name to the text output column, so rows were
+sealed in lexicographic transaction order ("10069" before "9932") while regeneration
+compares numerically. The first batch whose rows mix transaction numbers of different
+digit counts could not be regenerated, and the export failed at `regenerate`. It
+appeared in CI of PR #53 once the disposable database passed 10,000 transactions.
+
+Fixed in `rowsAfter` by ordering on the table's own `xid8` column, with a regression
+case that inserts transactions 9, 10, 99 and 100 (red before, green after).
+
+**The live exporter still runs the old code, and is not broken today.** On the VPS
+(read-only check, 1 December 2026) the audit table holds 3,581 rows with six-digit
+transaction numbers and 4 with seven-digit ones, and `aegis audit-export status` is
+`ok` with head 95 and no pending batch. The seven-digit rows were sealed in a batch of
+their own, so no batch has yet mixed digit counts. A mixed batch is possible at the
+next boundary (ten-million transactions) or whenever a batch straddles one, and would
+stop the export at `regenerate`, which the lag alert would then report. The fix reaches
+the VPS only when a revision containing it is activated; that needs the owner's
+approval and was not done.
+
 ## Not claimed and open
 
 - **Alert delivery and the off-host outage check:** healthchecks.io delivery is

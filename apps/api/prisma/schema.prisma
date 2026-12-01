@@ -1154,3 +1154,37 @@ model ReportExportBody {
 
   @@map("report_export_body")
 }
+
+/// One restore of a backup onto a clean host (#30). Immutable except for the
+/// once-only reconciliation seal and independent confirmation.
+model RestoreRun {
+  id                 String        @id @db.Uuid
+  snapshotId         String        @map("snapshot_id") @db.VarChar(64)
+  consistencyPoint   DateTime      @map("consistency_point") @db.Timestamptz
+  restoredAt         DateTime      @default(dbgenerated("clock_timestamp()")) @map("restored_at") @db.Timestamptz
+  operatorName       String        @map("operator_name") @db.VarChar(120)
+  syntheticOnly      Boolean       @map("synthetic_only")
+  heldAccounts       Int           @default(0) @map("held_accounts")
+  reportSha256       String?       @map("report_sha256") @db.Char(64)
+  reconciledAt       DateTime?     @map("reconciled_at") @db.Timestamptz
+  confirmerName      String?       @map("confirmer_name") @db.VarChar(120)
+  confirmationSha256 String?       @map("confirmation_sha256") @db.Char(64)
+  holds              RestoreHold[]
+
+  @@map("restore_run")
+}
+
+/// An account held by a restore until its restore is independently confirmed and
+/// the ordinary recovery path releases it.
+model RestoreHold {
+  userId      String      @map("user_id") @db.Uuid
+  runId       String      @map("run_id") @db.Uuid
+  priorStatus String      @map("prior_status") @db.VarChar(20)
+  heldAt      DateTime    @default(dbgenerated("clock_timestamp()")) @map("held_at") @db.Timestamptz
+  releasedAt  DateTime?   @map("released_at") @db.Timestamptz
+  run         RestoreRun  @relation(fields: [runId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+  @@id([runId, userId])
+  @@index([userId], map: "restore_hold_open")
+  @@map("restore_hold")
+}

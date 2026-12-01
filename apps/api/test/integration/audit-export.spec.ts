@@ -97,6 +97,28 @@ describe('off-host audit export through real PostgreSQL', () => {
   const run = (options: Parameters<typeof runAuditExport>[3] = {}) =>
     runAuditExport(worker, s3.store, keyring, { sleep: noSleep, ...options });
 
+  it('orders the cursor by transaction number, not by its text form', async () => {
+    // Transaction IDs of different digit counts: sorted as text, "100" would precede
+    // "9", the sealed last row would not be the numerically last one, and the sealed
+    // batch could not be regenerated for upload.
+    const ids: string[] = [];
+    for (const transaction of ['9', '10', '99', '100']) {
+      const id = randomUUID();
+      ids.push(id);
+      await admin.query(
+        `INSERT INTO audit_event(id, action, correlation_id, outcome, export_tx)
+         VALUES ($1, 'synthetic.export.order', $2, 'success', $3::xid8)`,
+        [id, randomUUID(), transaction],
+      );
+    }
+    const summary = await run({ batchSize: 3, maxBatches: 100_000 });
+    expect(summary.skipped).toBe(false);
+    const exported = exportedIds().filter((id) => ids.includes(id));
+    expect(exported).toEqual(ids);
+    const verified = await verifyRemoteExport(worker, s3.store, keyring);
+    expect(verified.findings).toEqual([]);
+  });
+
   it('exports committed audit rows as a verifiable chain and reports no lag', async () => {
     const ids = await insertAudit(5);
     const summary = await run({ batchSize: 2, maxBatches: 100_000 });

@@ -485,9 +485,16 @@ export class RecoveryService {
       const privileged = await this.privilegedAccount(transaction, target.id);
       if (privileged && !['ACTIVE', 'RECOVERY_HOLD'].includes(target.status))
         throw new ConflictException();
+      // A restored account (#30) stays held until its restore has been
+      // independently confirmed; recording a recovery cannot bypass that.
+      const restoreHeld = await transaction.$queryRaw<{ blocked: boolean }[]>`
+        SELECT restore_hold_blocks(${target.id}::uuid) AS blocked`;
+      if (restoreHeld[0]?.blocked) throw new ConflictException();
+      // A request that predates a restore is inert and never blocks a new one.
       const open = await transaction.$queryRaw<{ id: string }[]>`
         SELECT id FROM recovery_request WHERE user_id = ${target.id}::uuid
-        AND status IN ('HELD','PENDING_APPROVAL','APPROVED') FOR UPDATE`;
+        AND status IN ('HELD','PENDING_APPROVAL','APPROVED')
+        AND NOT restore_stale(requested_at) FOR UPDATE`;
       if (open.length) throw new ConflictException();
 
       const independent = privileged
@@ -538,6 +545,10 @@ export class RecoveryService {
     target: Target,
     requestId: string,
   ) {
+    // Known-person verification (and independent approval where required) has
+    // happened by now; the restore hold, if any, ends here and only here. The
+    // database refuses while the restore is unconfirmed.
+    await transaction.$queryRaw`SELECT restore_release_hold(${target.id}::uuid)`;
     await transaction.$executeRaw`UPDATE user_account SET status = 'RECOVERY_HOLD',
       password_hash = NULL WHERE id = ${target.id}::uuid`;
     await this.revokeAccess(transaction, target, {

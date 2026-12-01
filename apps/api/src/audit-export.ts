@@ -129,6 +129,9 @@ const toExportRow = (record: AuditRecord): AuditExportRow => ({
   createdAt: record.created_at,
 });
 
+// The selected `export_tx` is text, so an unqualified `ORDER BY export_tx` would bind to
+// that output column and sort transaction IDs lexicographically ("10069" before "9932").
+// `rowsAfter` therefore orders by the table's own xid8 column.
 const auditColumns = `id, action, actor_id, target_id, correlation_id, outcome,
   created_at, export_tx::text AS export_tx`;
 
@@ -160,7 +163,7 @@ async function rowsAfter(
   const result = await client.query<AuditRecord>(
     `SELECT ${auditColumns} FROM audit_event
      WHERE ${conditions.join(' AND ')}
-     ORDER BY export_tx, id LIMIT $${parameters.length}`,
+     ORDER BY audit_event.export_tx, audit_event.id LIMIT $${parameters.length}`,
     parameters,
   );
   return result.rows;
