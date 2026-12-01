@@ -369,6 +369,11 @@ script prints only the check name and outcome; `curl` writes nothing unless it f
 and a failure prints `NOT delivered` without the URL. The four manual pings and the
 twenty timer-driven pings above are the receipt record.
 
+**Owner confirmation (1 December 2026).** The owner confirmed that the alert email
+reached their inbox, and that both healthchecks.io and UptimeRobot use the free plan
+(US$0) in the provider's default processing region. The owner does not know which
+region that is, and it is recorded as unknown rather than guessed.
+
 ### UptimeRobot: the off-host probe is real and continuous
 
 The agent cannot read the UptimeRobot dashboard, so this was verified from the
@@ -402,7 +407,8 @@ What this does **not** yet prove:
   volume, stale signatures — has not been observed reaching the owner's inbox. The
   unit previously did exit 1 with `scanner-signatures` for two days while the account
   did not exist, so that path is proven to *fire* but not proven to *deliver*.
-- **The owner has not confirmed receipt.** The agent cannot read the owner's email.
+- **Receipt is owner-confirmed, not agent-verified.** The owner confirmed receipt on
+  1 December 2026; the agent cannot read the owner's email.
 - **No missing-heartbeat alert has been tested.** That is the property that covers a
   dead or locked host, and proving it requires stopping the timer for longer than the
   grace period and confirming the alert arrives. It is untested.
@@ -411,17 +417,14 @@ What this does **not** yet prove:
   unproven is the other half — that a failure it detects actually reaches the owner.
   No probe has failed yet, so no alert has been raised or received.
 
-### Remaining owner steps
+### Owner steps
 
-1. Confirm the three check names, periods and grace times in the healthchecks.io
-   dashboard match the table below, and correct the period/grace if not.
-2. In UptimeRobot, confirm the monitor's alert contact and fire one test alert so the
-   receipt is proven; the probe itself is already verified from the edge log.
-3. Report the actual plan, cost and processing region of both accounts so
-   [provider-record.md](provider-record.md) can be corrected. The UptimeRobot interval
-   is measured at 305 s from the log; its plan and region are not.
-4. Optional but recommended: stop `aegis-monitor.timer` for longer than its grace
-   period once, confirm the missing-heartbeat email arrives, then re-enable it.
+1. Done (1 December 2026): alert receipt confirmed by the owner.
+2. Done (1 December 2026): both accounts on the free plan, US$0, default region
+   (not known to the owner), recorded in [provider-record.md](provider-record.md).
+3. Not done, recommended: stop `aegis-monitor.timer` for longer than its grace
+   period once, confirm the missing-heartbeat email arrives, then re-enable it; and
+   fire one UptimeRobot test alert.
 
 Suggested periods and grace times (owner-reported if the dashboard matches):
 
@@ -439,8 +442,8 @@ Suggested periods and grace times (owner-reported if the dashboard matches):
   exercised manually. The UptimeRobot probe is evidenced continuous from outside the
   host (472 probes, 0 gaps over 39.96 h). Still open: no *automatically* raised failure
   has been received from either service, no UptimeRobot alert has fired, the
-  missing-heartbeat alert is untested, and the owner has not confirmed receipt in their
-  inbox (above).
+  missing-heartbeat alert is untested. The owner confirmed receipt of an alert email
+  on 1 December 2026 (above).
 - **Shared key:** one B2 key covers backups and audit evidence. It can read,
   overwrite and delete both, and root on the VPS holds it.
 - **Detection, not prevention:** without Object Lock or WORM, deleting off-host
