@@ -1,0 +1,230 @@
+id,control,assessment,evidence,note
+v5.0.0-1.1.1,S01,unverified,,No double-encoding test; edge WAF decodes but no assertion.
+v5.0.0-1.1.2,S01,partial,apps/api/test/integration/announcements.spec.ts;tests/browser/announcements.spec.ts,Hostile plain text returned and rendered as text for announcements; not shown for every sink.
+v5.0.0-1.2.1,S01,test-evidenced,apps/api/test/integration/materials.spec.ts;apps/api/test/unit/private-file-policy.spec.ts;apps/web/tests/session-proxy.test.ts,Download filenames reduced to a bounded ASCII label; only documented dispositions relayed.
+v5.0.0-1.2.2,S01,unverified,,No test of URL-scheme rejection or path/query encoding.
+v5.0.0-1.2.3,S01,partial,tests/browser/announcements.spec.ts,Framework serialization; hostile text stays inert in the browser test. No script-context test.
+v5.0.0-1.2.4,S02,partial,docs/security/assessment-findings.md;docs/security/pentest/shannon-2026-11-28/README.md,Manual review of raw SQL plus Shannon and ZAP found no injection; not a proof.
+v5.0.0-1.2.5,S07,test-evidenced,apps/api/test/unit/private-file-scanner.spec.ts,clamd INSTREAM over a socket; no shell and no filename passed.
+v5.0.0-1.2.9,S01,unverified,,Not reviewed.
+v5.0.0-1.2.10,S24,test-evidenced,apps/api/test/unit/report-policy.spec.ts;apps/web/tests/session-proxy.test.ts,Formula-shaped values neutralised; bounded CSV disposition.
+v5.0.0-1.3.2,S01,partial,docs/security/assessment-evidence.md,Semgrep security-audit packs (eval rules) found nothing; no dedicated test.
+v5.0.0-1.3.3,S01,partial,apps/api/test/unit/private-file-scanner.spec.ts;apps/api/test/unit/notification-policy.spec.ts,Scanner replies and notification fields bounded; header/mail sinks not exhaustively tested.
+v5.0.0-1.3.5,S01,test-evidenced,apps/api/test/integration/announcements.spec.ts;tests/browser/announcements.spec.ts,"Stored verbatim, returned and rendered as text, never markup."
+v5.0.0-1.3.6,S16,test-evidenced,apps/api/test/integration/notifications.spec.ts;apps/web/tests/session-proxy.test.ts,Fixed mail sink; redirects fail closed. Shannon found no SSRF.
+v5.0.0-1.3.7,S01,unverified,,Not reviewed.
+v5.0.0-1.3.10,S01,unverified,,Not reviewed.
+v5.0.0-1.3.11,S01,partial,apps/api/test/integration/notifications.spec.ts,Mail goes through a structured JSON send API to a fixed sink; no CR/LF injection test.
+v5.0.0-1.3.12,S01,unverified,,No ReDoS test.
+v5.0.0-1.4.1,S21,unverified,,Not assessed in #31.
+v5.0.0-1.4.2,S21,partial,apps/api/test/integration/private-files.spec.ts;apps/api/test/unit/private-file-upload.spec.ts,Byte counts bounded; scores bounded by schema.
+v5.0.0-1.4.3,S21,partial,apps/api/test/unit/private-file-store.spec.ts;apps/api/test/unit/lifecycle.spec.ts,Partial bytes discarded; pool closed on failed start.
+v5.0.0-1.5.2,S02,test-evidenced,apps/api/test/integration/recovery.spec.ts;apps/api/test/integration/privileges.spec.ts;apps/api/test/unit/recovery-policy.spec.ts,Strict schemas reject unexpected fields across routes.
+v5.0.0-1.5.3,S02,partial,apps/web/tests/session-proxy.test.ts;tests/browser/edge.spec.ts,Duplicate session cookies refused at the proxy; no full edge/Next/Nest parser-agreement test.
+v5.0.0-2.1.1,S02,partial,docs/security/permission-map.md,Field rules live in code schemas; no standalone DTO document.
+v5.0.0-2.1.2,S02,documented,docs/security/permission-map.md,Relationships and allowed states documented as P/W rules.
+v5.0.0-2.1.3,S02,partial,docs/security/private-files-evidence.md,Upload and quota limits documented; not every limit recorded.
+v5.0.0-2.2.1,S02,test-evidenced,apps/api/test/integration/catalog.spec.ts;apps/api/test/integration/enrollment.spec.ts;apps/api/test/integration/materials.spec.ts,Every route family has a strict-bounded-input test.
+v5.0.0-2.2.2,S02,test-evidenced,apps/api/test/integration/foundation.spec.ts;apps/api/test/integration/permissions.spec.ts,"Integration tests call Nest directly, bypassing the browser."
+v5.0.0-2.2.3,S02,test-evidenced,apps/api/test/integration/submissions.spec.ts;apps/api/test/integration/assignments.spec.ts;apps/api/test/integration/enrollment.spec.ts,Wrong-student and cross-offering bindings refused at the SQL boundary.
+v5.0.0-2.3.1,S03,test-evidenced,apps/api/test/integration/catalog.spec.ts;apps/api/test/integration/publications.spec.ts;apps/api/test/integration/mfa.spec.ts,"Invalid lifecycle transitions, pending MFA and premature publication refused."
+v5.0.0-2.3.2,S03,test-evidenced,apps/api/test/integration/assignments.spec.ts;apps/api/test/integration/publications.spec.ts;apps/api/test/integration/amendments.spec.ts;apps/api/test/integration/private-files.spec.ts,"Deadline, score, expiry and quota rules enforced."
+v5.0.0-2.3.3,S03,test-evidenced,apps/api/test/integration/foundation.spec.ts;apps/api/test/integration/publications.spec.ts;apps/api/test/integration/amendments.spec.ts,"Mutation, audit and outbox commit or roll back together."
+v5.0.0-2.3.4,S03,partial,apps/api/test/integration/private-files.spec.ts;apps/api/test/integration/submissions.spec.ts,Per-account pending quota bounded and concurrent submissions serialized; concurrent quota reservation not directly raced.
+v5.0.0-2.3.5,S13,test-evidenced,apps/api/test/integration/privileges.spec.ts;apps/api/test/integration/recovery.spec.ts;apps/api/test/integration/amendments.spec.ts,Independent people at person granularity.
+v5.0.0-2.4.1,S04,partial,apps/api/test/integration/mfa.spec.ts;apps/api/test/integration/private-files.spec.ts;docs/security/assessment-findings.md,"Per-source, per-account and per-pair throttles plus upload quota; no global or edge rate limit (F31-06)."
+v5.0.0-3.2.1,S05,test-evidenced,apps/api/test/integration/private-files.spec.ts;apps/web/tests/session-proxy.test.ts,Private PDFs served as attachments; only documented dispositions relayed.
+v5.0.0-3.2.2,S05,test-evidenced,apps/api/test/integration/announcements.spec.ts;tests/browser/announcements.spec.ts,Text rendering only.
+v5.0.0-3.2.3,S05,unverified,,No DOM-clobbering review.
+v5.0.0-3.3.1,S11,test-evidenced,apps/api/test/unit/session-policy.spec.ts;apps/web/tests/session-proxy.test.ts,Secure on HTTPS; proxy requires Secure host-only cookies.
+v5.0.0-3.3.2,S11,test-evidenced,apps/api/test/unit/session-policy.spec.ts,SameSite=Lax.
+v5.0.0-3.3.3,S11,test-evidenced,apps/api/test/unit/session-policy.spec.ts;apps/web/tests/session-proxy.test.ts,"__Host- prefix, Path=/, no Domain on HTTPS."
+v5.0.0-3.3.4,S11,test-evidenced,apps/api/test/unit/session-policy.spec.ts;apps/web/tests/session-proxy.test.ts,HttpOnly via Set-Cookie only.
+v5.0.0-3.3.5,S11,partial,apps/web/tests/session-proxy.test.ts,Duplicate session cookies refused; size bound not asserted.
+v5.0.0-3.4.1,S05,partial,docs/security/assessment-evidence.md,Live HSTS max-age=31536000 without includeSubDomains; GAP-ASVS-10 open.
+v5.0.0-3.4.2,S05,test-evidenced,apps/api/test/integration/mfa.spec.ts;apps/api/test/integration/foundation.spec.ts,Exact-origin checks on every mutation; no CORS configured.
+v5.0.0-3.4.3,S05,partial,tests/browser/edge.spec.ts;docs/security/assessment-findings.md,Nonce CSP with object-src none; base-uri is self not none and style-src allows inline (F31-08).
+v5.0.0-3.4.4,S05,test-evidenced,tests/browser/edge.spec.ts,nosniff on documents and on WAF 403 responses.
+v5.0.0-3.4.5,S05,test-evidenced,tests/browser/edge.spec.ts,Referrer-Policy no-referrer.
+v5.0.0-3.4.6,S05,test-evidenced,tests/browser/edge.spec.ts,CSP frame-ancestors none plus X-Frame-Options DENY.
+v5.0.0-3.4.8,S05,test-evidenced,tests/browser/edge.spec.ts;docs/security/assessment-findings.md,Missing on demo-5 (F31-14); Cross-Origin-Opener-Policy same-origin added at the edge and asserted by the browser edge test.
+v5.0.0-3.5.1,S05,test-evidenced,apps/api/test/integration/foundation.spec.ts;apps/api/test/integration/mfa.spec.ts,"Missing, foreign and cross-session tokens and disallowed origins refused, including sign-in."
+v5.0.0-3.5.3,S05,test-evidenced,apps/api/test/integration/mfa.spec.ts;apps/web/tests/session-proxy.test.ts,No GET exceptions for mutations; unsupported methods refused at the proxy.
+v5.0.0-3.5.6,S05,partial,apps/web/tests/session-proxy.test.ts,No callback routes exist and unknown paths are refused; no explicit JSONP test.
+v5.0.0-3.5.7,S05,unverified,,Not reviewed.
+v5.0.0-3.5.8,S05,partial,tests/browser/edge.spec.ts;apps/api/test/integration/private-files.spec.ts,Framing denied and downloads are attachments; no cross-origin resource policy header.
+v5.0.0-3.7.1,S05,partial,docs/security/assessment-evidence.md,pnpm audit and Trivy gates; no browser-support policy.
+v5.0.0-3.7.2,S05,partial,apps/web/tests/session-proxy.test.ts,Proxy fails closed on upstream redirects; no open-redirect test of application routes.
+v5.0.0-4.1.1,S06,partial,docs/security/assessment-evidence.md,JSON carries charset=utf-8 live; not asserted for every response type.
+v5.0.0-4.1.2,S06,test-evidenced,docs/security/assessment-findings.md;docs/security/assessment-evidence.md,Silent 308 for API over HTTP on demo-5 (F31-13); release edge now answers 400 for /api over HTTP. Checked against the release Caddyfile locally and live after release.
+v5.0.0-4.1.3,S06,test-evidenced,apps/api/test/unit/client-address.spec.ts;tests/browser/edge.spec.ts,Forged forwarding headers removed; only the attested edge address is believed.
+v5.0.0-4.1.4,S06,test-evidenced,apps/web/tests/session-proxy.test.ts;docs/security/assessment-evidence.md,Unsupported methods refused at the proxy; live TRACE 403 and OPTIONS 405.
+v5.0.0-4.2.1,S06,partial,scripts/edge-checks.mjs;docs/security/edge-integration-evidence.md,Double Content-Length probe refused at #24; not re-run at this revision.
+v5.0.0-4.2.2,S06,unverified,,Not assessed in #31.
+v5.0.0-4.2.3,S06,unverified,,Not assessed in #31.
+v5.0.0-4.2.4,S06,unverified,,Not assessed in #31.
+v5.0.0-4.2.5,S06,partial,apps/web/tests/session-proxy.test.ts;docs/security/assessment-evidence.md,Oversized bodies refused at the proxy; a 70 KB header is dropped live.
+v5.0.0-5.1.1,S07,documented,docs/security/private-files-evidence.md,PDF-only 20 MiB policy and fail-closed scanning documented.
+v5.0.0-5.2.1,S07,test-evidenced,apps/api/test/unit/private-file-upload.spec.ts;apps/api/test/integration/private-files.spec.ts,"File and envelope bounds distinct; 20 MiB plus envelope accepted, above refused."
+v5.0.0-5.2.2,S07,test-evidenced,apps/api/test/integration/private-files.spec.ts;apps/api/test/unit/private-file-policy.spec.ts,Disguised ZIP/PNG and leading-junk PDFs refused.
+v5.0.0-5.2.4,S07,partial,apps/api/test/integration/private-files.spec.ts,Per-account pending quota bounded; concurrent reservation not raced.
+v5.0.0-5.3.1,S07,partial,apps/api/test/unit/private-file-store.spec.ts,Private store outside any web root; no execution path tested.
+v5.0.0-5.3.2,S07,test-evidenced,apps/api/test/unit/private-file-store.spec.ts;apps/api/test/integration/private-files.spec.ts,Generated keys; traversal and symlinks refused.
+v5.0.0-5.4.1,S07,test-evidenced,apps/api/test/integration/materials.spec.ts;apps/api/test/unit/private-file-policy.spec.ts,User paths ignored; bounded attachment filename.
+v5.0.0-5.4.2,S07,test-evidenced,apps/api/test/unit/private-file-policy.spec.ts;apps/web/tests/session-proxy.test.ts,Bounded ASCII label; only documented dispositions relayed.
+v5.0.0-5.4.3,S07,test-evidenced,apps/api/test/integration/private-files.spec.ts;apps/api/test/unit/private-file-scanner.spec.ts,Exact stored bytes scanned with real ClamAV; stale or unreachable scanner fails closed.
+v5.0.0-6.1.1,S08,documented,docs/security/invitation-password-policy.md;docs/security/assessment-findings.md,Throttles and the AUTH-01 anti-lockout change documented.
+v5.0.0-6.1.2,S08,partial,docs/security/invitation-password-policy.md,Context words approved 22 October 2026; no test cites them.
+v5.0.0-6.1.3,S08,partial,docs/security/asvs-applicability.md;docs/security/session-evidence.md,Pathways described; no single inventory.
+v5.0.0-6.2.1,S08,partial,docs/security/invitation-password-policy.md,15-code-point minimum documented; no boundary test cited.
+v5.0.0-6.2.2,S08,failed,docs/security/assessment-findings.md,No self-service password change (F31-15); only token-based recovery reset.
+v5.0.0-6.2.3,S08,failed,docs/security/assessment-findings.md,No ordinary change path requiring the current password (F31-15).
+v5.0.0-6.2.4,S08,partial,docs/security/invitation-password-policy.md;scripts/check-password-corpus.mjs,"Pinned 10,000-entry corpus with digest check at startup; coverage count not re-measured."
+v5.0.0-6.2.5,S08,test-evidenced,apps/api/test/unit/passwords.spec.ts,No composition rules.
+v5.0.0-6.2.6,S08,partial,tests/browser/edge.spec.ts,Password field is labelled and cleared; masking not asserted.
+v5.0.0-6.2.7,S08,partial,docs/security/invitation-password-policy.md,Paste and autofill permitted by policy; no browser test.
+v5.0.0-6.2.8,S08,test-evidenced,apps/api/test/unit/passwords.spec.ts,Exact verification without normalization or truncation.
+v5.0.0-6.2.9,S08,partial,apps/api/test/unit/passwords.spec.ts;docs/security/invitation-password-policy.md,128 code points documented and long Unicode accepted; 64-character boundary not tested.
+v5.0.0-6.2.10,S08,partial,docs/security/invitation-password-policy.md,No expiry mechanism exists; by design.
+v5.0.0-6.2.11,S08,partial,docs/security/invitation-password-policy.md,Context list approved; no test cited.
+v5.0.0-6.2.12,S08,partial,docs/security/invitation-password-policy.md,Local corpus enforced at startup; no rejection test cited.
+v5.0.0-6.3.1,S04,test-evidenced,apps/api/test/integration/mfa.spec.ts;apps/api/test/integration/invitation.spec.ts,Throttles survive application restart.
+v5.0.0-6.3.2,S13,test-evidenced,apps/api/test/integration/privileges.spec.ts,Signed two-person bootstrap consumed once; no HTTP bootstrap.
+v5.0.0-6.3.3,S09,test-evidenced,apps/api/test/integration/mfa.spec.ts;tests/browser/mfa.spec.ts,Password and TOTP required before learning access.
+v5.0.0-6.3.4,S09,test-evidenced,apps/api/test/integration/privileges.spec.ts;apps/api/test/integration/recovery.spec.ts,No HTTP bootstrap; password reset cannot bypass MFA.
+v5.0.0-6.3.5,S22,unverified,,No suspicious-attempt notification.
+v5.0.0-6.3.6,S09,test-evidenced,apps/api/test/integration/recovery.spec.ts;apps/api/test/integration/invitation.spec.ts,Email links grant no learning access; recovery stays restricted until fresh MFA.
+v5.0.0-6.3.7,S22,test-evidenced,apps/api/test/integration/notifications.spec.ts;apps/api/test/integration/recovery.spec.ts,Recovery completion and suspension notices queued with audit.
+v5.0.0-6.3.8,S09,test-evidenced,apps/api/test/integration/recovery.spec.ts;apps/api/test/integration/enrollment.spec.ts;apps/api/test/integration/mfa.spec.ts,Generic errors; absent and wrong-password responses identical. Timing uses a dummy hash but is not measured.
+v5.0.0-6.4.1,S09,test-evidenced,apps/api/test/integration/invitation.spec.ts,Single concurrent consumption; tokens expire.
+v5.0.0-6.4.2,S09,partial,apps/api/test/unit/recovery-policy.spec.ts,No hint or question fields; unsupported fields refused.
+v5.0.0-6.4.3,S13,test-evidenced,apps/api/test/integration/recovery.spec.ts;tests/browser/recovery.spec.ts,Restricted until fresh password and MFA.
+v5.0.0-6.4.4,S13,test-evidenced,apps/api/test/integration/recovery.spec.ts,Known-person verification; privileged recovery held without independent authority.
+v5.0.0-6.4.6,S13,test-evidenced,apps/api/test/integration/recovery.spec.ts,Support records verification; the user sets the password through a purpose token.
+v5.0.0-6.5.1,S10,test-evidenced,apps/api/test/integration/mfa.spec.ts,At most one concurrent TOTP verification; recovery codes consumed atomically.
+v5.0.0-6.5.2,S10,partial,apps/api/test/integration/mfa.spec.ts,128-bit recovery codes stored hashed; GAP-ASVS-02 decision not recorded.
+v5.0.0-6.5.3,S10,partial,apps/api/test/integration/mfa.spec.ts,Generated with crypto.randomBytes; no entropy test.
+v5.0.0-6.5.4,S10,partial,apps/api/test/integration/mfa.spec.ts,32-hex-character codes asserted (128 bits); entropy not measured.
+v5.0.0-6.5.5,S10,partial,apps/api/test/unit/mfa-crypto.spec.ts,Current and adjacent 30-second steps only; GAP-ASVS-02 reconciliation open.
+v5.0.0-6.5.6,S10,test-evidenced,apps/api/test/integration/recovery.spec.ts;apps/api/test/integration/restore.spec.ts,"Suspension, recovery and restore revoke factors and sessions."
+v5.0.0-6.5.8,S10,test-evidenced,apps/api/test/integration/mfa.spec.ts;apps/api/test/unit/mfa-crypto.spec.ts,Server clock only; no client time accepted.
+v5.0.0-7.1.1,S11,documented,docs/security/session-evidence.md,30-minute idle and 12-hour absolute limits documented.
+v5.0.0-7.1.2,S11,unverified,docs/security/asvs-applicability.md,GAP-ASVS-03 open.
+v5.0.0-7.2.1,S11,test-evidenced,apps/api/test/integration/mfa.spec.ts;tests/browser/mfa.spec.ts,Nest checks PostgreSQL session state on every request.
+v5.0.0-7.2.2,S11,test-evidenced,apps/api/test/integration/mfa.spec.ts,Opaque identifiers rotated at sign-in.
+v5.0.0-7.2.3,S11,partial,,express-session identifiers; entropy not measured in a test.
+v5.0.0-7.2.4,S11,test-evidenced,apps/api/test/integration/mfa.spec.ts,Rotation at authentication; old cookies replayed and refused.
+v5.0.0-7.3.1,S11,test-evidenced,apps/api/test/integration/mfa.spec.ts;apps/api/test/unit/session-policy.spec.ts,Idle expiry enforced server-side.
+v5.0.0-7.3.2,S11,test-evidenced,apps/api/test/integration/mfa.spec.ts;apps/api/test/unit/session-policy.spec.ts,Absolute expiry independent of activity.
+v5.0.0-7.4.1,S11,test-evidenced,apps/api/test/integration/mfa.spec.ts,"Logout revokes grants, including replayed cookies."
+v5.0.0-7.4.2,S11,test-evidenced,apps/api/test/integration/recovery.spec.ts,Next request after suspension denied without relogin.
+v5.0.0-7.4.3,S11,test-evidenced,apps/api/test/integration/recovery.spec.ts,Sign out everywhere.
+v5.0.0-7.4.4,S11,test-evidenced,tests/browser/sign-out.spec.ts;tests/browser/mfa.spec.ts,Missing on every page but /mfa on demo-5 (F31-16); shared account bar now offers Sign out on every authenticated page.
+v5.0.0-7.4.5,S11,unverified,docs/security/asvs-applicability.md,GAP-ASVS-03 open.
+v5.0.0-7.5.1,S11,unverified,docs/security/asvs-applicability.md,"GAP-ASVS-04 open: freshness window, not full re-authentication."
+v5.0.0-7.5.2,S11,unverified,docs/security/asvs-applicability.md,GAP-ASVS-03 open.
+v5.0.0-7.5.3,S11,test-evidenced,apps/api/test/integration/privileges.spec.ts;apps/api/test/integration/amendments.spec.ts;apps/api/test/integration/mfa.spec.ts,"Five-minute freshness on privilege, recovery, privacy and (since #31) amendment decisions."
+v5.0.0-7.6.2,S11,test-evidenced,apps/api/test/integration/mfa.spec.ts,Session only after explicit password and MFA.
+v5.0.0-8.1.1,S12,documented,docs/security/permission-map.md,P00-P34 action/resource/scope rules.
+v5.0.0-8.1.2,S12,test-evidenced,apps/api/test/integration/permissions.spec.ts;apps/api/test/integration/announcements.spec.ts,Drafts and protected fields hidden per actor.
+v5.0.0-8.2.1,S12,test-evidenced,apps/api/test/integration/permissions.spec.ts;apps/api/test/integration/catalog.spec.ts,Missing grants denied; planted grants on ineligible roles inert.
+v5.0.0-8.2.2,S12,test-evidenced,apps/api/test/integration/permissions.spec.ts;apps/api/test/integration/reports.spec.ts;apps/api/test/integration/materials.spec.ts,"Filtering before count, cursor, pagination, download and export."
+v5.0.0-8.2.3,S12,test-evidenced,apps/api/test/integration/amendments.spec.ts;apps/api/test/unit/notification-policy.spec.ts,Forbidden fields refused; other accounts' identifiers never emitted.
+v5.0.0-8.3.1,S12,test-evidenced,tests/browser/mfa.spec.ts;apps/web/tests/session-proxy.test.ts,Next only forwards an allowlist; SSR and downloads isolated per actor.
+v5.0.0-8.3.2,S12,test-evidenced,apps/api/test/integration/enrollment.spec.ts;apps/api/test/integration/materials.spec.ts;apps/api/test/integration/permissions.spec.ts,Next request denied after withdrawal or revocation; rechecked at commit.
+v5.0.0-8.3.3,S19,test-evidenced,apps/web/tests/session-proxy.test.ts;tests/browser/mfa.spec.ts,Only the session is forwarded; SSR isolated per actor.
+v5.0.0-11.1.1,S14,unverified,docs/security/asvs-applicability.md,GAP-ASVS-07 open.
+v5.0.0-11.1.2,S14,partial,docs/security/encrypted-runtime-evidence.md;docs/security/backup-evidence.md,TOTP keyring and backup keys documented; no single inventory.
+v5.0.0-11.2.1,S14,partial,apps/api/test/unit/mfa-crypto.spec.ts;apps/api/test/unit/s3-signing.spec.ts,Node crypto and argon2 only; no custom primitives found.
+v5.0.0-11.2.2,S14,partial,apps/api/test/unit/keyring.spec.ts;apps/api/test/unit/mfa-crypto.spec.ts,Key-version rotation tested; algorithm migration not demonstrated.
+v5.0.0-11.2.3,S14,partial,apps/api/test/unit/mfa-crypto.spec.ts,AES-256-GCM and SHA-256; no complete inventory.
+v5.0.0-11.2.4,S14,partial,apps/api/test/unit/private-file-store.spec.ts,Constant-time digest comparison in the file store; other paths not reviewed.
+v5.0.0-11.2.5,S14,test-evidenced,apps/api/test/unit/mfa-crypto.spec.ts;apps/api/test/integration/audit-export.spec.ts,Tampered ciphertext and chains rejected without fallback.
+v5.0.0-11.3.1,S14,partial,apps/api/test/unit/mfa-crypto.spec.ts,Only GCM used; backup tooling not reviewed.
+v5.0.0-11.3.2,S14,partial,apps/api/test/unit/mfa-crypto.spec.ts;docs/security/backup-evidence.md,AES-256-GCM for TOTP seeds; backup uses restic's own scheme.
+v5.0.0-11.3.3,S14,test-evidenced,apps/api/test/unit/mfa-crypto.spec.ts;apps/api/test/integration/mfa.spec.ts,Identity-bound associated data; ciphertext copied to another identity refused.
+v5.0.0-11.3.4,S14,test-evidenced,apps/api/test/unit/mfa-crypto.spec.ts,Distinct nonces.
+v5.0.0-11.4.1,S14,partial,,Partly covered by design; no dedicated evidence cited.
+v5.0.0-11.4.2,S14,partial,apps/api/test/unit/passwords.spec.ts;docs/security/invitation-password-policy.md,"Benchmarked locally on 22 October 2026, not on the demo host; queue bounded; parameters upgraded."
+v5.0.0-11.4.3,S14,partial,apps/api/test/integration/audit-export.spec.ts;apps/api/test/integration/private-files.spec.ts,SHA-256 digests for audit chain and files.
+v5.0.0-11.4.4,S14,unverified,docs/security/backup-evidence.md,GAP-ASVS-07: backup KDF parameters not documented here.
+v5.0.0-11.5.1,S14,partial,,Partly covered by design; no dedicated evidence cited.
+v5.0.0-11.5.2,S14,unverified,,Not assessed in #31.
+v5.0.0-11.6.1,S15,partial,docs/security/assessment-evidence.md,Live Let's Encrypt certificate inspected; backup tooling not.
+v5.0.0-12.1.1,S15,partial,docs/security/assessment-evidence.md,TLS 1.2 and 1.3 negotiated live; 1.0/1.1 refusal could not be probed from this client.
+v5.0.0-12.1.2,S15,partial,docs/security/assessment-evidence.md,AEAD suites negotiated; suites not enumerated.
+v5.0.0-12.2.1,S15,test-evidenced,docs/security/assessment-evidence.md,"HTTPS only: navigation redirects and, after F31-13, API over HTTP is refused."
+v5.0.0-12.2.2,S15,partial,docs/security/assessment-evidence.md,Publicly trusted certificate valid to 23 February 2027; renewal not observed.
+v5.0.0-12.3.1,S15,unverified,docs/security/asvs-applicability.md,GAP-ASVS-05 open.
+v5.0.0-12.3.2,S15,unverified,,Not assessed in #31.
+v5.0.0-12.3.3,S15,unverified,docs/security/asvs-applicability.md,GAP-ASVS-05 open.
+v5.0.0-12.3.4,S15,unverified,docs/security/asvs-applicability.md,GAP-ASVS-05 open.
+v5.0.0-13.1.1,S16,partial,docs/security/provider-record.md;docs/security/release-runbook.md,Destinations described across documents.
+v5.0.0-13.1.2,S21,partial,apps/api/test/unit/passwords.spec.ts;apps/api/test/integration/foundation.spec.ts,Hashing queue and database waits bounded.
+v5.0.0-13.1.3,S21,test-evidenced,apps/api/test/integration/notifications.spec.ts;apps/api/test/unit/private-file-scanner.spec.ts;apps/api/test/integration/audit-export.spec.ts,"Bounded retries and timeouts for mail, scanner and export."
+v5.0.0-13.1.4,S16,unverified,docs/security/asvs-applicability.md,GAP-ASVS-07 open.
+v5.0.0-13.2.1,S16,unverified,docs/security/asvs-applicability.md,GAP-ASVS-06 open.
+v5.0.0-13.2.2,S16,test-evidenced,apps/api/test/integration/foundation.spec.ts;apps/api/test/integration/audit-export.spec.ts,"Runtime DDL, audit tampering and worker access to account data denied."
+v5.0.0-13.2.3,S16,partial,apps/api/test/unit/release-environment.spec.ts,Release contract grants no omitted identity; host not re-checked.
+v5.0.0-13.2.4,S16,partial,docs/security/provider-record.md,No internet egress for runtime containers by design; not re-tested here.
+v5.0.0-13.2.5,S16,partial,apps/api/test/unit/private-file-store.spec.ts;apps/api/test/unit/encrypted-storage.spec.ts,File-access roots guarded.
+v5.0.0-13.2.6,S21,partial,apps/api/test/integration/private-files.spec.ts;apps/api/test/integration/notifications.spec.ts,Scanner outage and mail failure exercised; no burst test.
+v5.0.0-13.3.1,S16,unverified,docs/security/asvs-applicability.md,GAP-ASVS-08 open.
+v5.0.0-13.3.2,S16,partial,scripts/local-process.test.mjs,Web processes receive no backend secrets.
+v5.0.0-13.3.4,S16,unverified,docs/security/asvs-applicability.md,GAP-ASVS-07 open.
+v5.0.0-13.4.1,S17,partial,docs/security/assessment-evidence.md,/.git/config refused live; image contents not inspected.
+v5.0.0-13.4.2,S17,partial,apps/api/test/unit/release-environment.spec.ts;docs/security/assessment-findings.md,Release mode enforced; a test CSRF probe remains reachable (F31-09).
+v5.0.0-13.4.3,S17,partial,,Partly covered by design; no dedicated evidence cited.
+v5.0.0-13.4.4,S17,partial,docs/security/assessment-evidence.md,"TRACE refused live by the WAF (403), not by an explicit rule."
+v5.0.0-13.4.5,S17,test-evidenced,apps/api/test/integration/foundation.spec.ts,Minimal readiness only; no OpenAPI or detailed health.
+v5.0.0-13.4.6,S17,test-evidenced,tests/browser/edge.spec.ts,No Server or X-Powered-By header.
+v5.0.0-14.1.1,S18,unverified,docs/security/asvs-applicability.md,GAP-ASVS-11 open.
+v5.0.0-14.1.2,S18,unverified,docs/security/asvs-applicability.md,GAP-ASVS-11 open.
+v5.0.0-14.2.1,S19,partial,tests/browser/invitation.spec.ts,Activation secret in the URL fragment; GAP-ASVS-09 open.
+v5.0.0-14.2.2,S19,test-evidenced,tests/browser/mfa.spec.ts;apps/web/tests/session-proxy.test.ts,Cache isolation across browsers; proxy never caches.
+v5.0.0-14.2.3,S18,partial,tests/browser/edge.spec.ts,CSP connect-src self; no tracker review.
+v5.0.0-14.2.4,S18,partial,apps/api/test/integration/privacy.spec.ts;apps/api/test/integration/encrypted-runtime.spec.ts,Retention and encrypted storage tested; not per class.
+v5.0.0-14.2.5,S19,unverified,,Not assessed in #31.
+v5.0.0-14.2.6,S18,test-evidenced,apps/api/test/unit/notification-policy.spec.ts;apps/api/test/integration/reports.spec.ts,Sanitized projections; small cells suppressed.
+v5.0.0-14.2.7,S18,test-evidenced,apps/api/test/integration/privacy.spec.ts;apps/api/test/integration/restore.spec.ts;apps/api/test/integration/audit-export.spec.ts,Named periods enforced; retention applied to a restored copy.
+v5.0.0-14.3.1,S19,partial,tests/browser/sign-out.spec.ts;docs/security/asvs-applicability.md,Sign-out replaces the private page (F31-16); clearing state when the server is unreachable (GAP-ASVS-12) stays open.
+v5.0.0-14.3.2,S19,test-evidenced,tests/browser/edge.spec.ts;apps/web/tests/session-proxy.test.ts,no-store on private responses.
+v5.0.0-14.3.3,S19,partial,apps/web/tests/session-proxy.test.ts,CSRF bootstrapped per mutation without persistence; browser storage not audited.
+v5.0.0-15.1.1,S20,unverified,docs/security/asvs-applicability.md,GAP-ASVS-13 open.
+v5.0.0-15.1.2,S20,unverified,,No SBOM generated.
+v5.0.0-15.1.3,S21,partial,,Partly covered by design; no dedicated evidence cited.
+v5.0.0-15.1.4,S20,unverified,,Not assessed in #31.
+v5.0.0-15.1.5,S20,partial,docs/security/assessment-findings.md,Sinks reviewed in the #31 manual review; no maintained inventory.
+v5.0.0-15.2.1,S20,partial,docs/security/assessment-evidence.md,"CI blocks high/critical (pnpm audit, Trivy; F31-12 shows it working); timeframes not approved."
+v5.0.0-15.2.2,S21,partial,apps/api/test/unit/passwords.spec.ts;apps/api/test/integration/private-files.spec.ts,Hashing queue and pending-upload quota bounded.
+v5.0.0-15.2.3,S20,partial,apps/api/test/unit/release-environment.spec.ts;docs/security/assessment-findings.md,Release contract enforced; test probe still shipped (F31-09).
+v5.0.0-15.2.4,S20,partial,,Partly covered by design; no dedicated evidence cited.
+v5.0.0-15.2.5,S07,partial,docs/security/private-files-evidence.md;docs/security/provider-record.md,Scanner isolated in its own container; isolation not re-tested here.
+v5.0.0-15.3.1,S24,test-evidenced,apps/api/test/unit/notification-policy.spec.ts;apps/api/test/integration/reports.spec.ts,Narrow projections.
+v5.0.0-15.3.2,S16,test-evidenced,apps/api/test/integration/notifications.spec.ts;apps/web/tests/session-proxy.test.ts,redirect: error on outbound mail; proxy fails closed on redirects.
+v5.0.0-15.3.3,S02,test-evidenced,apps/api/test/integration/privileges.spec.ts;apps/api/test/integration/privacy.spec.ts,Unknown and client-chosen fields refused.
+v5.0.0-15.3.4,S06,test-evidenced,apps/api/test/unit/client-address.spec.ts;tests/browser/edge.spec.ts,"Client address preserved for throttles, never used as identity."
+v5.0.0-15.3.5,S02,test-evidenced,apps/api/test/integration/permissions.spec.ts;apps/api/test/unit/notification-policy.spec.ts,Malformed identifiers and non-canonical cursors refused.
+v5.0.0-15.3.6,S02,unverified,,No __proto__ or merge test.
+v5.0.0-15.3.7,S02,partial,apps/web/tests/session-proxy.test.ts,Duplicate session cookies refused; duplicate query/body parameters not tested.
+v5.0.0-15.4.1,S03,partial,apps/api/test/integration/mfa.spec.ts;apps/api/test/integration/private-files.spec.ts,Throttle counters persist in PostgreSQL across restarts; janitor bounded. No multi-process cache test.
+v5.0.0-15.4.2,S03,test-evidenced,apps/api/test/integration/permissions.spec.ts;apps/api/test/integration/privileges.spec.ts;apps/api/test/integration/publications.spec.ts,Revocation committed during a blocked mutation is observed; scan/grade races serialized.
+v5.0.0-15.4.3,S03,partial,apps/api/test/integration/foundation.spec.ts;apps/api/test/integration/publications.spec.ts,Bounded database waits and one assignment lock; no global lock-order proof.
+v5.0.0-15.4.4,S03,unverified,,Contention and starvation belong to the capacity assessment (#32).
+v5.0.0-16.1.1,S22,partial,docs/security/release-runbook.md,Log destinations described; no complete inventory.
+v5.0.0-16.2.1,S22,test-evidenced,apps/api/test/integration/amendments.spec.ts;apps/api/test/integration/publications.spec.ts,"Actor, action, target, outcome and correlation without bodies."
+v5.0.0-16.2.2,S22,partial,apps/api/test/unit/notification-policy.spec.ts;apps/api/test/integration/catalog.spec.ts,UTC instants; host time sync not checked.
+v5.0.0-16.2.3,S22,test-evidenced,apps/api/test/integration/audit-export.spec.ts,Export to the documented off-host store only.
+v5.0.0-16.2.4,S22,test-evidenced,apps/api/test/unit/logger.spec.ts,Structured JSON events.
+v5.0.0-16.2.5,S22,test-evidenced,apps/api/test/unit/logger.spec.ts;apps/api/test/integration/notifications.spec.ts,"Credentials, seeds, tokens and bodies dropped."
+v5.0.0-16.3.1,S22,partial,apps/api/test/integration/mfa.spec.ts,Auth stages audited; not every stage asserted.
+v5.0.0-16.3.2,S22,test-evidenced,apps/api/test/integration/amendments.spec.ts;apps/api/test/integration/invitation.spec.ts,Denials written on their own connection.
+v5.0.0-16.3.3,S22,partial,apps/api/test/integration/authorization-audit.spec.ts,Several bypass attempts audited; no general rule.
+v5.0.0-16.3.4,S22,partial,apps/api/test/unit/logger.spec.ts,Errors logged as class names; TLS/scanner failure logging not asserted.
+v5.0.0-16.4.1,S22,partial,apps/api/test/unit/logger.spec.ts,JSON encoding; no injection test.
+v5.0.0-16.4.2,S22,partial,apps/api/test/integration/foundation.spec.ts;apps/api/test/integration/audit-export.spec.ts,Ordinary-role immutability shown; privileged-attacker limits disclosed (GAP-ASVS-14).
+v5.0.0-16.4.3,S22,partial,apps/api/test/integration/audit-export.spec.ts,Lag and tamper detection tested; independent custody not established.
+v5.0.0-16.5.1,S23,test-evidenced,tests/browser/edge.spec.ts;apps/api/test/integration/amendments.spec.ts;apps/api/test/integration/recovery.spec.ts,Opaque refusals; no source paths in error bodies.
+v5.0.0-16.5.2,S23,test-evidenced,apps/api/test/integration/private-files.spec.ts;apps/api/test/integration/foundation.spec.ts,Scanner outage fails closed; database waits bounded.
+v5.0.0-16.5.3,S23,test-evidenced,apps/api/test/integration/foundation.spec.ts;apps/api/test/integration/private-files.spec.ts;apps/api/test/integration/submissions.spec.ts,Audit and storage failures roll back.
+v5.0.0-16.5.4,S23,partial,,Partly covered by design; no dedicated evidence cited.
