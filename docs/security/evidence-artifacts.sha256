@@ -178,3 +178,8 @@ af4431d58944aa4edb9b65b9fe442d41436a7733ebd63b677e0155a0effabeaf  .local/issue-3
 33eebd6ca6e57378066ade54c7e463c2985a798aad51b844a0e3ef358b537be0  .local/issue-31-gate2-e2e.log
 bbc6001005612a380a61b179016957cd718190bccfd22ec4e4c7934b8c9749b2  .local/issue-31-signout-red.log
 0c2969fbc589308558a4ced53dfa00b5b33d4e2e55ab0b43240c1393d3f92792  .local/issue-31-signout-green.log
+773f01b387c2cda7de5ea7b7a95e65e82bffd8712b41b0e57698d3c408b9f8c4  .local/issue-31-live-transport-demo7.log
+cc92d639f4e78e5ae240641b24a75da74102fd5413db01070839d37c298a6a5a  .local/issue-31-live-signout.log
+6bbe08c056e4689b3660db3067414b32c0384008bfb7ef0667dbd4b63368f713  .local/issue-31-live-upload-probe.log
+directory  .local/issue-31-zap-staff-20261202T130851Z
+b5d4665237653deb05ce6b7ccbe06c2ae8d79c5af69a2f8e703e7c513c317ce4  .local/issue-31-live-host-checks.log

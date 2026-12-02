@@ -173,6 +173,68 @@ passed, then Trivy passed on all four images. Live F31-01 retest from one source
 passwords for random addresses, then a correct sign-in admitted after 2.35 s and a successful factor.
 Before the fix, that sign-in got `403`. Artifact: `.local/issue-31-live-retest-auth01.log`.
 
+## Release `demo-7` (2 December 2026)
+
+**Releases:**
+- **`demo-6`** (`c418100`, run 46880837462) was refused by CI. One integration test failed when a TOTP code
+  generated for the previous 30-second step crossed a step boundary before the server checked it. The fix
+  (`ee0ed85`) makes the test wait out the boundary with the shared helper. It was a test timing flaw, not a
+  product defect.
+- **`demo-7`** (`ee0ed85a9870`, run 46882784220): all jobs passed, Trivy passed on all four images, and it
+  deployed.
+
+**Live checks on `demo-7`:**
+- **Transport** (`.local/issue-31-live-transport-demo7.log`): Cross-Origin-Opener-Policy `same-origin` on
+  documents, API responses and the edge's own `400`. Over plain HTTP, `/api/*` gets `400` for GET and POST,
+  while `/` and `/apiary` still get `308`.
+- **Sign-out in a real browser** (`.local/issue-31-live-signout.log`): no control when anonymous. After a
+  synthetic student signs in, the account bar's Sign out is visible on `/`, `/announcements`, `/materials`,
+  `/privacy` and `/results`. Pressing Enter on it from `/materials` lands on `/sign-in`, and the session is
+  anonymous.
+- **Upload abuse through the edge** (`.local/issue-31-live-upload-probe.log`), against the assignment
+  submission route as a synthetic student:
+
+  | Request | Result |
+  | --- | --- |
+  | Valid PDF (control) | `201`, a real attempt |
+  | PNG bytes named `.pdf` | `400` |
+  | Traversal display name | `403` (WAF) |
+  | Wrong file field | `400` |
+  | Missing CSRF token | `403` |
+  | 22 MiB body | `413` |
+
+  An earlier probe against `/api/private-files` showed that a student is offered no upload target there:
+  even the valid control got `403`.
+
+**Authenticated ZAP as an instructor** (13:08–13:28Z, `.local/issue-31-zap-staff-20261202T130851Z`):
+- **Setup:** one synthetic instructor session, injected by replacer rules. 35 seeded staff pages and read
+  APIs: marking, managed materials, assignments and announcements, grades, amendments, reports,
+  memberships and private files. Then the traditional spider (99 URLs) and an active scan of 19 minutes.
+  The AJAX spider was deliberately not run, so nothing was clicked, published or retired on the demo.
+- **Authorization was real:** after the scan, 19 of the 23 seeded staff API reads returned `200`.
+  Catalog and privileges returned `403`, which is correct for an instructor, and one report read needs
+  more parameters (`400`).
+- **Result:** the same two Medium heuristics as the student scan (F31-08 CSP, F31-11 anti-CSRF form
+  heuristic), plus informational items. No injection, XSS, traversal, IDOR or server-error alert. The
+  session was still authenticated afterwards and was then signed out.
+- **Limit:** POST-only staff mutations were reached only through seeded GETs and links. Their abuse cases
+  are the integration suite's.
+
+**Read-only host checks** (`.local/issue-31-live-host-checks.log`), through `aegis compose exec` as the
+bootstrap role:
+
+| Check | Result |
+| --- | --- |
+| Runtime roles `aegis_api`, `aegis_worker`, `aegis_migrator` | Not superuser, no CREATEROLE, no BYPASSRLS |
+| CREATE on `public` for api and worker | Denied |
+| DELETE or UPDATE on `audit_event` for api and worker | Denied |
+| Worker SELECT on `user_account` and `totp_factor` | Denied |
+| `202612010002_identity_attempt_expiry` | Applied; EXECUTE granted to the worker, not to PUBLIC |
+| Hourly retention sweep | Ran at 10:54, 11:54 and 12:54Z (334, 98 and 9 rows reclaimed). The `demo-7` worker restarted at 13:03:39Z and sweeps at start and then hourly. The 11 buckets that expired at 13:20–13:23Z were reclaimed by the 14:03Z sweep (`identityAttempts: 11`), leaving none (F31-04, live) |
+| Publicly listening ports | 22, 80 and 443 only (8025 is on a private bridge address) |
+
+Restore was not re-run: the clean-host drill is recorded as not run by the owner's decision (#30, #54).
+
 ## Not claimed
 
-No ASVS requirement is marked verified. F31-02 was not retested live; that needs a pending amendment and a stale reviewer. No real-user, provider, legal or independent human review is implied.
+No ASVS requirement is marked verified; see [asvs-traceability.md](asvs-traceability.md) for what is evidenced. F31-02 was not retested live; that needs a pending amendment and a stale reviewer. Database privilege and retention were checked read-only on the host; restore was not re-run. No real-user, provider, legal or independent human review is implied.
