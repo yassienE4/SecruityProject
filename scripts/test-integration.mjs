@@ -155,13 +155,16 @@ try {
         timeout: 360000,
       },
     );
-  // `--spec=test/integration/x.spec.ts` runs one integration file against the
-  // same disposable stack, for the red/green loop. The full gate is unchanged.
+  // `--spec=test/integration/x.spec.ts` runs one integration file (with
+  // `--browser`, one Playwright file) against the same disposable stack, for the
+  // red/green loop. The full gate is unchanged.
   const spec = process.argv
     .find((argument) => argument.startsWith('--spec='))
     ?.slice('--spec='.length);
   if (process.argv.includes('--demo-only')) {
     await runDemo();
+  } else if (spec && process.argv.includes('--browser')) {
+    await run('pnpm', ['exec', 'playwright', 'test', spec], 300000);
   } else if (spec) {
     await run(
       'pnpm',
