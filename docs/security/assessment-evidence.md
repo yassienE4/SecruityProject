@@ -88,6 +88,84 @@ the file is present, its digest must still match.
   (`--strict`) also fails when a recorded file is absent. It passed on 1 December 2026.
 - The guard checks that each record resolves, not that a log proves its claim.
 
+## Races, invalid writes and forced audit failures (criterion 3)
+
+These are existing integration tests (`apps/api/test/integration/`), run against real PostgreSQL in every
+full gate. The latest local run is `.local/issue-31-gate2-integration.log`. Each line names the spec and the test.
+
+| Area | Race or concurrency | Invalid relational write | Forced audit failure |
+| --- | --- | --- | --- |
+| Invitation / activation | `invitation`: exactly one concurrent token consumption | `invitation`: deduplicates concurrent invitations | `invitation`: activation rolled back, clean retry |
+| MFA | `mfa`: at most one concurrent TOTP verification; recovery codes consumed atomically | `mfa`: ciphertext copied from another identity fails closed | `mfa`: enrollment, challenge, factor and logout rolled back |
+| Recovery / approval | `recovery`: at most one recovery under concurrent token use; `privileges`: concurrent decisions give one grant | `privileges`: immutable payload against direct relational writes | `recovery`, `privileges`: every mutation rolled back |
+| Receipt / scan / deadline / extension | `submissions`: concurrent submissions serialized; extension serialized against an in-flight submission | `submissions`: wrong-student/offering/author bindings refused at SQL | `submissions`, `private-files`: receipt, attempt, audit and outbox rolled back together |
+| Draft / max score / publication | `grade-drafts`, `publications`: one binding or revision wins, the loser sees 409; serialized against a max-score change | `grade-drafts`, `publications`: wrong bindings and invalid published rows refused at SQL | `grade-drafts`, `publications`: rolled back, student visibility unchanged |
+| Amendment | `amendments`: one of two simultaneous incompatible decisions wins | `amendments`: every invalid amendment and revision refused at SQL | `amendments`: decision rolled back |
+| Foundation | `permissions`: revocation committed during a blocked mutation is observed | `foundation`: scope shape and validity constraints | `foundation`: mutation rolled back when audit or outbox fails |
+
+## Accessibility and Arabic notices (criterion 4)
+
+A live pass on `demo-5` (2 December 2026, `.local/issue-31-a11y-live.json`), run with axe-core 4.10.3
+(WCAG tags `wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa`) and Chromium.
+
+**Results:**
+- Signing in as a synthetic student by keyboard alone (Tab to the email field, type, Tab, type, Enter, then
+  the authenticator code and Enter) reached "You are signed in".
+- 11 pages had **0 axe violations** and **0 unlabelled controls**: sign-in, MFA, home, announcements,
+  materials, assignments, submissions, results, privacy, notifications and recovery.
+- Every Arabic notice is `lang="ar" dir="rtl"`, renders right to left, and sits beside English text.
+
+**Gaps found:**
+- **Sign-out:** it was present only on `/mfa` (F31-16), now fixed with a browser test.
+- **Error-state probe:** the probe's selector matched an empty live region, so the run records no error
+  text. The browser edge test separately asserts that a refused sign-in shows a focused `role="alert"`.
+
+**Limits:** automated checking finds roughly a third of accessibility issues. No screen-reader or manual
+WCAG audit was done. Only one student's pages were covered, not staff pages.
+
+## Live transport and host checks (criterion 4)
+
+The `demo-5` probe is in `.local/issue-31-live-transport.log`.
+
+**As expected:**
+- TLS 1.2 and 1.3 negotiate with AEAD suites. The certificate is a publicly trusted Let's Encrypt
+  certificate for the exact host, valid to 23 February 2027.
+- HSTS is set to one year.
+- Headers: `nosniff`, `X-Frame-Options: DENY`, `no-referrer`, the nonce CSP, `private, no-store`, and no
+  `Server` banner.
+- Methods and paths: TRACE gets `403`, OPTIONS `405`, and `/.git/config` `403`.
+- An unknown SNI gets a TLS alert, and a 70 KB header is dropped.
+
+**Findings:**
+- An API POST over HTTP got `308` (F31-13).
+- Cross-Origin-Opener-Policy was absent (F31-14).
+
+**Not tested:**
+- My local OpenSSL build cannot offer TLS 1.0 or 1.1, so their refusal is not shown.
+- Database privileges, restore and retention were not re-run on the host in #31. Their evidence is in
+  [privilege-evidence.md](privilege-evidence.md), [restore-evidence.md](restore-evidence.md) and
+  [privacy-retention-evidence.md](privacy-retention-evidence.md), at earlier revisions. On the integration
+  stack, `foundation` and `audit-export` re-test the database-role limits.
+
+## Second pass (2 December 2026)
+
+The second pass adds the edge fixes (F31-13, F31-14), the sign-out bar (F31-16) and the ASVS traceability
+guard. The full local gate ran on base `6293cee` with those changes uncommitted
+(`.local/issue-31-gate2-tree.log`); they are committed as the commit that adds this section.
+
+| Check | Result | Artifact |
+| --- | --- | --- |
+| typecheck, build, format | Passed | `.local/issue-31-gate2-typecheck.log`, `.local/issue-31-gate2-build.log`, `.local/issue-31-gate2-format.log` |
+| Unit / web / local scripts / acceptance | 445 / 27 / 68 / 19 passed | `.local/issue-31-gate2-unit.log`, `.local/issue-31-gate2-web.log`, `.local/issue-31-gate2-local-scripts.log`, `.local/issue-31-gate2-acceptance.log` |
+| `check:acceptance`, `check:evidence`, `check:asvs-traceability` | Passed | `.local/issue-31-gate2-checks.log` |
+| Integration, real PostgreSQL | 377 passed, plus the 8-test demo-seed run | `.local/issue-31-gate2-integration.log` |
+| Browser through the edge | 29 passed, including `sign-out.spec.ts` and the COOP assertion | `.local/issue-31-gate2-e2e.log` |
+
+`sign-out.spec.ts` failed before the account bar existed (`.local/issue-31-signout-red.log`) and passes with
+it (`.local/issue-31-signout-green.log`). The first full browser run of this pass failed one assertion:
+COOP set only by the edge did not reach proxied Next documents. Setting the header in Next fixed it. The
+browser log above is the rerun.
+
 ## After release (2 December 2026)
 
 `demo-5` (`8f1e53a0a0b8`) is deployed by CI run 46860502367: unit, integration, browser and scan jobs
