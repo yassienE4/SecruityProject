@@ -48,7 +48,7 @@ The first full run with both failures is not kept as a separate artifact: the re
 | Gitleaks (CI image digest), `git` mode | Every local ref, 281 commits | 21 hits. All are in two unpushed commits carrying the Shannon record and in three local T3 checkpoint refs (F31-07), or are reviewed fixtures | `.local/issue-31-gitleaks-history.log` |
 | Gitleaks, `dir` mode | `docs/security/pentest` before the last redaction | 6 hits: one refused probe credential, since redacted, and placeholder values | `.local/issue-31-gitleaks-pentest.log` |
 | Semgrep (CI image and rule packs) | `apps infra scripts`, git-tracked files | 0 at ERROR, 0 at WARNING; 44 rules on 262 files | `.local/issue-31-semgrep-error.log`, `.local/issue-31-semgrep-warning.json` |
-| Trivy | Release images | Not run locally. The CI `images` job scans exactly the images it would deploy | none |
+| Trivy (CI image digest, HIGH/CRITICAL, fixed only) | api, web, tools and edge images at the tagged revision | `demo-4` (`504cbe5`, run 46856144905): 17 HIGH in pnpm's bundled tar, so the release was refused (F31-12). `demo-5` (`8f1e53a`, run 46860502367): 0 on all four images, then deployed | GitHub Actions runs 46856144905 and 46860502367 |
 
 The scanners ran on the working tree at `.local/issue-31-scan-stamp`, recorded in
 `.local/issue-31-scan-tree.log`. Semgrep scans git-tracked files only, so the new uncommitted files were
@@ -88,8 +88,13 @@ the file is present, its digest must still match.
   (`--strict`) also fails when a recorded file is absent. It passed on 1 December 2026.
 - The guard checks that each record resolves, not that a log proves its claim.
 
+## After release (2 December 2026)
+
+`demo-5` (`8f1e53a0a0b8`) is deployed by CI run 46860502367: unit, integration, browser and scan jobs
+passed, then Trivy passed on all four images. Live F31-01 retest from one source: 31 refused wrong
+passwords for random addresses, then a correct sign-in admitted after 2.35 s and a successful factor.
+Before the fix, that sign-in got `403`. Artifact: `.local/issue-31-live-retest-auth01.log`.
+
 ## Not claimed
 
-No ASVS requirement is marked verified. No live retest of F31-01 or F31-02 was done, because that needs
-a deploy. No real-user, provider, legal or independent human review is implied. Trivy was not run in this
-pass.
+No ASVS requirement is marked verified. F31-02 was not retested live; that needs a pending amendment and a stale reviewer. No real-user, provider, legal or independent human review is implied.

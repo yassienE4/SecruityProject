@@ -162,3 +162,4 @@ e86fcefd9fd40582651f5e96da4dd0de74220739e0007984d405cf96156d2eeb  .local/issue-8
 ed7ac18aaaba6ffffbd4f123338ac33cad0860b496f27f4ac5e068615fb57944  .local/issue-8-typecheck.log
 a94048d461ef2fe08742c52688fbbd299588ca4ec72f531278cac9b83f6ab4cf  .local/issue-8-unit.log
 5105ed134569939cfdccc06de536b591c7f6e83cc309967502613dc5ef279957  .local/issue-31-final-local-scripts.log
+3f22b18bb851866bb00f9464968815d80caa31957493cbe7cc8da10cbd7f13ff  .local/issue-31-live-retest-auth01.log
