@@ -21,7 +21,7 @@
     "test:integration": "node scripts/test-integration.mjs",
     "test:e2e": "node scripts/test-integration.mjs --browser",
     "test:web": "pnpm --filter @aegis/api exec tsx --test ../web/tests/session-proxy.test.ts",
-    "test:local-scripts": "node --test scripts/local-process.test.mjs scripts/encrypted-runtime.test.mjs scripts/clamd-probe.test.mjs scripts/check-scenario-baseline.test.mjs scripts/check-risk-register.test.mjs scripts/generate-risk-register.test.mjs scripts/check-mitigation-plan.test.mjs scripts/check-critical-evaluation.test.mjs scripts/check-evidence.test.mjs scripts/check-asvs-traceability.test.mjs",
+    "test:local-scripts": "node --test scripts/local-process.test.mjs scripts/encrypted-runtime.test.mjs scripts/clamd-probe.test.mjs scripts/check-scenario-baseline.test.mjs scripts/check-risk-register.test.mjs scripts/generate-risk-register.test.mjs scripts/check-mitigation-plan.test.mjs scripts/check-critical-evaluation.test.mjs scripts/check-evidence.test.mjs scripts/check-asvs-traceability.test.mjs scripts/capacity-totp.test.mjs scripts/capacity-plan.test.mjs scripts/capacity-report.test.mjs",
     "check:crypto": "pnpm --filter @aegis/api exec tsx scripts/check-crypto.ts",
     "check:evidence": "node scripts/check-evidence.mjs",
     "check:asvs-traceability": "node scripts/check-asvs-traceability.mjs",
@@ -41,7 +41,9 @@
     "verify:key-custody": "node infra/encrypted/key-custody-fixture.mjs .local/key-custody-fixture",
     "format:check": "prettier --check --ignore-unknown apps scripts tests infra '*.json' '*.yml' '*.ts' README.md docs/local-foundation.md",
     "format": "prettier --write --ignore-unknown apps scripts tests infra '*.json' '*.yml' '*.ts' README.md docs/local-foundation.md",
-    "db:seed:demo": "pnpm --filter @aegis/api db:seed:demo"
+    "db:seed:demo": "pnpm --filter @aegis/api db:seed:demo",
+    "capacity:run": "bash infra/capacity/run-capacity.sh",
+    "capacity:report": "node scripts/capacity-report.mjs"
   },
   "devDependencies": {
     "@playwright/test": "1.64.1",

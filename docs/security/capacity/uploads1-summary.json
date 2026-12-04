@@ -1,0 +1,174 @@
+{
+  "meta": {
+    "run": "uploads1",
+    "mode": "uploads",
+    "base": "https://aegis.194-163-179-150.sslip.io",
+    "deployedRevision": "ee0ed85a9870",
+    "toolRevision": "a8ac91da963f38f51a0384aa063d258ee59d686e",
+    "k6Image": "grafana/k6@sha256:d41bb79cd8de5a7ad619b53570e3712633e8bff0937010a5c6c57a4747e7a276",
+    "client": "co-located on the demo VPS: k6 container (host network, 1 CPU, 1.5 GiB cap) through the public edge (TLS, WAF)",
+    "dataset": "Simpsons University synthetic demo (#37): 500 accounts; 44 student readers, 6 instructor authors, 5 student uploaders",
+    "warmupSeconds": 0,
+    "steadySeconds": 0,
+    "uploadGapSeconds": 30,
+    "uploads": true,
+    "thinkTime": "students uniform 3-7 s, instructors uniform 1.9-5.9 s",
+    "startedAt": "2026-12-04T13:47:35.201Z",
+    "finishedAt": "2026-12-04T13:55:57.462Z",
+    "k6Exit": 0
+  },
+  "requests": {
+    "steadySeconds": 0,
+    "ordinary": {
+      "count": 0,
+      "failures": 0,
+      "p50": null,
+      "p95": null,
+      "p99": null,
+      "max": null
+    },
+    "endpoints": [],
+    "byClass": {
+      "login": {
+        "count": 25,
+        "failures": 0,
+        "p50": 1420.439,
+        "p95": 7134.874,
+        "p99": 8930.831,
+        "max": 8930.831
+      },
+      "setup": {
+        "count": 5,
+        "failures": 0,
+        "p50": 1011.993,
+        "p95": 2057.903,
+        "p99": 2057.903,
+        "max": 2057.903
+      },
+      "upload": {
+        "count": 5,
+        "failures": 4,
+        "p50": 2879.244,
+        "p95": 7118.334,
+        "p99": 7118.334,
+        "max": 7118.334
+      }
+    },
+    "warmup": {
+      "count": 0,
+      "failures": 0,
+      "p50": null,
+      "p95": null,
+      "p99": null,
+      "max": null
+    },
+    "mix": [
+      {
+        "class": "materials-assignments",
+        "target": 0.6,
+        "actual": 0
+      },
+      {
+        "class": "own-grades-announcements",
+        "target": 0.25,
+        "actual": 0
+      },
+      {
+        "class": "write",
+        "target": 0.15,
+        "actual": 0
+      }
+    ],
+    "verdict": {
+      "status": "not met",
+      "reasons": ["no steady-phase ordinary requests were recorded"]
+    }
+  },
+  "scans": {
+    "uploads": [
+      {
+        "status": "CLEAN",
+        "byteSize": 20971520,
+        "dispatchSeconds": 0.83,
+        "queueWaitSeconds": 1.042,
+        "scanSeconds": 4.644,
+        "totalSeconds": 6.396
+      }
+    ],
+    "unfinished": 0,
+    "maxConcurrentScans": 1
+  },
+  "host": {
+    "samples": 60,
+    "load1Peak": 3.43,
+    "memUsedMiBPeak": 3468,
+    "memTotalMiB": 11960,
+    "diskUsedPctPeak": {
+      "/": 42,
+      "/srv/aegis-data": 1
+    },
+    "containers": {
+      "aegis-release-edge-1": {
+        "cpuPctMean": 3.652,
+        "cpuPctPeak": 129.37,
+        "memMiBPeak": 142.2,
+        "memLimitMiB": 512
+      },
+      "aegis-release-web-1": {
+        "cpuPctMean": 5.519,
+        "cpuPctPeak": 286.97,
+        "memMiBPeak": 219.2,
+        "memLimitMiB": 768
+      },
+      "aegis-release-worker-1": {
+        "cpuPctMean": 8.713,
+        "cpuPctPeak": 51.78,
+        "memMiBPeak": 89,
+        "memLimitMiB": 512
+      },
+      "aegis-release-api-1": {
+        "cpuPctMean": 9.969,
+        "cpuPctPeak": 113.86,
+        "memMiBPeak": 197.6,
+        "memLimitMiB": 1024
+      },
+      "aegis-release-postgres-1": {
+        "cpuPctMean": 25.134,
+        "cpuPctPeak": 120.93,
+        "memMiBPeak": 107.7,
+        "memLimitMiB": 1536
+      },
+      "aegis-release-clamav-1": {
+        "cpuPctMean": 2.595,
+        "cpuPctPeak": 116.52,
+        "memMiBPeak": 999.1,
+        "memLimitMiB": 3072
+      },
+      "aegis-release-mailpit-1": {
+        "cpuPctMean": 0.581,
+        "cpuPctPeak": 28.99,
+        "memMiBPeak": 31,
+        "memLimitMiB": 128
+      },
+      "aegis-capacity-k6": {
+        "cpuPctMean": 19.875,
+        "cpuPctPeak": 109.52,
+        "memMiBPeak": 276.1,
+        "memLimitMiB": 1536
+      },
+      "aegis-release-audit-export-run-8a43de872ace": {
+        "cpuPctMean": 46.24,
+        "cpuPctPeak": 92.48,
+        "memMiBPeak": 84.7,
+        "memLimitMiB": 512
+      },
+      "aegis-release-audit-export-run-990a34614fee": {
+        "cpuPctMean": 92.72,
+        "cpuPctPeak": 92.72,
+        "memMiBPeak": 101.9,
+        "memLimitMiB": 512
+      }
+    },
+    "saturation": []
+  }
+}

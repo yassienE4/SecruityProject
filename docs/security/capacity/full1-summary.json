@@ -1,0 +1,436 @@
+{
+  "meta": {
+    "run": "full1",
+    "mode": "full",
+    "base": "https://aegis.194-163-179-150.sslip.io",
+    "deployedRevision": "ee0ed85a9870",
+    "toolRevision": "a8ac91da963f38f51a0384aa063d258ee59d686e",
+    "k6Image": "grafana/k6@sha256:d41bb79cd8de5a7ad619b53570e3712633e8bff0937010a5c6c57a4747e7a276",
+    "client": "co-located on the demo VPS: k6 container (host network, 1 CPU, 1.5 GiB cap) through the public edge (TLS, WAF)",
+    "dataset": "Simpsons University synthetic demo (#37): 500 accounts; 44 student readers, 6 instructor authors, 5 student uploaders",
+    "warmupSeconds": 120,
+    "steadySeconds": 900,
+    "uploadGapSeconds": 30,
+    "uploads": true,
+    "thinkTime": "students uniform 3-7 s, instructors uniform 1.9-5.9 s",
+    "startedAt": "2026-12-04T13:13:49.724Z",
+    "finishedAt": "2026-12-04T13:46:44.835Z",
+    "k6Exit": 0
+  },
+  "requests": {
+    "steadySeconds": 900,
+    "ordinary": {
+      "count": 6710,
+      "failures": 202,
+      "p50": 892.473,
+      "p95": 5540.243,
+      "p99": 9728.103,
+      "max": 16122.077,
+      "perSecond": 7.456
+    },
+    "endpoints": [
+      {
+        "name": "GET /api/announcements",
+        "class": "own-grades-announcements",
+        "count": 459,
+        "failures": 19,
+        "p50": 812.603,
+        "p95": 5336.896,
+        "p99": 9137.759,
+        "max": 12636.888,
+        "perSecond": 0.51,
+        "statuses": {
+          "200": 440,
+          "500": 19
+        }
+      },
+      {
+        "name": "GET /api/announcements/:id",
+        "class": "own-grades-announcements",
+        "count": 338,
+        "failures": 7,
+        "p50": 787.269,
+        "p95": 5494.054,
+        "p99": 9817.236,
+        "max": 13886.189,
+        "perSecond": 0.376,
+        "statuses": {
+          "200": 331,
+          "500": 7
+        }
+      },
+      {
+        "name": "GET /api/assignments",
+        "class": "materials-assignments",
+        "count": 703,
+        "failures": 19,
+        "p50": 890.137,
+        "p95": 5690.36,
+        "p99": 9391.883,
+        "max": 14220.711,
+        "perSecond": 0.781,
+        "statuses": {
+          "200": 684,
+          "500": 19
+        }
+      },
+      {
+        "name": "GET /api/assignments/:id",
+        "class": "materials-assignments",
+        "count": 701,
+        "failures": 18,
+        "p50": 864.177,
+        "p95": 5287.515,
+        "p99": 9222.469,
+        "max": 13047.894,
+        "perSecond": 0.779,
+        "statuses": {
+          "200": 683,
+          "500": 18
+        }
+      },
+      {
+        "name": "GET /api/grades/results",
+        "class": "own-grades-announcements",
+        "count": 427,
+        "failures": 15,
+        "p50": 999,
+        "p95": 6096.816,
+        "p99": 9305.985,
+        "max": 13979.094,
+        "perSecond": 0.474,
+        "statuses": {
+          "200": 412,
+          "500": 15
+        }
+      },
+      {
+        "name": "GET /api/materials",
+        "class": "materials-assignments",
+        "count": 702,
+        "failures": 20,
+        "p50": 781.126,
+        "p95": 5026.836,
+        "p99": 8935.276,
+        "max": 12771.665,
+        "perSecond": 0.78,
+        "statuses": {
+          "200": 682,
+          "500": 20
+        }
+      },
+      {
+        "name": "GET /api/materials/:id",
+        "class": "materials-assignments",
+        "count": 647,
+        "failures": 21,
+        "p50": 892.647,
+        "p95": 6165.173,
+        "p99": 12326.627,
+        "max": 13925.916,
+        "perSecond": 0.719,
+        "statuses": {
+          "200": 626,
+          "500": 21
+        }
+      },
+      {
+        "name": "GET /api/materials/:id/download",
+        "class": "materials-assignments",
+        "count": 632,
+        "failures": 17,
+        "p50": 824.701,
+        "p95": 5209.629,
+        "p99": 8877.026,
+        "max": 12911.351,
+        "perSecond": 0.702,
+        "statuses": {
+          "200": 615,
+          "500": 17
+        }
+      },
+      {
+        "name": "GET /api/submissions",
+        "class": "own-grades-announcements",
+        "count": 463,
+        "failures": 18,
+        "p50": 1002.713,
+        "p95": 5571.807,
+        "p99": 10059.307,
+        "max": 12784.051,
+        "perSecond": 0.514,
+        "statuses": {
+          "200": 445,
+          "500": 18
+        }
+      },
+      {
+        "name": "GET /api/submissions/:assignmentId",
+        "class": "materials-assignments",
+        "count": 705,
+        "failures": 17,
+        "p50": 954.866,
+        "p95": 5685.144,
+        "p99": 8771.711,
+        "max": 16122.077,
+        "perSecond": 0.783,
+        "statuses": {
+          "200": 688,
+          "500": 17
+        }
+      },
+      {
+        "name": "POST /api/announcements/:id/update",
+        "class": "write",
+        "count": 933,
+        "failures": 31,
+        "p50": 969.451,
+        "p95": 5323.494,
+        "p99": 8783.503,
+        "max": 13344.335,
+        "perSecond": 1.037,
+        "statuses": {
+          "201": 902,
+          "500": 24,
+          "502": 7
+        }
+      }
+    ],
+    "byClass": {
+      "login": {
+        "count": 375,
+        "failures": 61,
+        "p50": 951.368,
+        "p95": 8050.417,
+        "p99": 13585.718,
+        "max": 18553.283
+      },
+      "setup": {
+        "count": 137,
+        "failures": 3,
+        "p50": 663.17,
+        "p95": 3966.109,
+        "p99": 8280.979,
+        "max": 8443.394
+      },
+      "materials-assignments": {
+        "count": 4325,
+        "failures": 145,
+        "p50": 914.15,
+        "p95": 5781.503,
+        "p99": 9737.173,
+        "max": 16122.077
+      },
+      "own-grades-announcements": {
+        "count": 1778,
+        "failures": 63,
+        "p50": 912.934,
+        "p95": 6035.556,
+        "p99": 9817.236,
+        "max": 13979.094
+      },
+      "write": {
+        "count": 979,
+        "failures": 36,
+        "p50": 991.108,
+        "p95": 5480.357,
+        "p99": 9592.892,
+        "max": 13344.335
+      },
+      "upload": {
+        "count": 2,
+        "failures": 0,
+        "p50": 15607.568,
+        "p95": 16275.627,
+        "p99": 16275.627,
+        "max": 16275.627
+      }
+    },
+    "warmup": {
+      "count": 758,
+      "failures": 61,
+      "p50": 1273.56,
+      "p95": 8321.704,
+      "p99": 10078.966,
+      "max": 14689.756
+    },
+    "mix": [
+      {
+        "class": "materials-assignments",
+        "target": 0.6,
+        "actual": 0.61
+      },
+      {
+        "class": "own-grades-announcements",
+        "target": 0.25,
+        "actual": 0.251
+      },
+      {
+        "class": "write",
+        "target": 0.15,
+        "actual": 0.139
+      }
+    ],
+    "verdict": {
+      "status": "not met",
+      "reasons": [
+        "ordinary mix p95 5540.243 ms exceeds 1000 ms",
+        "GET /api/announcements p95 5336.896 ms exceeds 1000 ms",
+        "GET /api/announcements/:id p95 5494.054 ms exceeds 1000 ms",
+        "GET /api/assignments p95 5690.36 ms exceeds 1000 ms",
+        "GET /api/assignments/:id p95 5287.515 ms exceeds 1000 ms",
+        "GET /api/grades/results p95 6096.816 ms exceeds 1000 ms",
+        "GET /api/materials p95 5026.836 ms exceeds 1000 ms",
+        "GET /api/materials/:id p95 6165.173 ms exceeds 1000 ms",
+        "GET /api/materials/:id/download p95 5209.629 ms exceeds 1000 ms",
+        "GET /api/submissions p95 5571.807 ms exceeds 1000 ms",
+        "GET /api/submissions/:assignmentId p95 5685.144 ms exceeds 1000 ms",
+        "POST /api/announcements/:id/update p95 5323.494 ms exceeds 1000 ms",
+        "202 failed of 6710 ordinary requests"
+      ]
+    }
+  },
+  "scans": {
+    "uploads": [
+      {
+        "status": "CLEAN",
+        "byteSize": 20971520,
+        "dispatchSeconds": 3.648,
+        "queueWaitSeconds": 1.925,
+        "scanSeconds": 12.687,
+        "totalSeconds": 17.923
+      },
+      {
+        "status": "CLEAN",
+        "byteSize": 20971520,
+        "dispatchSeconds": 3.511,
+        "queueWaitSeconds": 14.944,
+        "scanSeconds": 6.099,
+        "totalSeconds": 24.452
+      }
+    ],
+    "unfinished": 0,
+    "maxConcurrentScans": 1
+  },
+  "host": {
+    "samples": 206,
+    "load1Peak": 10.23,
+    "memUsedMiBPeak": 3626,
+    "memTotalMiB": 11960,
+    "diskUsedPctPeak": {
+      "/": 42,
+      "/srv/aegis-data": 1
+    },
+    "containers": {
+      "aegis-release-edge-1": {
+        "cpuPctMean": 27.749,
+        "cpuPctPeak": 155.8,
+        "memMiBPeak": 170,
+        "memLimitMiB": 512
+      },
+      "aegis-release-web-1": {
+        "cpuPctMean": 25.351,
+        "cpuPctPeak": 260.34,
+        "memMiBPeak": 319.5,
+        "memLimitMiB": 768
+      },
+      "aegis-release-worker-1": {
+        "cpuPctMean": 12.225,
+        "cpuPctPeak": 163.9,
+        "memMiBPeak": 88.8,
+        "memLimitMiB": 512
+      },
+      "aegis-release-api-1": {
+        "cpuPctMean": 58.719,
+        "cpuPctPeak": 316.22,
+        "memMiBPeak": 260.3,
+        "memLimitMiB": 1024
+      },
+      "aegis-release-postgres-1": {
+        "cpuPctMean": 67.004,
+        "cpuPctPeak": 306.89,
+        "memMiBPeak": 125.3,
+        "memLimitMiB": 1536
+      },
+      "aegis-release-clamav-1": {
+        "cpuPctMean": 2.233,
+        "cpuPctPeak": 70.58,
+        "memMiBPeak": 978.8,
+        "memLimitMiB": 3072
+      },
+      "aegis-release-mailpit-1": {
+        "cpuPctMean": 6.851,
+        "cpuPctPeak": 350.59,
+        "memMiBPeak": 36,
+        "memLimitMiB": 128
+      },
+      "aegis-capacity-k6": {
+        "cpuPctMean": 28.162,
+        "cpuPctPeak": 136.79,
+        "memMiBPeak": 154.4,
+        "memLimitMiB": 1536
+      },
+      "aegis-release-audit-export-run-f97a3fec078d": {
+        "cpuPctMean": 152.715,
+        "cpuPctPeak": 212.01,
+        "memMiBPeak": 130.8,
+        "memLimitMiB": 512
+      },
+      "aegis-release-audit-export-run-f7458be562ee": {
+        "cpuPctMean": 41.61,
+        "cpuPctPeak": 41.61,
+        "memMiBPeak": 119.5,
+        "memLimitMiB": 512
+      },
+      "aegis-release-audit-export-run-7f7cda981e2a": {
+        "cpuPctMean": 50.097,
+        "cpuPctPeak": 124.92,
+        "memMiBPeak": 132.3,
+        "memLimitMiB": 512
+      },
+      "aegis-release-audit-export-run-a1823a9a348f": {
+        "cpuPctMean": 92.91,
+        "cpuPctPeak": 115.58,
+        "memMiBPeak": 132.4,
+        "memLimitMiB": 512
+      },
+      "aegis-release-audit-export-run-4d42b17bdffb": {
+        "cpuPctMean": 0,
+        "cpuPctPeak": 0,
+        "memMiBPeak": 0,
+        "memLimitMiB": 0
+      },
+      "aegis-release-audit-export-run-060bae2abd27": {
+        "cpuPctMean": 23.41,
+        "cpuPctPeak": 46.82,
+        "memMiBPeak": 130.9,
+        "memLimitMiB": 512
+      },
+      "aegis-release-audit-export-run-a90c2930e7b7": {
+        "cpuPctMean": 123.1,
+        "cpuPctPeak": 123.1,
+        "memMiBPeak": 106.7,
+        "memLimitMiB": 512
+      },
+      "aegis-release-audit-export-run-a3fb0aed3885": {
+        "cpuPctMean": 122.89,
+        "cpuPctPeak": 122.89,
+        "memMiBPeak": 113.9,
+        "memLimitMiB": 512
+      },
+      "aegis-release-audit-export-run-1598a76a6cdb": {
+        "cpuPctMean": 0,
+        "cpuPctPeak": 0,
+        "memMiBPeak": 0,
+        "memLimitMiB": 0
+      },
+      "aegis-release-audit-export-run-b03c8b7460f5": {
+        "cpuPctMean": 112.11,
+        "cpuPctPeak": 112.11,
+        "memMiBPeak": 114,
+        "memLimitMiB": 512
+      }
+    },
+    "saturation": []
+  }
+}
