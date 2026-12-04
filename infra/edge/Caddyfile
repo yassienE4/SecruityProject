@@ -79,6 +79,9 @@
 		?X-Content-Type-Options "nosniff"
 		?X-Frame-Options "DENY"
 		?Referrer-Policy "no-referrer"
+		# ASVS v5.0.0-3.4.8: isolate rendered documents from cross-origin openers.
+		# Aegis opens no cross-origin popups, so same-origin breaks no flow.
+		?Cross-Origin-Opener-Policy "same-origin"
 	}
 }
 

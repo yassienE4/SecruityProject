@@ -73,10 +73,7 @@ test('retries the handshake while the daemon is still starting, then accepts a f
   const later = net.createServer((socket) => {
     socket.on('data', () => socket.write(`ClamAV 1.5.4/28194/${stamp}\0`));
   });
-  const started = setTimeout(
-    () => later.listen(port, '127.0.0.1'),
-    150,
-  );
+  const started = setTimeout(() => later.listen(port, '127.0.0.1'), 150);
   try {
     const version = await awaitFreshSignatures({
       port,

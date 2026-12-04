@@ -48,3 +48,11 @@ re-captured later. That decision belongs to whoever owns the evidence record, so
 
 Add a `pnpm check:evidence` step that fails when a `docs/security/*-evidence.md` row cites a `.local/...` path that
 does not exist. That check would have caught all 21 rows and costs one script.
+
+## Resolution (#31, 1 December 2026)
+
+The guard exists: `pnpm check:evidence` runs in CI against the tracked manifest
+[evidence-artifacts.sha256](evidence-artifacts.sha256). The 21 rows above now say that the slice-time log
+was not retained and name a recapture from the #31 suite run, with its date. The manifest declares each
+one `LOST` against that recapture. The slice-time artifacts remain lost, and the recaptures are not
+presented as them. Details: [assessment-evidence.md](assessment-evidence.md#evidence-record-guard).

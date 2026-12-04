@@ -4,3 +4,6 @@
 75a5f2396a3a44af28249b69c28d73c92bfaecf4:apps/api/test/unit/keyring.spec.ts:generic-api-key:353
 978f0c3dc759edb08df592cef955d3e787d5db90:apps/api/test/integration/notifications.spec.ts:generic-api-key:435
 dbab83ce96f6d1b2537ffd7bb1391880a0b898c7:apps/api/test/unit/mfa-crypto.spec.ts:generic-api-key:27
+# Reviewed (#31): Shannon probe placeholders, an all-"A" reset token with a "Synthetic-Pass" password; both requests were refused.
+e59debaca279499c3f3c6851b54d90746e440ba2:docs/security/pentest/shannon-2026-11-28/raw-poc/authz6/lastchecks.sh:generic-api-key:32
+e59debaca279499c3f3c6851b54d90746e440ba2:docs/security/pentest/shannon-2026-11-28/raw-poc/verify1/attempts.txt:generic-api-key:153

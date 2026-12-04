@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
+import { AccountBar } from './account-bar';
 import './styles.css';
 
 export const metadata: Metadata = {
@@ -16,7 +17,10 @@ export const dynamic = 'force-dynamic';
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en">
-      <body>{children}</body>
+      <body>
+        <AccountBar />
+        {children}
+      </body>
     </html>
   );
 }

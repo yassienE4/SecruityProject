@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { Pool } from 'pg';
 import request from 'supertest';
 import { generateSync } from 'otplib';
+import { previousTotpEpoch } from '../helpers/totp';
 import { createApplication } from '../../src/create-app';
 import { DatabaseService } from '../../src/database.service';
 import { readApiEnvironment, readEnvironment } from '../../src/environment';
@@ -166,7 +167,9 @@ describe('authorization audit regressions', () => {
         await post('/api/auth/factor', {
           code: generateSync({
             secret,
-            epoch: (Math.floor(Date.now() / 30000) - 1) * 30,
+            // Waits out a near 30-second boundary, which would otherwise make the
+            // previous-step code two steps old on arrival and correctly refused.
+            epoch: await previousTotpEpoch(),
           }),
           method: 'totp',
         })

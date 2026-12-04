@@ -38,6 +38,10 @@ test('the browser origin is the edge: singular headers and a nonce CSP', async (
   expect(headers['x-content-type-options']).toBe('nosniff');
   expect(headers['x-frame-options']).toBe('DENY');
   expect(headers['referrer-policy']).toBe('no-referrer');
+  // `headers()` omits some security headers for navigations; ask for all of them.
+  expect((await response!.allHeaders())['cross-origin-opener-policy']).toBe(
+    'same-origin',
+  );
   // The edge strips the framework banner and must not advertise itself either.
   expect(headers['x-powered-by']).toBeUndefined();
   expect(headers.server).toBeUndefined();

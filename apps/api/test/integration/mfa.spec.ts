@@ -635,34 +635,74 @@ describe('mandatory MFA through Nest and real PostgreSQL', () => {
     ).toBe(0);
   });
 
-  it('does not create unbounded account buckets after the address throttle is exhausted', async () => {
-    const recipient = actor();
-    await recipient.post('/api/auth/password', {
-      email: 'missing@example.invalid',
+  /** The source bucket of `action` for the loopback peer the tests run from. */
+  async function exhaustSource(action: string) {
+    const buckets = ['127.0.0.1', '::1'].map((peer) =>
+      tokenDigest(`${action}:${peer}`),
+    );
+    await admin.query(
+      "INSERT INTO identity_attempt (bucket, attempts, expires_at) SELECT unnest($1::text[]), 1000, now() + interval '15 minutes' ON CONFLICT (bucket) DO UPDATE SET attempts = 1000",
+      [buckets],
+    );
+  }
+  async function auditCount(action: string, outcome: string) {
+    return (
+      await admin.query(
+        'SELECT count(*)::int AS count FROM audit_event WHERE action = $1 AND outcome = $2',
+        [action, outcome],
+      )
+    ).rows[0].count as number;
+  }
+
+  // AUTH-01 (Shannon 2026-11-28): a hard per-source refusal let anybody behind
+  // a shared address lock every other user of it out with 30 cheap requests.
+  it('slows but never refuses a correct password or factor from an exhausted source', async () => {
+    const fixture = await enrolled();
+    await exhaustSource('password-address');
+    await exhaustSource('factor-address');
+    const throttled = await auditCount('auth.password.throttled', 'delayed');
+    const started = Date.now();
+    const pending = await login(fixture.email);
+    expect(Date.now() - started).toBeGreaterThanOrEqual(1000);
+    expect(await auditCount('auth.password.throttled', 'delayed')).toBe(
+      throttled + 1,
+    );
+    expect((await factor(pending, code(fixture.secret))).status).toBe(201);
+    await state(pending, 'authenticated');
+  });
+
+  it('slows but never refuses a valid activation or enrollment from an exhausted source', async () => {
+    await exhaustSource('activation');
+    await exhaustSource('enrollment-address');
+    const fixture = await activated();
+    expect(
+      (await fixture.recipient.post('/api/auth/enrollment', {})).status,
+    ).toBe(201);
+  });
+
+  it('hard-refuses a correct password after 30 failures for the same source and account', async () => {
+    const fixture = await activated();
+    for (let attempt = 0; attempt < 30; attempt++)
+      await actor().post('/api/auth/password', {
+        email: fixture.email,
+        password: 'incorrect synthetic phrase',
+      });
+    const refused = await actor().post('/api/auth/password', {
+      email: fixture.email,
       password,
     });
-    const addressBuckets = await admin.query(
-      'SELECT bucket FROM identity_attempt WHERE bucket <> $1',
-      [tokenDigest('password-account:missing@example.invalid')],
-    );
-    expect(addressBuckets.rows).toHaveLength(1);
-    await admin.query(
-      'UPDATE identity_attempt SET attempts = 30 WHERE bucket = $1',
-      [addressBuckets.rows[0].bucket],
-    );
-    const email = `throttled-${randomUUID()}@example.invalid`;
-    expect(
-      (await recipient.post('/api/auth/password', { email, password })).status,
-    ).toBe(403);
+    expect(refused.status).toBe(403);
+    // Another account from the same source is unaffected.
+    const other = await activated();
     expect(
       (
-        await admin.query(
-          'SELECT count(*)::int AS count FROM identity_attempt WHERE bucket = $1',
-          [tokenDigest(`password-account:${email}`)],
-        )
-      ).rows[0].count,
-    ).toBe(0);
-  });
+        await actor().post('/api/auth/password', {
+          email: other.email,
+          password,
+        })
+      ).status,
+    ).toBe(201);
+  }, 60000);
 
   it('binds enrollment to its challenge and fails closed if ciphertext is copied from another identity', async () => {
     const first = await activated();

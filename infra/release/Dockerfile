@@ -14,11 +14,20 @@ FROM base AS tools
 # Its bundled cross-spawn 7.0.6 carries CVE-2026-137199 (fixed in 7.1.0); every
 # pnpm 10 release still bundles it, so replace it with the fixed release, which
 # has the same dependency ranges.
+# Its bundled tar 7.5.22 carries CVE-2026-140234..140252 (fixed only in 8.x);
+# pnpm 10.34.9 still bundles it. Only the bundled node-gyp loads it, to fetch
+# Node headers for a native build, which this image never does at runtime.
+# tar 8.0.5 keeps the same API, ships CommonJS and has no dependencies.
 RUN npm install -g pnpm@10.34.7 \
  && cd /tmp && npm pack cross-spawn@7.1.2 --silent && tar xzf cross-spawn-7.1.2.tgz \
  && cp -r package/. /usr/local/lib/node_modules/pnpm/dist/node_modules/cross-spawn/ \
  && node -e "if (require('/usr/local/lib/node_modules/pnpm/dist/node_modules/cross-spawn/package.json').version !== '7.1.2') process.exit(1)" \
- && rm -rf /tmp/package /tmp/cross-spawn-7.1.2.tgz /root/.npm /usr/local/lib/node_modules/npm
+ && rm -rf /tmp/package \
+ && npm pack tar@8.0.5 --silent && tar xzf tar-8.0.5.tgz \
+ && rm -rf /usr/local/lib/node_modules/pnpm/dist/node_modules/tar \
+ && cp -r package /usr/local/lib/node_modules/pnpm/dist/node_modules/tar \
+ && node -e "const t=require('/usr/local/lib/node_modules/pnpm/dist/node_modules/tar'); if (require('/usr/local/lib/node_modules/pnpm/dist/node_modules/tar/package.json').version !== '8.0.5' || typeof t.x !== 'function') process.exit(1)" \
+ && rm -rf /tmp/package /tmp/cross-spawn-7.1.2.tgz /tmp/tar-8.0.5.tgz /root/.npm /usr/local/lib/node_modules/npm
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc tsconfig.base.json ./
 COPY apps/api/package.json apps/api/
 COPY apps/web/package.json apps/web/

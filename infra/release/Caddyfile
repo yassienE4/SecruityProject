@@ -45,6 +45,23 @@
 		?X-Content-Type-Options "nosniff"
 		?X-Frame-Options "DENY"
 		?Referrer-Policy "no-referrer"
+		# ASVS v5.0.0-3.4.8: isolate rendered documents from cross-origin openers.
+		# Aegis opens no cross-origin popups, so same-origin breaks no flow.
+		?Cross-Origin-Opener-Policy "same-origin"
+	}
+}
+
+# Plain HTTP. Navigation is redirected to HTTPS, but an API call is refused
+# rather than silently redirected: a client that sent credentials or a body
+# over HTTP must fail visibly, not succeed after a 308 (ASVS v5.0.0-4.1.2).
+# An explicit `http://` site replaces Caddy's implicit redirect for this host;
+# ACME challenges are still answered before these routes.
+http://{$AEGIS_HOSTNAME} {
+	route {
+		import response-hygiene
+		@api path /api /api/*
+		respond @api 400
+		redir https://{host}{uri} 308
 	}
 }
 

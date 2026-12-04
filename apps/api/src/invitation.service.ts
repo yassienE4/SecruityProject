@@ -16,6 +16,9 @@ export type OperatorAuthority = {
   until: number;
 };
 
+/** Added to every request from a source or on an account being guessed at. */
+const throttleDelay = 1000;
+
 @Injectable()
 export class InvitationService {
   constructor(
@@ -38,6 +41,25 @@ export class InvitationService {
         expires_at = CASE WHEN identity_attempt.expires_at <= now() THEN now() + interval '15 minutes' ELSE identity_attempt.expires_at END
       RETURNING attempts`;
     return rows[0] !== undefined && rows[0].attempts <= limit;
+  }
+
+  /**
+   * Records a throttled request and makes it wait. Used for per-source buckets,
+   * which slow a guessing source but never refuse it outright: a hard refusal
+   * keyed only on an address let anybody behind a shared egress address lock
+   * every other user of it out (AUTH-01, Shannon 2026-11-28).
+   */
+  async slow(action: string) {
+    await this.database.auditEvent.create({
+      data: { action, correlationId: randomUUID(), outcome: 'delayed' },
+    });
+    await new Promise((resolve) => setTimeout(resolve, throttleDelay));
+  }
+
+  /** A per-source bucket: over its limit the request is slowed, not refused. */
+  async throttle(action: string, subject: string, limit: number) {
+    if (!(await this.attempt(action, subject, limit)))
+      await this.slow(`${action}.throttled`);
   }
 
   async operator(
@@ -158,7 +180,7 @@ export class InvitationService {
       await this.denied('account.activate');
       throw new BadRequestException();
     };
-    if (!(await this.attempt('activation', address, 30))) return reject();
+    await this.throttle('activation', address, 30);
     const digest = tokenDigest(token);
     const tokenAllowed = await this.attempt('activation-token', digest, 10);
     if (!tokenAllowed || !passwordAllowed(password)) return reject();
