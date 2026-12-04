@@ -7,3 +7,5 @@ dbab83ce96f6d1b2537ffd7bb1391880a0b898c7:apps/api/test/unit/mfa-crypto.spec.ts:g
 # Reviewed (#31): Shannon probe placeholders, an all-"A" reset token with a "Synthetic-Pass" password; both requests were refused.
 e59debaca279499c3f3c6851b54d90746e440ba2:docs/security/pentest/shannon-2026-11-28/raw-poc/authz6/lastchecks.sh:generic-api-key:32
 e59debaca279499c3f3c6851b54d90746e440ba2:docs/security/pentest/shannon-2026-11-28/raw-poc/verify1/attempts.txt:generic-api-key:153
+# Reviewed (#32): the public RFC 6238 appendix B test secret ("12345678901234567890" in base32).
+e942b65c6f2fb7f3109889c418867cc0b42221a3:scripts/capacity-totp.test.mjs:generic-api-key:13
