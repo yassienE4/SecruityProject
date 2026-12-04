@@ -183,3 +183,13 @@ cc92d639f4e78e5ae240641b24a75da74102fd5413db01070839d37c298a6a5a  .local/issue-3
 6bbe08c056e4689b3660db3067414b32c0384008bfb7ef0667dbd4b63368f713  .local/issue-31-live-upload-probe.log
 directory  .local/issue-31-zap-staff-20261202T130851Z
 b5d4665237653deb05ce6b7ccbe06c2ae8d79c5af69a2f8e703e7c513c317ce4  .local/issue-31-live-host-checks.log
+e467bbed6d36735ad95e0d26aacbe47177e1a814885e4c1cf9ef530bc313c86e  .local/capacity/full1/summary.json
+c4d0203c15dcb1364240fd68572ef53c7af5bfe5c7e227ee025336af0e154945  .local/capacity/uploads1/summary.json
+ccce03969fa6239a9f66209cf192652d8d8b799034d4e5beb753e920d76e35bb  .local/capacity/full1/k6.ndjson
+dcafc93de47a6c8983bf1c88e5a16f4bd06e902eab080d8595f570860c595ff2  .local/capacity/full1/host.ndjson
+d5409a49135a62dcba5a296321a1f335cb345194a4a4a5dd230926da22425f32  .local/capacity/full1/scans.json
+aa221fbf47bdc401a1e209e149128d284cf9434f04df1d58530f66424eb9fdea  .local/capacity/full1/backup-status.txt
+504741da4a9fb96dbcc0ce865a2116f4789580fad345e84b50b6d40602778b74  .local/capacity/uploads1/k6.ndjson
+2c1b3950807e27f4f46eb9046690f3b76f4d6cc6aa29982d1bca40b682f0b45a  .local/capacity/uploads1/scans.json
+d028e231fe69a0b11661bcec3418b1040d63f3e295ba6282805efa20f778f7ba  .local/capacity/smoke4/summary.json
+ecdfef6af831cddbdea3e5b254673d440a16f1078ee3174205e84f7493095922  .local/capacity/full1/operator-notes.md
