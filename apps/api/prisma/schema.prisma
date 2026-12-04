@@ -889,7 +889,7 @@ model GradeDraft {
   personId          String         @map("person_id") @db.Uuid
   attemptId         String         @map("attempt_id") @db.Uuid
   score             Int
-  feedbackPlaintext String         @default("") @map("feedback_plaintext") @db.VarChar(4000)
+  feedbackPlaintext String         @default("") @map("feedback_plaintext") @db.Text
   eligibilityVersion Int           @map("eligibility_version")
   maximumScore      Int            @map("maximum_score")
   /// Reviewer sign-off over this exact content and binding. It is not publication
@@ -941,7 +941,7 @@ model GradePublication {
   attemptId         String      @map("attempt_id") @db.Uuid
   revision          Int
   score             Int
-  feedbackPlaintext String      @default("") @map("feedback_plaintext") @db.VarChar(4000)
+  feedbackPlaintext String      @default("") @map("feedback_plaintext") @db.Text
   maximumScore      Int         @map("maximum_score")
   eligibilityVersion Int        @map("eligibility_version")
   publishedBy       String      @map("published_by") @db.Uuid
@@ -988,8 +988,8 @@ model GradeAmendment {
   /// The exact proposed payload. Never a "current best" selection.
   attemptId               String      @map("attempt_id") @db.Uuid
   proposedScore           Int         @map("proposed_score")
-  proposedFeedbackPlaintext String    @default("") @map("proposed_feedback_plaintext") @db.VarChar(4000)
-  reason                  String      @db.VarChar(1000)
+  proposedFeedbackPlaintext String    @default("") @map("proposed_feedback_plaintext") @db.Text
+  reason                  String      @db.Text
   status                  String      @default("PENDING") @db.VarChar(16)
   requestedBy             String      @map("requested_by") @db.Uuid
   requestedAt             DateTime    @default(dbgenerated("clock_timestamp()")) @map("requested_at") @db.Timestamptz

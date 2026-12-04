@@ -50,6 +50,9 @@ const routes = new Map([
   ['/api/grades/assignments', 'GET'],
   ['/api/grades/results', 'GET'],
   ['/api/grades/approvals', 'GET'],
+  ['/api/grades/transcript', 'GET'],
+  ['/api/account/data-export', 'GET'],
+  ['/api/security/dashboard', 'GET'],
   ['/api/grades/drafts', 'POST'],
   ['/api/amendments', 'GET, POST'],
   ['/api/privacy/requests', 'GET, POST'],
@@ -95,6 +98,13 @@ function allowedDisposition(disposition: string) {
   // never chooses this name, so there is nothing here to sanitize *around* — the
   // form is refused outright if it is not the one the export route writes.
   if (/^attachment; filename="[A-Za-z0-9._-]{1,120}\.csv"$/.test(disposition))
+    return true;
+  // The server-named transcript PDF and personal-data JSON (SRS M04-01, M07-04).
+  if (
+    /^attachment; filename="aegis-(transcript\.(pdf|csv)|personal-data\.json)"$/.test(
+      disposition,
+    )
+  )
     return true;
   // The RFC 5987 form is bound to exactly one value made of percent-encoded
   // octets and attr-chars. Excluding `;` and `"` is what stops a second

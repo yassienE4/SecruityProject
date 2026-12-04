@@ -273,6 +273,8 @@ describe('versioned runtime key registry', () => {
         'totp',
         'session',
         'mail',
+        // SRS M07-02: derived from the TOTP key when RECORD_KEY is absent.
+        'record',
       ]);
       expect(() => fallback.active('backup')).toThrow(/no key/i);
 

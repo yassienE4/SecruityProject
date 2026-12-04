@@ -53,6 +53,12 @@ unknown key versions fail closed.
       "version": 1,
       "id": "audit-2026-10-a",
       "material": "<64 hex>"
+    },
+    {
+      "purpose": "record",
+      "version": 1,
+      "id": "record-2026-12-a",
+      "material": "<64 hex>"
     }
   ]
 }
@@ -60,8 +66,10 @@ unknown key versions fail closed.
 
 Rules:
 
-- Five purposes are separate: TOTP, session signing, invitation-mail, backup and
-  audit-checkpoint. Reusing one secret for two purposes is rejected outright.
+- Six purposes are separate: TOTP, session signing, invitation-mail, backup,
+  audit-checkpoint and record (column-level encryption of grade feedback and
+  correction reasons, SRS M07-02; `aegis keyring-add-record` appends it to an
+  existing keyring). Reusing one secret for two purposes is rejected outright.
 - `version` is a positive integer. `id` is a stable operator label
   (`^[a-z0-9][a-z0-9._-]{0,63}$`) recorded beside each TOTP seed so rotation is
   auditable without storing key material.
@@ -74,7 +82,7 @@ Rules:
 
 ```sh
 # Five independent 256-bit secrets, printed once to the terminal only.
-for purpose in totp session mail backup audit-checkpoint; do
+for purpose in totp session mail backup audit-checkpoint record; do
   printf '%s ' "$purpose"; openssl rand -hex 32
 done
 ```

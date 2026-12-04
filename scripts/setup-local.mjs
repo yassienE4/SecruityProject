@@ -99,6 +99,10 @@ for (const path of [target, testTarget]) {
   if (!/^MAIL_KEY=/m.test(readFileSync(path, 'utf8'))) {
     appendFileSync(path, `\nMAIL_KEY=${randomBytes(32).toString('hex')}\n`);
   }
+  // SRS M07-02: an independent key for column-level record encryption.
+  if (!/^RECORD_KEY=/m.test(readFileSync(path, 'utf8'))) {
+    appendFileSync(path, `\nRECORD_KEY=${randomBytes(32).toString('hex')}\n`);
+  }
   // Configurations created before the private-file slice lack the intake volume
   // and scanner settings. The volume path must exist for the store to resolve in
   // the labelled plaintext exception, and the scanner is a real ClamAV instance

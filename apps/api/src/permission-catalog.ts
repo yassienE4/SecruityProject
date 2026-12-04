@@ -127,6 +127,8 @@ export const roleActions = {
   platform_administrator: [
     ...accountOwnerActions,
     'platform.configure',
+    // SRS M10-02: aggregate security dashboard; no record-level event access.
+    'security.events.read',
     'grant.request',
     'grant.approve',
   ],

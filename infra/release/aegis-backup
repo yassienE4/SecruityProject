@@ -60,7 +60,7 @@ run_backup() {
   step=start
   # The heartbeat (#28) never changes the exit code; a missing ping is itself
   # the off-host alert when this host cannot report at all.
-  trap 'code=$?; if [ $code = 0 ]; then "$HERE/aegis-heartbeat" backup ok || true; else json_record last-failure.json time="$(utc)" step="$step" exit="$code"; echo "backup FAILED at step $step" >&2; "$HERE/aegis-heartbeat" backup fail "step=$step" || true; fi; exit $code' EXIT
+  trap 'code=$?; if [ $code = 0 ]; then "$HERE/aegis-heartbeat" backup ok || true; else json_record last-failure.json time="$(utc)" step="$step" exit="$code"; echo "backup FAILED at step $step" >&2; psql_db -c "INSERT INTO audit_event (id, action, outcome, correlation_id) VALUES (gen_random_uuid(), '"'"'backup.failed'"'"', '"'"'failure'"'"', gen_random_uuid())" >/dev/null 2>&1 || true; "$HERE/aegis-heartbeat" backup fail "step=$step" || true; fi; exit $code' EXIT
   step=volume; load_repository
   revision=$(cat /opt/aegis/current)
 
@@ -150,6 +150,10 @@ for line in sys.stdin:
   json_record last-success.json time="$(utc)" consistency_point="$point" snapshot_id="$id" \
     revision="$revision" accepted_files="$files" accepted_bytes="$bytes" database_sha256="$dump_sha"
   rm -f "$STATE/last-failure.json"
+  # SRS M10-02: the CISO dashboard reads backup verification from the audit
+  # trail. Best effort: a refused insert never turns a verified backup into a
+  # failure, and the off-host heartbeat stays the authoritative alert.
+  psql_db -c "INSERT INTO audit_event (id, action, outcome, correlation_id) VALUES (gen_random_uuid(), 'backup.verified', 'success', gen_random_uuid())" >/dev/null 2>&1 || true
   echo "backup ok: $id point=$point files=$files bytes=$bytes"
 }
 
@@ -211,7 +215,7 @@ case "${1:-}" in
     chown 10001:10001 "$work/keyring.json"
     docker run --rm --network none --read-only -v "$work/keyring.json:/k.json:ro" \
       "aegis-tools:$(cat /opt/aegis/current)" node --no-warnings -e \
-      "import('/app/apps/api/src/keyring.ts').then(m => { const k = m.loadKeyring('/k.json'); console.log('keyring loads:', ['totp','session','mail','backup','audit-checkpoint'].map(p => p + '@v' + k.versions(p)[0].version).join(' ')); })"
+      "import('/app/apps/api/src/keyring.ts').then(m => { const k = m.loadKeyring('/k.json'); console.log('keyring loads:', ['totp','session','mail','backup','audit-checkpoint','record'].map(p => p + '@v' + k.versions(p)[0].version).join(' ')); })"
     RESTIC_PASSWORD_FILE=$work/restic.pass restic cat config >/dev/null
     echo 'bundle verified: keyring matches and loads; restic password opens the repository'
     ;;

@@ -43,9 +43,15 @@ import { PrivacyController } from './privacy.controller';
 import { PrivacyService } from './privacy.service';
 import { ReportController } from './report.controller';
 import { ReportService } from './report.service';
+import { AccountDataController } from './account-data.controller';
+import { AccountDataService } from './account-data.service';
+import { SecurityDashboardController } from './security-dashboard.controller';
+import { SecurityDashboardService } from './security-dashboard.service';
 
 @Module({
   controllers: [
+    AccountDataController,
+    SecurityDashboardController,
     HealthController,
     LocalProbeController,
     InvitationController,
@@ -70,6 +76,8 @@ import { ReportService } from './report.service';
     ReportController,
   ],
   providers: [
+    AccountDataService,
+    SecurityDashboardService,
     DatabaseService,
     AuditService,
     InvitationService,

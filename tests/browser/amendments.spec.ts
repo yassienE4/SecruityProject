@@ -434,11 +434,13 @@ test('one person proposes an exact correction, a different person approves it, a
     expect(revisions.rows[1]).toMatchObject({
       revision: 2,
       score: 85,
-      feedback:
-        'Awarded the upper band: the second answer did apply the rubric.',
       maximumScore: 100,
       attemptId,
     });
+    // SRS M07-02: at rest the corrected feedback is an AES-GCM envelope; the
+    // student page below shows the plain text.
+    expect(revisions.rows[1].feedback).toMatch(/^aegis-rec:v1:/);
+    expect(revisions.rows[1].feedback).not.toContain('upper band');
 
     // The student reads the correction, its reason, and every earlier revision.
     await studentPage.reload();

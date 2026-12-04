@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { draftFeedbackSchema, draftScoreSchema } from './grade-policy';
 import type { ScanState } from './submission-policy';
+import { openRecord } from './record-crypto';
 
 /**
  * Grade-amendment policy: validation plus the decisions this slice owns.
@@ -387,8 +388,12 @@ export function presentAmendment(
     proposedScore: row.proposedScore,
     // Plain text, exactly as it was proposed. A reviewer reads the payload they
     // are being asked to approve, not a re-rendered version of it.
-    proposedFeedback: row.proposedFeedback,
-    reason: row.reason,
+    proposedFeedback: openRecord(
+      'grade-feedback',
+      row.gradeId,
+      row.proposedFeedback,
+    ),
+    reason: openRecord('amendment-reason', row.gradeId, row.reason),
     requestedByMe: row.requestedBy === context.viewerUserId,
     decidedByMe: row.decidedBy === context.viewerUserId,
     requestedAt: row.requestedAt,

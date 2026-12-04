@@ -1521,7 +1521,14 @@ describe('grade publication through HTTP, real PostgreSQL and real ClamAV', () =
       attemptId,
       publishedBy: instructor.userId,
       score: stored.score,
-      feedback: stored.feedback,
+      // The guard compares stored bytes, and the stored feedback is an
+      // AES-GCM envelope (SRS M07-02), so the exact row copies the envelope.
+      feedback: (
+        await admin.query(
+          'SELECT feedback_plaintext AS feedback FROM grade_draft WHERE id=$1',
+          [stored.id],
+        )
+      ).rows[0].feedback as string,
       maximumScore: 100,
       eligibilityVersion: stored.eligibilityVersion,
     };
@@ -2040,6 +2047,190 @@ describe('grade publication through HTTP, real PostgreSQL and real ClamAV', () =
           [created.id, instructor.userId],
         ),
       ).rejects.toThrow(/independently approved|first-publication marker/);
+    });
+  });
+  describe('field encryption, transcript, data export and dashboard (SRS M07-02, M04-01, M07-04, M10-02)', () => {
+    const secretFeedback =
+      'Synthetic sealed feedback: the methodology section is strong.';
+
+    async function stored(
+      table: 'grade_draft' | 'grade_publication',
+      id: string,
+    ) {
+      return (
+        await admin.query(
+          `SELECT feedback_plaintext AS feedback FROM ${table} WHERE ${
+            table === 'grade_draft' ? 'id' : 'grade_id'
+          }=$1`,
+          [id],
+        )
+      ).rows[0]?.feedback as string;
+    }
+
+    async function releasedDraft(score = 81) {
+      const created = await draft(instructor, {
+        score,
+        feedback: secretFeedback,
+      });
+      expect((await confirm(instructor, created.id)).status).toBe(201);
+      expect((await publish(instructor, created.id)).status).toBe(201);
+      return created;
+    }
+
+    it('stores feedback only as an AES-GCM envelope and copies it byte for byte on publication', async () => {
+      const created = await draft(instructor, { feedback: secretFeedback });
+      const sealed = await stored('grade_draft', created.id);
+      expect(sealed).toMatch(/^aegis-rec:v1:\d+:[A-Za-z0-9+/=]+$/);
+      expect(sealed).not.toContain('methodology');
+      // The marking surface still reads the plain text it was given.
+      const view = await rowFor(instructor, student.personId);
+      expect(view.student!.draft!.feedback).toBe(secretFeedback);
+
+      expect((await confirm(instructor, created.id)).status).toBe(201);
+      expect((await publish(instructor, created.id)).status).toBe(201);
+      const gradeId = (
+        await admin.query('SELECT grade_id FROM grade_draft WHERE id=$1', [
+          created.id,
+        ])
+      ).rows[0].grade_id as string;
+      expect(await stored('grade_publication', gradeId)).toBe(
+        await stored('grade_draft', created.id),
+      );
+      const mine = await results(student);
+      expect(mine.body.items[0]!.result!.feedback).toBe(secretFeedback);
+    });
+
+    it('lets a student download only their own latest published results as PDF and CSV', async () => {
+      await releasedDraft(81);
+      const pdf = await student.browser
+        .get('/api/grades/transcript?format=pdf')
+        .buffer(true)
+        .parse((response, done) => {
+          const chunks: Buffer[] = [];
+          response.on('data', (chunk: Buffer) => chunks.push(chunk));
+          response.on('end', () => done(null, Buffer.concat(chunks)));
+        });
+      expect(pdf.status).toBe(200);
+      expect(pdf.headers['content-type']).toBe('application/pdf');
+      expect(pdf.headers['content-disposition']).toBe(
+        'attachment; filename="aegis-transcript.pdf"',
+      );
+      expect(pdf.headers['x-content-type-options']).toBe('nosniff');
+      const bytes = pdf.body as Buffer;
+      expect(bytes.subarray(0, 8).toString('latin1')).toBe('%PDF-1.4');
+      expect(bytes.toString('latin1')).toContain('81 / 100');
+      expect(bytes.toString('latin1')).toMatch(/%%EOF\n$/);
+
+      const csv = await student.browser.get(
+        '/api/grades/transcript?format=csv',
+      );
+      expect(csv.status).toBe(200);
+      const lines = csv.text.trim().split('\r\n');
+      expect(lines[0]).toBe(
+        'term,course,courseTitle,section,assessment,score,maximumScore,revision,publishedAt',
+      );
+      expect(lines).toHaveLength(2);
+      expect(lines[1]).toContain('"81","100","1"');
+      // Feedback is not part of a transcript.
+      expect(csv.text).not.toContain('methodology');
+
+      // The other student has nothing released and gets an empty transcript.
+      const other = await otherStudent.browser.get(
+        '/api/grades/transcript?format=csv',
+      );
+      expect(other.text.trim().split('\r\n')).toHaveLength(1);
+      expect(
+        (await student.browser.get('/api/grades/transcript?format=docx'))
+          .status,
+      ).toBe(400);
+      const audited = await admin.query(
+        "SELECT count(*)::int AS total FROM audit_event WHERE action='grade.transcript.exported' AND actor_id=$1",
+        [student.userId],
+      );
+      expect(audited.rows[0].total).toBeGreaterThanOrEqual(2);
+    });
+
+    it('exports the caller’s own personal data with decrypted feedback and nobody else’s', async () => {
+      await releasedDraft(77);
+      const response = await student.browser.get('/api/account/data-export');
+      expect(response.status).toBe(200);
+      expect(response.headers['content-disposition']).toBe(
+        'attachment; filename="aegis-personal-data.json"',
+      );
+      const body = JSON.parse(response.text);
+      expect(body.account.email).toBe(student.email);
+      expect(body.enrollments.length).toBeGreaterThanOrEqual(1);
+      expect(body.submissions.length).toBeGreaterThanOrEqual(1);
+      expect(body.publishedResults).toEqual([
+        expect.objectContaining({ score: 77, feedback: secretFeedback }),
+      ]);
+      expect(response.text).not.toContain(otherStudent.email);
+      expect(response.text).not.toContain('aegis-rec:v1:');
+      // A sign-in older than five minutes must re-authenticate first.
+      await admin.query(
+        "UPDATE mfa_challenge SET consumed_at = consumed_at - interval '6 minutes' WHERE user_id=$1 AND consumed_at IS NOT NULL AND revoked_at IS NULL",
+        [otherStudent.userId],
+      );
+      expect(
+        (await otherStudent.browser.get('/api/account/data-export')).status,
+      ).toBe(403);
+      const outcomes = (
+        await admin.query(
+          "SELECT outcome FROM audit_event WHERE action='privacy.self-export' AND actor_id IN ($1,$2) ORDER BY created_at",
+          [student.userId, otherStudent.userId],
+        )
+      ).rows.map((row: { outcome: string }) => row.outcome);
+      expect(outcomes).toEqual(
+        expect.arrayContaining(['success', 'reauthentication-required']),
+      );
+    });
+
+    it('shows aggregate security figures only to a university-wide security delegation', async () => {
+      const officer = await actor('Synthetic security officer');
+      const scoped = await actor('Synthetic department security officer');
+      await seedPrivateFileGrant(admin, {
+        userId: officer.userId,
+        role: 'security_officer',
+        action: 'security.events.read',
+        resourceKind: 'governance',
+        scope: 'UNIVERSITY',
+        offeringId,
+        organizationId: university,
+      });
+      await seedPrivateFileGrant(admin, {
+        userId: scoped.userId,
+        role: 'security_officer',
+        action: 'security.events.read',
+        resourceKind: 'governance',
+        scope: 'ORG_UNIT',
+        offeringId,
+        organizationId: department,
+      });
+      const view = await officer.browser.get('/api/security/dashboard');
+      expect(view.status).toBe(200);
+      expect(view.body).toMatchObject({
+        syntheticOnly: true,
+        windowHours: 24,
+        authentication: expect.objectContaining({
+          failedSignIns: expect.any(Number),
+        }),
+        sessions: expect.objectContaining({ active: expect.any(Number) }),
+        workflow: expect.objectContaining({
+          gradesAwaitingApproval: expect.any(Number),
+        }),
+        resilience: expect.objectContaining({
+          auditExportBatches: expect.any(Number),
+        }),
+      });
+      expect(view.body.sessions.active).toBeGreaterThanOrEqual(1);
+      // No identifiers: neither email addresses nor UUIDs appear anywhere.
+      expect(JSON.stringify(view.body)).not.toMatch(
+        /@example\.invalid|[0-9a-f]{8}-[0-9a-f]{4}-/,
+      );
+      for (const refused of [scoped, student, instructor, outsider])
+        expect(
+          (await refused.browser.get('/api/security/dashboard')).status,
+        ).toBe(403);
     });
   });
 });

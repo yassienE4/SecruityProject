@@ -7,6 +7,7 @@ import {
   Injectable,
 } from '@nestjs/common';
 import { Prisma } from './generated/prisma/client';
+import { openRecord, sealRecord } from './record-crypto';
 import { DatabaseService } from './database.service';
 import type { AuthenticatedMfa } from './mfa.service';
 import { advanceEligibilityVersion, lockAssignment } from './eligibility';
@@ -281,7 +282,15 @@ export class AmendmentService {
       WHERE publication.grade_id = ${gradeId}::uuid
       ORDER BY publication.revision DESC
       LIMIT 1`;
-    return rows[0] ?? null;
+    const latest = rows[0];
+    // The readiness rule compares plain text ("a proposal that changes
+    // nothing"), so the sealed feedback is opened for that comparison only.
+    return latest
+      ? {
+          ...latest,
+          feedback: openRecord('grade-feedback', gradeId, latest.feedback),
+        }
+      : null;
   }
 
   /**
@@ -628,7 +637,9 @@ export class AmendmentService {
             ${container!.assignmentId}::uuid, ${container!.enrollmentId}::uuid,
             ${container!.personId}::uuid, ${container!.offeringId}::uuid,
             ${input.expectedRevision}, ${input.attemptId}::uuid,
-            ${input.proposedScore}, ${input.proposedFeedback}, ${input.reason},
+            ${input.proposedScore},
+            ${sealRecord('grade-feedback', container!.gradeId, input.proposedFeedback)},
+            ${sealRecord('amendment-reason', container!.gradeId, input.reason)},
             ${actor.userId}::uuid, clock_timestamp() + interval '${Prisma.raw(decisionWindow)}'
           )`;
       } catch (error) {
