@@ -43,6 +43,40 @@
     }
   },
   "paths": {
+    "/api/account/data-export": {
+      "get": {
+        "tags": [
+          "account"
+        ],
+        "operationId": "getApiAccountDataExport",
+        "description": "Handler: apps/api/src/account-data.controller.ts:12.",
+        "responses": {
+          "200": {
+            "description": "Success (GET)."
+          },
+          "201": {
+            "description": "Success (POST)."
+          },
+          "400": {
+            "$ref": "#/components/responses/Rejected"
+          },
+          "403": {
+            "$ref": "#/components/responses/Rejected"
+          },
+          "409": {
+            "$ref": "#/components/responses/Rejected"
+          },
+          "429": {
+            "$ref": "#/components/responses/Rejected"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/accounts/lifecycle/close": {
       "post": {
         "tags": [
@@ -2293,7 +2327,7 @@
           "grades"
         ],
         "operationId": "getApiGradesApprovals",
-        "description": "Handler: apps/api/src/grade.controller.ts:121.",
+        "description": "Handler: apps/api/src/grade.controller.ts:161.",
         "responses": {
           "200": {
             "description": "Success (GET)."
@@ -2327,7 +2361,7 @@
           "grades"
         ],
         "operationId": "getApiGradesAssignments",
-        "description": "Handler: apps/api/src/grade.controller.ts:62.",
+        "description": "Handler: apps/api/src/grade.controller.ts:102.",
         "responses": {
           "200": {
             "description": "Success (GET)."
@@ -2361,7 +2395,7 @@
           "grades"
         ],
         "operationId": "getApiGradesAssignmentsAssignmentId",
-        "description": "Handler: apps/api/src/grade.controller.ts:70.",
+        "description": "Handler: apps/api/src/grade.controller.ts:110.",
         "parameters": [
           {
             "name": "assignmentId",
@@ -2406,7 +2440,7 @@
           "grades"
         ],
         "operationId": "postApiGradesDrafts",
-        "description": "Handler: apps/api/src/grade.controller.ts:77.",
+        "description": "Handler: apps/api/src/grade.controller.ts:117.",
         "parameters": [
           {
             "name": "x-csrf-token",
@@ -2462,7 +2496,7 @@
           "grades"
         ],
         "operationId": "postApiGradesDraftsDraftIdApprove",
-        "description": "Handler: apps/api/src/grade.controller.ts:130.",
+        "description": "Handler: apps/api/src/grade.controller.ts:170.",
         "parameters": [
           {
             "name": "draftId",
@@ -2527,7 +2561,7 @@
           "grades"
         ],
         "operationId": "postApiGradesDraftsDraftIdConfirm",
-        "description": "Handler: apps/api/src/grade.controller.ts:104.",
+        "description": "Handler: apps/api/src/grade.controller.ts:144.",
         "parameters": [
           {
             "name": "draftId",
@@ -2592,7 +2626,7 @@
           "grades"
         ],
         "operationId": "postApiGradesDraftsDraftIdPublish",
-        "description": "Handler: apps/api/src/grade.controller.ts:153.",
+        "description": "Handler: apps/api/src/grade.controller.ts:193.",
         "parameters": [
           {
             "name": "draftId",
@@ -2657,7 +2691,7 @@
           "grades"
         ],
         "operationId": "postApiGradesDraftsDraftIdUpdate",
-        "description": "Handler: apps/api/src/grade.controller.ts:87.",
+        "description": "Handler: apps/api/src/grade.controller.ts:127.",
         "parameters": [
           {
             "name": "draftId",
@@ -2722,7 +2756,41 @@
           "grades"
         ],
         "operationId": "getApiGradesResults",
-        "description": "Handler: apps/api/src/grade.controller.ts:51.",
+        "description": "Handler: apps/api/src/grade.controller.ts:53.",
+        "responses": {
+          "200": {
+            "description": "Success (GET)."
+          },
+          "201": {
+            "description": "Success (POST)."
+          },
+          "400": {
+            "$ref": "#/components/responses/Rejected"
+          },
+          "403": {
+            "$ref": "#/components/responses/Rejected"
+          },
+          "409": {
+            "$ref": "#/components/responses/Rejected"
+          },
+          "429": {
+            "$ref": "#/components/responses/Rejected"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/grades/transcript": {
+      "get": {
+        "tags": [
+          "grades"
+        ],
+        "operationId": "getApiGradesTranscript",
+        "description": "Handler: apps/api/src/grade.controller.ts:68.",
         "responses": {
           "200": {
             "description": "Success (GET)."
@@ -5318,6 +5386,40 @@
             }
           }
         ],
+        "responses": {
+          "200": {
+            "description": "Success (GET)."
+          },
+          "201": {
+            "description": "Success (POST)."
+          },
+          "400": {
+            "$ref": "#/components/responses/Rejected"
+          },
+          "403": {
+            "$ref": "#/components/responses/Rejected"
+          },
+          "409": {
+            "$ref": "#/components/responses/Rejected"
+          },
+          "429": {
+            "$ref": "#/components/responses/Rejected"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/security/dashboard": {
+      "get": {
+        "tags": [
+          "security"
+        ],
+        "operationId": "getApiSecurityDashboard",
+        "description": "Handler: apps/api/src/security-dashboard.controller.ts:13.",
         "responses": {
           "200": {
             "description": "Success (GET)."

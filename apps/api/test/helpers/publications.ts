@@ -1,4 +1,5 @@
 import type { Pool, PoolClient } from 'pg';
+import { openRecord } from '../../src/record-crypto';
 
 type Database = Pool | PoolClient;
 
@@ -36,7 +37,9 @@ export async function publicationRows(
   assignmentId: string,
 ) {
   disposable();
-  return (
+  // SRS M07-02: feedback is stored as an AES-GCM envelope; the helper opens
+  // it so tests keep comparing what a reader actually sees.
+  const rows = (
     await database.query(
       `SELECT publication.id, publication.grade_id AS "gradeId",
          publication.assignment_id AS "assignmentId",
@@ -70,6 +73,10 @@ export async function publicationRows(
     publishedAt: Date;
     amendmentId: string | null;
   }[];
+  return rows.map((row) => ({
+    ...row,
+    feedback: openRecord('grade-feedback', row.gradeId, row.feedback),
+  }));
 }
 
 /**

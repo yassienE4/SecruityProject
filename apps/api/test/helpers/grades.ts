@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { openRecord } from '../../src/record-crypto';
 import type { Pool, PoolClient } from 'pg';
 
 type Database = Pool | PoolClient;
@@ -131,7 +132,9 @@ export async function ensureGrade(
  */
 export async function gradeDraftRows(database: Database, assignmentId: string) {
   disposable();
-  return (
+  // SRS M07-02: feedback is stored as an AES-GCM envelope; the helper opens
+  // it so tests keep comparing what a reader actually sees.
+  const rows = (
     await database.query(
       `SELECT draft.id, draft.grade_id AS "gradeId",
          draft.person_id AS "personId", draft.enrollment_id AS "enrollmentId",
@@ -161,6 +164,10 @@ export async function gradeDraftRows(database: Database, assignmentId: string) {
     confirmedBy: string | null;
     confirmedAt: Date | null;
   }[];
+  return rows.map((row) => ({
+    ...row,
+    feedback: openRecord('grade-feedback', row.gradeId, row.feedback),
+  }));
 }
 
 /**

@@ -104,7 +104,7 @@ const actionEligibility: readonly [string, readonly string[]][] = [
       'designated_authority',
     ],
   ],
-  ['security.events.read', ['security_officer']],
+  ['security.events.read', ['platform_administrator', 'security_officer']],
   ['security.contain', ['security_officer']],
   ['audit.read', ['auditor']],
   ['audit.export', ['auditor']],

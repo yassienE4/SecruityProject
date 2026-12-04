@@ -26,6 +26,7 @@ import {
   type SessionActor,
 } from './scoped-authority';
 import { assessAttempts, type ScanState } from './submission-policy';
+import { openRecord, sealRecord } from './record-crypto';
 import {
   GRADE_KIND,
   draftScoreInRange,
@@ -559,8 +560,9 @@ export class GradeService {
       score: row.score,
       // Feedback is returned verbatim as text. It is never escaped into markup
       // and never interpreted, so what a marker typed is exactly what a reader
-      // receives.
-      feedback: row.feedback,
+      // receives. Stored sealed (SRS M07-02); opened only here, for a reader
+      // the query already authorized.
+      feedback: openRecord('grade-feedback', row.gradeId, row.feedback),
       maximumScore: row.maximumScore,
       eligibilityVersion: row.eligibilityVersion,
       version: row.version,
@@ -736,7 +738,7 @@ export class GradeService {
       attemptNumber: row.attemptNumber,
       revision: row.revision,
       score: row.score,
-      feedback: row.feedback,
+      feedback: openRecord('grade-feedback', row.gradeId, row.feedback),
       maximumScore: row.maximumScore,
       publishedAt: row.publishedAt,
       amended: row.amendmentId !== null,
@@ -1174,7 +1176,9 @@ export class GradeService {
             ${draftId}::uuid, ${grade.id}::uuid, ${input.assignmentId}::uuid,
             ${enrollment.id}::uuid, ${offeringId}::uuid,
             ${enrollment.personId}::uuid, ${input.attemptId}::uuid,
-            ${input.score}, ${input.feedback}, ${state!.eligibilityVersion},
+            ${input.score},
+            ${sealRecord('grade-feedback', grade.id, input.feedback)},
+            ${state!.eligibilityVersion},
             ${state!.maxScore}, ${actor.userId}::uuid
           )`;
       } catch (error) {
@@ -1344,7 +1348,11 @@ export class GradeService {
           UPDATE grade_draft SET
             attempt_id = ${attemptId}::uuid,
             score = ${score},
-            feedback_plaintext = ${input.feedback ?? existing.feedback},
+            feedback_plaintext = ${
+              input.feedback === undefined
+                ? existing.feedback
+                : sealRecord('grade-feedback', existing.gradeId, input.feedback)
+            },
             eligibility_version = ${state.eligibilityVersion},
             maximum_score = ${state.maxScore}
           WHERE id = ${draftId}::uuid AND version = ${input.expectedVersion}`;
@@ -1571,7 +1579,7 @@ export class GradeService {
             studentName: row.studentName,
             score: row.score,
             maximumScore: row.maximumScore,
-            feedback: row.feedback,
+            feedback: openRecord('grade-feedback', row.gradeId, row.feedback),
             markerName: row.markerName,
             confirmerName: row.confirmerName,
             confirmedAt: row.confirmedAt,
@@ -1946,6 +1954,76 @@ export class GradeService {
   }
 
   /**
+   * SRS M04-01: the caller's own transcript, the latest published revision of
+   * every result they can currently read. Same authority as `myResults`: the
+   * reviewed self-read `grade.read` action and a live enrollment, and only
+   * `grade_publication` rows of this person, so a draft or another student's
+   * mark cannot appear. The export is audited.
+   */
+  async transcript(session: AuthenticatedMfa) {
+    return this.transaction(async (transaction) => {
+      const actor = await this.actor(transaction, session);
+      const readable = academicPredicate(
+        this.sessionActor(session),
+        actor,
+        [{ action: 'grade.read', kind: GRADE_KIND }],
+        Prisma.sql`course_assignment.offering_id`,
+        enrollmentKind,
+      );
+      const rows = await transaction.$queryRaw<
+        {
+          termCode: string;
+          courseCode: string;
+          courseTitle: string;
+          sectionCode: string;
+          assignmentTitle: string;
+          revision: number;
+          score: number;
+          maximumScore: number;
+          publishedAt: Date;
+        }[]
+      >(
+        Prisma.sql`SELECT term.code AS "termCode", course.code AS "courseCode",
+            course.title AS "courseTitle",
+            course_offering.section_code AS "sectionCode",
+            course_assignment.title AS "assignmentTitle",
+            publication.revision, publication.score,
+            publication.maximum_score AS "maximumScore",
+            publication.published_at AS "publishedAt"
+          FROM grade_publication publication
+          JOIN assignment course_assignment ON course_assignment.id = publication.assignment_id
+          JOIN offering course_offering ON course_offering.id = course_assignment.offering_id
+          JOIN course ON course.id = course_offering.course_id
+          JOIN academic_term term ON term.id = course_offering.term_id
+          JOIN enrollment own ON own.id = publication.enrollment_id
+            AND own.person_id = ${actor.personId}::uuid AND own.status = 'ENROLLED'
+          WHERE publication.person_id = ${actor.personId}::uuid
+          AND publication.revision = (SELECT MAX(latest.revision)
+            FROM grade_publication latest WHERE latest.grade_id = publication.grade_id)
+          AND ${readable}
+          ORDER BY term.code, course.code, course_assignment.due_at, course_assignment.id
+          LIMIT 500`,
+      );
+      const person = (
+        await transaction.$queryRaw<{ displayName: string }[]>`
+          SELECT display_name AS "displayName" FROM person
+          WHERE id = ${actor.personId}::uuid`
+      )[0];
+      await this.success(
+        transaction,
+        'grade.transcript.exported',
+        actor.userId,
+        actor.personId,
+      );
+      return {
+        studentName: person?.displayName ?? 'Student',
+        generatedAt: await this.statementNow(transaction),
+        rows,
+      };
+    });
+  }
+
+  /**
    * The caller's own released results, newest first.
    *
    * This is the only read a student has of a mark. It requires the reviewed
@@ -2035,12 +2113,20 @@ export class GradeService {
                   // A corrected revision names the reason an independent person
                   // approved. Earlier revisions stay readable, so the student sees
                   // the sequence rather than only its last value.
-                  correctionReason:
-                    corrections.find(
+                  correctionReason: (() => {
+                    const approved = corrections.find(
                       (entry) =>
                         entry.resultingRevision === latest.revision &&
                         entry.status === 'APPROVED',
-                    )?.reason ?? null,
+                    );
+                    return approved
+                      ? openRecord(
+                          'amendment-reason',
+                          approved.gradeId,
+                          approved.reason,
+                        )
+                      : null;
+                  })(),
                   history: mine.map((entry) => this.presentPublished(entry)),
                 }
               : null,

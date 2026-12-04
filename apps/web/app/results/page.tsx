@@ -52,6 +52,22 @@ export default function ResultsPage() {
         Feedback is shown exactly as the reviewer wrote it, as plain text. It is
         never rendered as HTML.
       </p>
+      <section aria-labelledby="transcript-title">
+        <h2 id="transcript-title">Transcript</h2>
+        <p>
+          Download your unofficial transcript: the latest published revision of
+          every result you can see here, and nothing else.
+        </p>
+        <p>
+          <a href="/api/grades/transcript?format=pdf" download>
+            Download transcript (PDF)
+          </a>{' '}
+          ·{' '}
+          <a href="/api/grades/transcript?format=csv" download>
+            Download transcript (CSV)
+          </a>
+        </p>
+      </section>
       <ResultsWorkflow />
     </AccountShell>
   );

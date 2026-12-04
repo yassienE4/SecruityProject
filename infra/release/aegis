@@ -64,12 +64,33 @@ case "${1:-}" in
     [ -e "$ROOT/secrets/keyring.json" ] || {
       month=$(date +%Y-%m); separator=
       { printf '{"formatVersion":1,"keys":['
-        for purpose in totp session mail backup audit-checkpoint; do
+        for purpose in totp session mail backup audit-checkpoint record; do
           printf '%s{"purpose":"%s","version":1,"id":"%s-%s-a","material":"%s"}' \
             "$separator" "$purpose" "$purpose" "$month" "$(openssl rand -hex 32)"; separator=,
         done; printf ']}\n'; } >"$ROOT/secrets/keyring.json"
       chown 10001:10001 "$ROOT/secrets/keyring.json"
     }
+    ;;
+  keyring-add-record) # SRS M07-02: append an independent record key once, in place
+    require_volume
+    umask 077
+    python3 - "$ROOT/secrets/keyring.json" <<'PY'
+import json, os, secrets, sys, time
+path = sys.argv[1]
+with open(path) as handle:
+    ring = json.load(handle)
+if any(key["purpose"] == "record" for key in ring["keys"]):
+    print("record key already present"); sys.exit(0)
+ring["keys"].append({"purpose": "record", "version": 1,
+    "id": "record-" + time.strftime("%Y-%m") + "-a", "material": secrets.token_hex(32)})
+temporary = path + ".new"
+with open(temporary, "w") as handle:
+    json.dump(ring, handle); handle.write("\n")
+os.chmod(temporary, 0o600)
+os.replace(temporary, path)
+print("record key added; regenerate the recovery bundle so it carries it")
+PY
+    chown 10001:10001 "$ROOT/secrets/keyring.json"
     ;;
   build) # images for one shipped revision
     revision=${2:?revision}; cd "/opt/aegis/releases/$revision"

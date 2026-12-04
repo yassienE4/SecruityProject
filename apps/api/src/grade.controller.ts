@@ -8,8 +8,10 @@ import {
   Post,
   Query,
   Req,
+  Res,
 } from '@nestjs/common';
-import type { Request } from 'express';
+import type { Request, Response } from 'express';
+import { renderTranscriptCsv, renderTranscriptPdf } from './transcript';
 import { z } from 'zod';
 import {
   gradeAssignmentQuerySchema,
@@ -56,6 +58,44 @@ export class GradeController {
       request.session.authenticatedMfa!,
       parsed.data,
     );
+  }
+
+  /**
+   * SRS M04-01: the caller's own transcript as a PDF or CSV download, scoped by
+   * the same self-read rule as `results`. Attachment framing, no sniffing, no
+   * caching, and a sandbox CSP in case a browser renders it anyway.
+   */
+  @Get('transcript')
+  async transcript(
+    @Req() request: Request,
+    @Query() query: unknown,
+    @Res() response: Response,
+  ) {
+    const parsed = z
+      .object({ format: z.enum(['pdf', 'csv']).default('pdf') })
+      .strict()
+      .safeParse(query ?? {});
+    if (!parsed.success) throw new BadRequestException();
+    const transcript = await this.grades.transcript(
+      request.session.authenticatedMfa!,
+    );
+    const pdf = parsed.data.format === 'pdf';
+    const bytes = pdf
+      ? renderTranscriptPdf(transcript)
+      : renderTranscriptCsv(transcript);
+    response.set(
+      'Content-Type',
+      pdf ? 'application/pdf' : 'text/csv; charset=utf-8',
+    );
+    response.set('X-Content-Type-Options', 'nosniff');
+    response.set('Content-Security-Policy', "default-src 'none'; sandbox");
+    response.set('Cache-Control', 'private, no-store');
+    response.set(
+      'Content-Disposition',
+      `attachment; filename="aegis-transcript.${parsed.data.format}"`,
+    );
+    response.set('Content-Length', String(bytes.byteLength));
+    response.status(200).send(bytes);
   }
 
   /** The assignments the caller may mark, with each student's draft. */

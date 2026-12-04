@@ -719,6 +719,16 @@ describe('independently approved grade amendments through HTTP and real PostgreS
     expect(item.proposedScore).toBe(85);
     expect(item.proposedFeedback).toContain('upper band');
     expect(item.reason).toBe(reason);
+    // SRS M07-02: at rest, both free-text fields are AES-GCM envelopes.
+    const sealed = (
+      await admin.query(
+        'SELECT proposed_feedback_plaintext AS feedback, reason FROM grade_amendment WHERE id=$1',
+        [proposed.body.item.id],
+      )
+    ).rows[0] as { feedback: string; reason: string };
+    expect(sealed.feedback).toMatch(/^aegis-rec:v1:/);
+    expect(sealed.reason).toMatch(/^aegis-rec:v1:/);
+    expect(sealed.reason).not.toContain('rubric');
     expect(JSON.stringify(listed.body)).not.toContain(instructor.userId);
     expect((listed.body as AmendmentList).pendingReview).toBe(true);
 
@@ -1372,7 +1382,17 @@ describe('independently approved grade amendments through HTTP and real PostgreS
         requestedBy: instructor.userId,
       }),
     ).rejects.toThrow(/outside the frozen maximum score/);
-    // A proposal that changes nothing is not an amendment.
+    // A proposal that changes nothing is not an amendment. Feedback is stored
+    // as a per-write AES-GCM envelope (SRS M07-02), so the database refuses a
+    // byte-identical copy and the service compares the decrypted text before it
+    // ever inserts (the HTTP "changes nothing" case above).
+    const publishedFeedback = (
+      await admin.query(
+        'SELECT feedback_plaintext AS feedback FROM grade_publication WHERE grade_id=$1 AND revision=1',
+        [gradeId],
+      )
+    ).rows[0].feedback as string;
+    expect(publishedFeedback).toMatch(/^aegis-rec:v1:/);
     await expect(
       seedAmendment(admin, {
         gradeId,
@@ -1382,7 +1402,7 @@ describe('independently approved grade amendments through HTTP and real PostgreS
         offeringId,
         attemptId,
         proposedScore: 72,
-        proposedFeedback: 'Clear method; limitations are thin.',
+        proposedFeedback: publishedFeedback,
         requestedBy: instructor.userId,
       }),
     ).rejects.toThrow(/must change the published value/);

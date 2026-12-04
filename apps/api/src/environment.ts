@@ -53,6 +53,10 @@ const localEnvironmentObject = z.object({
   SESSION_SECRET: z.string().regex(/^[a-f0-9]{96}$/),
   TOTP_KEY: z.string().regex(/^[a-f0-9]{64}$/),
   MAIL_KEY: z.string().regex(/^[a-f0-9]{64}$/),
+  RECORD_KEY: z
+    .string()
+    .regex(/^[a-f0-9]{64}$/)
+    .optional(),
   AEGIS_STORAGE_GUARD: z
     .enum(['verify', 'local-plaintext-exception'])
     .optional(),
