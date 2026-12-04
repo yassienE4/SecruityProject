@@ -18,6 +18,7 @@ import {
 import { readKeyring } from './keyring';
 import type { Prisma } from './generated/prisma/client';
 import { absoluteTimeout, sessionTiming } from './session-policy';
+import { bindingVerdict, sessionContext } from './device-binding';
 
 export type PendingMfa = {
   userId: string;
@@ -72,6 +73,37 @@ export async function createMfaChallenge(
     challengeId,
     until: rows[0]!.expires_at.getTime(),
   };
+}
+
+/**
+ * Verify and consume one second-factor code for an account whose factor row is
+ * already locked: a TOTP step must be newer than the last accepted one (replay
+ * refusal), and a recovery code is single-use. Shared by sign-in and step-up so
+ * the two can never disagree about what a valid code is.
+ */
+async function consumeFactorCode(
+  transaction: Transaction,
+  accountId: string,
+  factor: Factor,
+  code: string,
+  method: 'totp' | 'recovery',
+  now: number,
+): Promise<boolean> {
+  if (method === 'totp') {
+    const step = acceptedStep(
+      decryptSeed(accountId, factor.encrypted_seed, factor.key_version),
+      code,
+      now,
+    );
+    if (step === undefined || BigInt(step) <= factor.last_step) return false;
+    await transaction.$executeRaw`UPDATE totp_factor SET last_step = ${BigInt(step)} WHERE user_id = ${accountId}::uuid`;
+    return true;
+  }
+  if (!/^[a-f0-9]{32}$/.test(code)) return false;
+  return (
+    (await transaction.$executeRaw`UPDATE recovery_code SET consumed_at = clock_timestamp() WHERE user_id = ${accountId}::uuid AND code_hash = ${tokenDigest(`recovery:${accountId}:${code}`)} AND consumed_at IS NULL`) ===
+    1
+  );
 }
 
 @Injectable()
@@ -254,6 +286,7 @@ export class MfaService {
     code: string,
     method: 'totp' | 'recovery',
     address: string,
+    userAgent?: string,
   ) {
     // The per-account limit below is the hard cap on factor guessing; the
     // source is only slowed, for the same reason as the password step.
@@ -286,24 +319,17 @@ export class MfaService {
             factor.enrollment_challenge_id === pending?.challengeId
           : factor.verified_at),
       );
-      if (valid && account && factor) {
-        if (method === 'totp') {
-          const step = acceptedStep(
-            decryptSeed(account.id, factor.encrypted_seed, factor.key_version),
+      if (valid && account && factor)
+        valid =
+          (method === 'totp' || !enrollment) &&
+          (await consumeFactorCode(
+            transaction,
+            account.id,
+            factor,
             code,
+            method,
             now.getTime(),
-          );
-          valid = step !== undefined && BigInt(step) > factor.last_step;
-          if (valid)
-            await transaction.$executeRaw`UPDATE totp_factor SET last_step = ${BigInt(step!)} WHERE user_id = ${account.id}::uuid`;
-        } else {
-          valid = !enrollment && /^[a-f0-9]{32}$/.test(code);
-          if (valid)
-            valid =
-              (await transaction.$executeRaw`UPDATE recovery_code SET consumed_at = clock_timestamp() WHERE user_id = ${account.id}::uuid AND code_hash = ${tokenDigest(`recovery:${account.id}:${code}`)} AND consumed_at IS NULL`) ===
-              1;
-        }
-      }
+          ));
       if (!valid || !account || !pending) {
         await this.audit(transaction, 'auth.factor', 'denied', account?.id);
         return undefined;
@@ -321,9 +347,10 @@ export class MfaService {
           data: { status: 'ACTIVE' },
         });
       }
+      const context = sessionContext(account.id, userAgent, address);
       const grants = await transaction.$queryRaw<
         { authenticated_until: Date }[]
-      >`UPDATE mfa_challenge SET consumed_at = clock_timestamp(), last_activity_at = clock_timestamp(), authenticated_until = clock_timestamp() + ${absoluteTimeout} * interval '1 millisecond' WHERE id = ${pending.challengeId}::uuid RETURNING authenticated_until`;
+      >`UPDATE mfa_challenge SET consumed_at = clock_timestamp(), last_activity_at = clock_timestamp(), authenticated_until = clock_timestamp() + ${absoluteTimeout} * interval '1 millisecond', device_digest = ${context.device}, network_digest = ${context.network} WHERE id = ${pending.challengeId}::uuid RETURNING authenticated_until`;
       await this.audit(
         transaction,
         method === 'recovery' ? 'auth.recovery-code' : 'auth.totp',
@@ -439,6 +466,148 @@ export class MfaService {
         ? ('mfa-enrollment' as const)
         : ('mfa-challenge' as const);
     return 'anonymous' as const;
+  }
+
+  /**
+   * Compare the request's client context with the one recorded when this
+   * session completed MFA (SRS M06-05). A session from before the binding
+   * existed is bound on first use. A different device family revokes the
+   * session; a different network suspends it until `stepUp` succeeds.
+   */
+  async binding(
+    authenticated: AuthenticatedMfa | undefined,
+    userAgent: string | undefined,
+    address: string | undefined,
+  ): Promise<'bound' | 'revoked' | 'step-up-required'> {
+    if (!authenticated) return 'bound';
+    return this.database.$transaction(async (transaction) => {
+      const rows = await transaction.$queryRaw<
+        {
+          device_digest: string | null;
+          network_digest: string | null;
+          step_up_required_at: Date | null;
+        }[]
+      >`SELECT device_digest, network_digest, step_up_required_at FROM mfa_challenge
+        WHERE id = ${authenticated.challengeId}::uuid AND user_id = ${authenticated.userId}::uuid
+        AND consumed_at IS NOT NULL AND revoked_at IS NULL FOR UPDATE`;
+      const row = rows[0];
+      // No live row: expiry and revocation are the session check's to report.
+      if (!row) return 'bound';
+      const current = sessionContext(authenticated.userId, userAgent, address);
+      if (!row.device_digest || !row.network_digest) {
+        await transaction.$executeRaw`UPDATE mfa_challenge SET device_digest = ${current.device}, network_digest = ${current.network} WHERE id = ${authenticated.challengeId}::uuid`;
+        return 'bound';
+      }
+      const verdict = bindingVerdict(
+        { device: row.device_digest, network: row.network_digest },
+        current,
+      );
+      if (verdict === 'device-drift') {
+        await transaction.$executeRaw`UPDATE mfa_challenge SET revoked_at = clock_timestamp() WHERE id = ${authenticated.challengeId}::uuid`;
+        await this.audit(
+          transaction,
+          'auth.session.binding',
+          'device-drift-revoked',
+          authenticated.userId,
+        );
+        return 'revoked';
+      }
+      if (verdict === 'network-drift' || row.step_up_required_at) {
+        if (!row.step_up_required_at) {
+          await transaction.$executeRaw`UPDATE mfa_challenge SET step_up_required_at = clock_timestamp() WHERE id = ${authenticated.challengeId}::uuid`;
+          await this.audit(
+            transaction,
+            'auth.session.binding',
+            'network-drift-step-up',
+            authenticated.userId,
+          );
+        }
+        return 'step-up-required';
+      }
+      return 'bound';
+    });
+  }
+
+  /**
+   * Re-prove possession of the second factor on a suspended session, then
+   * rebind it to the current network. The device family must still match.
+   */
+  async stepUp(
+    authenticated: AuthenticatedMfa | undefined,
+    code: string,
+    method: 'totp' | 'recovery',
+    userAgent: string | undefined,
+    address: string,
+  ) {
+    await this.invitations.throttle('factor-address', address, 30);
+    const accountAllowed = await this.invitations.attempt(
+      'factor-account',
+      authenticated?.userId ?? 'anonymous',
+      10,
+    );
+    if (!accountAllowed || !authenticated) return this.deny('auth.step-up');
+    if ((await this.sessionPolicy(authenticated)).status !== 'authenticated')
+      return this.deny('auth.step-up');
+    const verified = await this.database.$transaction(async (transaction) => {
+      const rows = await transaction.$queryRaw<
+        { device_digest: string | null; step_up_required_at: Date | null }[]
+      >`SELECT device_digest, step_up_required_at FROM mfa_challenge
+        WHERE id = ${authenticated.challengeId}::uuid AND user_id = ${authenticated.userId}::uuid
+        AND consumed_at IS NOT NULL AND revoked_at IS NULL FOR UPDATE`;
+      const row = rows[0];
+      const current = sessionContext(authenticated.userId, userAgent, address);
+      if (
+        !row?.step_up_required_at ||
+        !row.device_digest ||
+        row.device_digest !== current.device
+      ) {
+        await this.audit(
+          transaction,
+          'auth.step-up',
+          'denied',
+          authenticated.userId,
+        );
+        return false;
+      }
+      const factor = (
+        await transaction.$queryRaw<
+          Factor[]
+        >`SELECT * FROM totp_factor WHERE user_id = ${authenticated.userId}::uuid AND verified_at IS NOT NULL FOR UPDATE`
+      )[0];
+      const now = (
+        await transaction.$queryRaw<
+          { now: Date }[]
+        >`SELECT clock_timestamp() AS now`
+      )[0]!.now;
+      const valid =
+        factor !== undefined &&
+        (await consumeFactorCode(
+          transaction,
+          authenticated.userId,
+          factor,
+          code,
+          method,
+          now.getTime(),
+        ));
+      if (!valid) {
+        await this.audit(
+          transaction,
+          'auth.step-up',
+          'denied',
+          authenticated.userId,
+        );
+        return false;
+      }
+      await transaction.$executeRaw`UPDATE mfa_challenge SET network_digest = ${current.network}, step_up_required_at = NULL, last_activity_at = clock_timestamp() WHERE id = ${authenticated.challengeId}::uuid`;
+      await this.audit(
+        transaction,
+        'auth.step-up',
+        'verified',
+        authenticated.userId,
+      );
+      return true;
+    });
+    if (!verified) throw new ForbiddenException();
   }
 
   async logout(authenticated?: AuthenticatedMfa, pending?: PendingMfa) {

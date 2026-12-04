@@ -81,8 +81,8 @@ export class PrivilegesService {
       AND account.auth_version=${session.authVersion} AND challenge.id=${session.challengeId}::uuid
       AND challenge.auth_version=account.auth_version AND challenge.revoked_at IS NULL AND factor.verified_at IS NOT NULL
       AND challenge.authenticated_until > clock_timestamp()
-      AND challenge.consumed_at > clock_timestamp()-interval '12 hours'
-      AND challenge.last_activity_at > clock_timestamp()-interval '30 minutes'
+      AND challenge.consumed_at > clock_timestamp()-interval '8 hours'
+      AND challenge.last_activity_at > clock_timestamp()-interval '15 minutes'
       AND (NOT ${sensitive} OR challenge.consumed_at > clock_timestamp()-interval '5 minutes')`;
     if (!accounts[0]) throw new ForbiddenException();
     const delegations = await transaction.$queryRaw<Delegation[]>`
@@ -369,7 +369,7 @@ export class PrivilegesService {
         SELECT challenge.id AS "challengeId", account.auth_version AS "authVersion" FROM user_account account
         JOIN mfa_challenge challenge ON challenge.user_id=account.id
         WHERE account.id=${request.requesterUserId}::uuid AND challenge.auth_version=account.auth_version AND challenge.revoked_at IS NULL
-        AND challenge.authenticated_until>clock_timestamp() AND challenge.last_activity_at>clock_timestamp()-interval '30 minutes'
+        AND challenge.authenticated_until>clock_timestamp() AND challenge.last_activity_at>clock_timestamp()-interval '15 minutes'
         ORDER BY challenge.consumed_at DESC LIMIT 1`;
       if (!requesterDelegation[0]) throw new ForbiddenException();
       const requester = await this.actor(

@@ -1,3 +1,5 @@
+import { upstreamContext } from '../../upstream-context';
+
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
@@ -14,6 +16,7 @@ const routes = new Map([
   ['/api/auth/factor', 'POST'],
   ['/api/auth/logout', 'POST'],
   ['/api/auth/freshness', 'POST'],
+  ['/api/auth/step-up', 'POST'],
   ['/api/activation', 'POST'],
   ['/api/invitations', 'POST'],
   ['/api/invitations/operator', 'POST'],
@@ -46,6 +49,7 @@ const routes = new Map([
   ['/api/submissions/marking', 'GET'],
   ['/api/grades/assignments', 'GET'],
   ['/api/grades/results', 'GET'],
+  ['/api/grades/approvals', 'GET'],
   ['/api/grades/drafts', 'POST'],
   ['/api/amendments', 'GET, POST'],
   ['/api/privacy/requests', 'GET, POST'],
@@ -151,7 +155,7 @@ function allowedSetCookie(cookie: string, name: string) {
     normalized.get('path') === '/' &&
     normalized.has('httponly') &&
     normalized.get('httponly') === undefined &&
-    normalized.get('samesite') === 'lax' &&
+    normalized.get('samesite') === 'strict' &&
     (name !== '__Host-aegis-session' ||
       (normalized.has('secure') && normalized.get('secure') === undefined))
   );
@@ -199,29 +203,6 @@ async function mutationBody(request: Request, limit: number) {
   } finally {
     reader.releaseLock();
   }
-}
-
-/**
- * The edge's client-address attestation.
- *
- * The edge sets both headers on every request it proxies. Next is *not* a trust
- * boundary: it forwards the pair only when the presented token matches this
- * deployment's secret, so a process that reaches Next directly (or a browser
- * that somehow sets the headers itself) cannot make Nest believe an address it
- * did not observe. Without the token the pair is dropped entirely and Nest
- * falls back to the TCP peer.
- */
-function edgeAttestation(request: Request): Record<string, string> {
-  const secret = process.env.AEGIS_EDGE_TOKEN;
-  const presented = request.headers.get('x-aegis-edge-token');
-  const address = request.headers.get('x-aegis-client-address');
-  if (!secret || !presented || presented !== secret || !address) return {};
-  return {
-    // Re-present the *configured* secret, not the client-supplied string, so a
-    // timing-equivalent forgery cannot be replayed upstream either.
-    'x-aegis-edge-token': secret,
-    'x-aegis-client-address': address,
-  };
 }
 
 async function proxy(request: Request) {
@@ -310,7 +291,7 @@ async function proxy(request: Request) {
     (/^\/api\/grades\/assignments\/[0-9a-f-]{36}$/.test(url.pathname)
       ? 'GET'
       : undefined) ??
-    (/^\/api\/grades\/drafts\/[0-9a-f-]{36}\/(update|confirm|publish)$/.test(
+    (/^\/api\/grades\/drafts\/[0-9a-f-]{36}\/(update|confirm|approve|publish)$/.test(
       url.pathname,
     )
       ? 'POST'
@@ -365,7 +346,8 @@ async function proxy(request: Request) {
     const value = request.headers.get(name);
     if (value !== null) forwarded.set(name, value);
   }
-  for (const [name, value] of Object.entries(edgeAttestation(request)))
+  // User-Agent and the edge attestation feed the session binding (SRS M06-05).
+  for (const [name, value] of Object.entries(upstreamContext(request.headers)))
     forwarded.set(name, value);
   const cookies = (request.headers.get('cookie') ?? '')
     .split(';')

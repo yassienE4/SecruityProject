@@ -17,17 +17,17 @@ describe('browser session time and cookie policy', () => {
       fresh: false,
     });
     expect(
-      sessionTiming(startedAt, startedAt, startedAt + 1_799_999).expired,
+      sessionTiming(startedAt, startedAt, startedAt + 899_999).expired,
     ).toBe(false);
     expect(
-      sessionTiming(startedAt, startedAt, startedAt + 1_800_000).expired,
+      sessionTiming(startedAt, startedAt, startedAt + 900_000).expired,
     ).toBe(true);
     expect(
-      sessionTiming(startedAt, startedAt + 42_000_000, startedAt + 43_199_999)
+      sessionTiming(startedAt, startedAt + 28_000_000, startedAt + 28_799_999)
         .expired,
     ).toBe(false);
     expect(
-      sessionTiming(startedAt, startedAt + 42_000_000, startedAt + 43_200_000)
+      sessionTiming(startedAt, startedAt + 28_000_000, startedAt + 28_800_000)
         .expired,
     ).toBe(true);
   });
@@ -36,8 +36,8 @@ describe('browser session time and cookie policy', () => {
     expect(
       sessionTiming(startedAt, startedAt + 1_000_000, startedAt + 1_000_001),
     ).toEqual({
-      idleExpiresAt: 3_800_000,
-      absoluteExpiresAt: 44_200_000,
+      idleExpiresAt: 2_900_000,
+      absoluteExpiresAt: 29_800_000,
       freshUntil: 1_300_000,
       expired: false,
       fresh: false,
@@ -51,8 +51,8 @@ describe('browser session time and cookie policy', () => {
         secure: true,
         httpOnly: true,
         path: '/',
-        sameSite: 'lax',
-        maxAge: 1_800_000,
+        sameSite: 'strict',
+        maxAge: 900_000,
       },
     });
     expect(sessionCookie(false)).toEqual({
@@ -61,8 +61,8 @@ describe('browser session time and cookie policy', () => {
         secure: false,
         httpOnly: true,
         path: '/',
-        sameSite: 'lax',
-        maxAge: 1_800_000,
+        sameSite: 'strict',
+        maxAge: 900_000,
       },
     });
   });

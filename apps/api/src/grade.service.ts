@@ -20,6 +20,7 @@ import {
   academicPredicate,
   academicStaffReaderPredicate,
   constraintMessage,
+  reportingPredicate,
   type Actor,
   type GrantPair,
   type SessionActor,
@@ -146,6 +147,8 @@ type DraftRow = {
   createdBy: string;
   confirmedBy: string | null;
   confirmedAt: Date | null;
+  approvedBy: string | null;
+  approvedAt: Date | null;
 };
 
 /** One immutable published revision, as returned to staff and to its owner. */
@@ -197,7 +200,8 @@ const draftColumns = Prisma.sql`draft.id, draft.grade_id AS "gradeId",
   eligibility_floor(draft.assignment_id, draft.enrollment_id) AS "eligibilityFloor",
   draft.maximum_score AS "maximumScore", draft.version,
   draft.created_by AS "createdBy", draft.confirmed_by AS "confirmedBy",
-  draft.confirmed_at AS "confirmedAt"`;
+  draft.confirmed_at AS "confirmedAt", draft.approved_by AS "approvedBy",
+  draft.approved_at AS "approvedAt"`;
 
 /**
  * The stable container behind a student row. A correction names this identifier,
@@ -264,8 +268,8 @@ export class GradeService {
       AND challenge.id = ${session.challengeId}::uuid
       AND challenge.auth_version = account.auth_version AND challenge.revoked_at IS NULL
       AND factor.verified_at IS NOT NULL
-      AND challenge.consumed_at > statement_timestamp() - interval '12 hours'
-      AND challenge.last_activity_at > statement_timestamp() - interval '30 minutes'
+      AND challenge.consumed_at > statement_timestamp() - interval '8 hours'
+      AND challenge.last_activity_at > statement_timestamp() - interval '15 minutes'
       AND challenge.authenticated_until > statement_timestamp()`;
     if (!rows[0]) throw new ForbiddenException();
     return { userId: session.userId, personId: rows[0].personId };
@@ -562,6 +566,7 @@ export class GradeService {
       version: row.version,
       confirmedAt: row.confirmedAt,
       confirmedByMe: row.confirmedBy === actor.userId,
+      approvedAt: row.approvedAt,
       authoredByMe: row.createdBy === actor.userId,
       stale: staleness !== null,
       staleReason: staleness,
@@ -629,6 +634,7 @@ export class GradeService {
             attemptId: draft.attemptId,
             score: draft.score,
             confirmedAt: draft.confirmedAt,
+            approvedAt: draft.approvedAt,
           }
         : null,
       current: {
@@ -1460,6 +1466,223 @@ export class GradeService {
   }
 
   /**
+   * SRS M03-03: who may approve a confirmed draft in an offering.
+   *
+   * Approval is oversight, not teaching, so it follows the reporting rule: an
+   * academic manager's delegated organization or university scope is itself the
+   * authority, while a course coordinator also needs a live coordinator duty in
+   * the exact delivery. A person enrolled in the delivery is refused either way.
+   */
+  private approverPredicate(
+    session: AuthenticatedMfa,
+    actor: Actor,
+    offeringExpression: Prisma.Sql,
+  ) {
+    return reportingPredicate(
+      this.sessionActor(session),
+      actor,
+      [{ action: 'grade.approve', kind: GRADE_KIND }],
+      offeringExpression,
+    );
+  }
+
+  /** People who already acted on this draft, or whom it is about. */
+  private async draftParticipants(
+    transaction: Transaction,
+    draft: Pick<DraftRow, 'personId' | 'createdBy' | 'confirmedBy'>,
+  ) {
+    const rows = await transaction.$queryRaw<{ personId: string }[]>`
+      SELECT person_id AS "personId" FROM user_account
+      WHERE id IN (${draft.createdBy}::uuid, ${draft.confirmedBy ?? draft.createdBy}::uuid)`;
+    return new Set([draft.personId, ...rows.map((row) => row.personId)]);
+  }
+
+  /**
+   * The approval queue: confirmed, unapproved, unpublished drafts in offerings
+   * this session may approve. Each row says whether *this* person may approve it,
+   * because the marker, the confirmer and the student never may.
+   */
+  async approvals(session: AuthenticatedMfa) {
+    return this.transaction(async (transaction) => {
+      const actor = await this.actor(transaction, session);
+      const rows = await transaction.$queryRaw<
+        (DraftRow & {
+          courseCode: string;
+          sectionCode: string;
+          termCode: string;
+          assignmentTitle: string;
+          studentName: string;
+          markerName: string;
+          confirmerName: string | null;
+          participantPersons: string[];
+        })[]
+      >(
+        Prisma.sql`SELECT ${draftColumns},
+            course.code AS "courseCode",
+            course_offering.section_code AS "sectionCode",
+            term.code AS "termCode",
+            course_assignment.title AS "assignmentTitle",
+            student.display_name AS "studentName",
+            marker_person.display_name AS "markerName",
+            confirmer_person.display_name AS "confirmerName",
+            ARRAY[draft.person_id, marker.person_id, confirmer.person_id]::text[]
+              AS "participantPersons"
+          FROM grade_draft draft
+          JOIN assignment course_assignment ON course_assignment.id = draft.assignment_id
+          JOIN offering course_offering ON course_offering.id = draft.offering_id
+          JOIN course ON course.id = course_offering.course_id
+          JOIN academic_term term ON term.id = course_offering.term_id
+          JOIN person student ON student.id = draft.person_id
+          JOIN user_account marker ON marker.id = draft.created_by
+          JOIN person marker_person ON marker_person.id = marker.person_id
+          LEFT JOIN user_account confirmer ON confirmer.id = draft.confirmed_by
+          LEFT JOIN person confirmer_person ON confirmer_person.id = confirmer.person_id
+          WHERE draft.confirmed_at IS NOT NULL AND draft.approved_at IS NULL
+          AND NOT EXISTS (SELECT 1 FROM grade_publication publication
+            WHERE publication.grade_id = draft.grade_id)
+          AND ${this.approverPredicate(session, actor, Prisma.sql`draft.offering_id`)}
+          ORDER BY draft.confirmed_at, draft.id
+          LIMIT 100`,
+      );
+      return {
+        syntheticOnly: true,
+        requirement:
+          'Draft -> Confirmed -> Approved -> Published. An academic manager or course coordinator who is not the student, the marker or the confirmer approves the exact confirmed mark; any later change withdraws the approval.',
+        items: rows.map((row) => {
+          const stale =
+            draftStaleness(
+              {
+                eligibilityVersion: row.eligibilityVersion,
+                maximumScore: row.maximumScore,
+              },
+              {
+                eligibilityVersion: row.eligibilityFloor,
+                maximumScore: row.maximumScore,
+              },
+            ) !== null;
+          const conflicted = row.participantPersons.includes(actor.personId);
+          return {
+            draftId: row.id,
+            version: row.version,
+            courseCode: row.courseCode,
+            sectionCode: row.sectionCode,
+            termCode: row.termCode,
+            assignmentTitle: row.assignmentTitle,
+            studentName: row.studentName,
+            score: row.score,
+            maximumScore: row.maximumScore,
+            feedback: row.feedback,
+            markerName: row.markerName,
+            confirmerName: row.confirmerName,
+            confirmedAt: row.confirmedAt,
+            stale,
+            canApprove: !stale && !conflicted,
+            blocker: conflicted
+              ? 'You marked, confirmed or are the subject of this result, so someone else must approve it.'
+              : stale
+                ? 'The draft is stale; the instructor must recheck and confirm it again.'
+                : null,
+          };
+        }),
+      };
+    });
+  }
+
+  /**
+   * Approve one exact confirmed draft version (SRS M03-03). The database guard
+   * re-checks confirmation and person-level independence and refuses an approval
+   * that rides along with any content change.
+   */
+  async approveDraft(
+    session: AuthenticatedMfa,
+    draftId: string,
+    input: { expectedVersion: number },
+  ) {
+    return this.transaction(async (transaction) => {
+      const actor = await this.actor(transaction, session);
+      const located = (
+        await transaction.$queryRaw<
+          { assignmentId: string; offeringId: string }[]
+        >`SELECT assignment_id AS "assignmentId", offering_id AS "offeringId"
+          FROM grade_draft WHERE id = ${draftId}::uuid`
+      )[0];
+      if (!located) await this.deny('grade.approve.denied', actor.userId);
+      const allowed = (
+        await transaction.$queryRaw<{ allowed: boolean }[]>(
+          Prisma.sql`SELECT ${this.approverPredicate(session, actor, Prisma.sql`${located!.offeringId}::uuid`)} AS allowed`,
+        )
+      )[0];
+      if (!allowed?.allowed)
+        await this.deny('grade.approve.denied', actor.userId, draftId);
+      const state = await lockAssignment(transaction, located!.assignmentId);
+      if (!state)
+        await this.deny('grade.approve.denied', actor.userId, draftId);
+      const existing = (await this.draftById(transaction, draftId))!;
+      if (
+        (await this.draftParticipants(transaction, existing)).has(
+          actor.personId,
+        )
+      )
+        await this.deny('grade.approve.conflict', actor.userId, draftId);
+      if (await this.publishedFor(transaction, existing.gradeId))
+        throw new ConflictException('This result is already published');
+      if (existing.confirmedAt === null)
+        throw new ConflictException(
+          'The draft must be confirmed by an instructor before approval',
+        );
+      if (existing.version !== input.expectedVersion)
+        throw new ConflictException(
+          'Stale draft version: reload the approval queue',
+        );
+      if (
+        draftStaleness(
+          {
+            eligibilityVersion: existing.eligibilityVersion,
+            maximumScore: existing.maximumScore,
+          },
+          {
+            eligibilityVersion: existing.eligibilityFloor,
+            maximumScore: state!.maxScore,
+          },
+        ) !== null
+      )
+        throw new ConflictException(
+          'This draft is stale; the instructor must recheck and confirm it again',
+        );
+      try {
+        const updated = await transaction.$executeRaw`
+          UPDATE grade_draft SET approved_by = ${actor.userId}::uuid,
+            approved_at = clock_timestamp()
+          WHERE id = ${draftId}::uuid AND version = ${input.expectedVersion}
+          AND approved_at IS NULL`;
+        if (!updated) throw new ConflictException();
+      } catch (error) {
+        if (error instanceof ConflictException) throw error;
+        if (
+          /independent|confirmed before it is approved|cannot change/i.test(
+            constraintMessage(error),
+          )
+        )
+          throw new ConflictException();
+        throw error;
+      }
+      await this.success(
+        transaction,
+        'grade.draft.approved',
+        actor.userId,
+        draftId,
+      );
+      const row = (await this.draftById(transaction, draftId))!;
+      return {
+        syntheticOnly: true,
+        draftId,
+        version: row.version,
+        approvedAt: row.approvedAt,
+      };
+    });
+  }
+
+  /**
    * Publishes one student's confirmed draft as their immutable result.
    *
    * Order of operations is the contract, and it is the same one every other
@@ -1590,6 +1813,7 @@ export class GradeService {
           attemptId: existing!.attemptId,
           score: existing!.score,
           confirmedAt: existing!.confirmedAt,
+          approvedAt: existing!.approvedAt,
         },
         current: {
           eligibilityVersion: existing!.eligibilityFloor,
@@ -1703,7 +1927,7 @@ export class GradeService {
   private mapPublicationConstraint(error: unknown): never {
     const message = constraintMessage(error);
     if (
-      /immutable|cannot be published|stale eligibility|published result|frozen maximum score|outside the maximum score|reviewer-confirmed|exactly its confirmed grade draft|numbered in order|approved amendment/i.test(
+      /immutable|cannot be published|stale eligibility|published result|frozen maximum score|outside the maximum score|reviewer-confirmed|independently approved|exactly its confirmed grade draft|numbered in order|approved amendment/i.test(
         message,
       )
     )

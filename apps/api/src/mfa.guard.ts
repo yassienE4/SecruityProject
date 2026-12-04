@@ -52,6 +52,18 @@ export class MfaGuard implements CanActivate {
     )
       return true;
     const request = context.switchToHttp().getRequest<Request>();
+    // Binding first, so a suspended or hijacked session does not even refresh
+    // its idle timer (SRS M06-05).
+    if (
+      (await this.mfa.binding(
+        request.session.authenticatedMfa,
+        request.get('user-agent'),
+        request.ip,
+      )) !== 'bound'
+    ) {
+      await this.invitations.denied('auth.session.binding');
+      throw new ForbiddenException();
+    }
     if (
       (await this.mfa.session(
         request.session.authenticatedMfa,

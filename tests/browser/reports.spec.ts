@@ -15,7 +15,10 @@ import {
   seedAttempt,
   seedReceipt,
 } from '../../apps/api/test/helpers/submissions';
-import { resetPublications } from '../../apps/api/test/helpers/publications';
+import {
+  approveConfirmedDraft,
+  resetPublications,
+} from '../../apps/api/test/helpers/publications';
 import { resetReports } from '../../apps/api/test/helpers/reports';
 import { previousTotpStep } from './totp-step';
 
@@ -305,6 +308,10 @@ test('an authorized teacher reports and exports through the real edge, a counted
     await expect(
       instructorPage.getByText(/Draft signed off over this exact content/),
     ).toBeVisible();
+    // SRS M03-03: the independent approval is recorded at the database seam
+    // here; the approver journey itself is proven in publications.spec.ts.
+    await approveConfirmedDraft(pool, { assignmentId });
+    await instructorPage.reload();
     await row
       .getByRole('region', {
         name: 'Publication for Synthetic Reporting Student',

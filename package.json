@@ -32,6 +32,8 @@
     "check:mitigation-plan": "node scripts/check-mitigation-plan.mjs",
     "check:risk-register": "node scripts/check-risk-register.mjs",
     "generate:risk-register": "node scripts/generate-risk-register.mjs",
+    "generate:openapi": "node scripts/generate-openapi.mjs",
+    "check:openapi": "node scripts/generate-openapi.mjs --check",
     "test:risk-register": "node --test scripts/check-risk-register.test.mjs scripts/generate-risk-register.test.mjs",
     "test:acceptance": "node --test scripts/check-acceptance-map.test.mjs",
     "check:waf": "node scripts/check-waf.mjs",

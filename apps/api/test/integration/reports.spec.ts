@@ -28,7 +28,10 @@ import {
 } from '../helpers/submissions';
 import { resetGrades } from '../helpers/grades';
 import { resetAmendments, seedAmendment } from '../helpers/amendments';
-import { seedPublication } from '../helpers/publications';
+import {
+  approveConfirmedDraft,
+  seedPublication,
+} from '../helpers/publications';
 import {
   reportExportBodyRows,
   reportExportRows,
@@ -545,6 +548,7 @@ describe('scoped reports and oversight through HTTP and real PostgreSQL', () => 
       },
     );
     expect(confirmed.status).toBe(201);
+    await approveConfirmedDraft(admin, { draftId: created.body.id });
     const afterConfirm = (
       await instructor.browser.get(
         `/api/grades/assignments?assignmentId=${assignmentId}`,

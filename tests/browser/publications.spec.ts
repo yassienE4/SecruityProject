@@ -58,6 +58,8 @@ test('an instructor releases one confirmed result and only that student reads it
   const instructorContext = await browser.newContext({ baseURL: origin });
   const studentContext = await browser.newContext({ baseURL: origin });
   const otherStudentContext = await browser.newContext({ baseURL: origin });
+  // SRS M03-03: a separate head-of-department approver with their own cookie jar.
+  const approverContext = await browser.newContext({ baseURL: origin });
   const pool = new Pool({
     connectionString: process.env.MIGRATION_DATABASE_URL,
   });
@@ -123,6 +125,10 @@ test('an instructor releases one confirmed result and only that student reads it
     const otherStudent = await account(
       otherStudentContext,
       'Synthetic Unreleased Student',
+    );
+    const approver = await account(
+      approverContext,
+      'Synthetic Head of Department',
     );
 
     const existing = await pool.query(
@@ -190,6 +196,16 @@ test('an instructor releases one confirmed result and only that student reads it
       action: 'marking.read',
       offeringId,
       organizationId: university,
+    });
+    // The approver's authority is a delegated department scope, not a duty.
+    await seedPrivateFileGrant(pool, {
+      userId: approver.userId,
+      role: 'academic_manager',
+      action: 'grade.approve',
+      resourceKind: 'grade',
+      scope: 'ORG_UNIT',
+      offeringId,
+      organizationId: department,
     });
 
     // Both students are enrolled with their own synthetic clean attempt. The
@@ -287,9 +303,30 @@ test('an instructor releases one confirmed result and only that student reads it
       instructorPage.getByText(/Draft signed off over this exact content/),
     ).toBeVisible();
 
+    // SRS M03-03: a signed-off mark still cannot be released until a different
+    // person, the head of department, approves it on their own queue.
+    const approverPage = await approverContext.newPage();
+    await approverPage.goto('/approvals');
+    const pendingApproval = approverPage
+      .getByRole('list', { name: 'Grade approvals' })
+      .getByRole('article', {
+        name: 'Approval for Synthetic Published Student',
+      });
+    await expect(pendingApproval).toContainText('72 / 100');
+    await expect(pendingApproval).toContainText(
+      'Synthetic Releasing Instructor',
+    );
+    await pendingApproval
+      .getByRole('button', { name: /Approve this exact mark/ })
+      .click();
+    await expect(
+      approverPage.getByText(/Approved\. The instructor may now publish/),
+    ).toBeVisible();
+    await instructorPage.reload();
+
     // Publishing is offered only once the server says it is legitimate. The
-    // button is enabled here because the deadline passed, the draft is signed off
-    // and no timely scan is outstanding.
+    // button is enabled here because the deadline passed, the draft is signed
+    // off and approved, and no timely scan is outstanding.
     const publication = publishedRow.getByRole('region', {
       name: 'Publication for Synthetic Published Student',
     });

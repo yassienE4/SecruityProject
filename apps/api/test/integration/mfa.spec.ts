@@ -127,7 +127,7 @@ describe('mandatory MFA through Nest and real PostgreSQL', () => {
     expect(policy.body.status).toBe('authenticated');
     expect(policy.body.fresh).toBe(true);
     expect(policy.body.absoluteExpiresAt - policy.body.freshUntil).toBe(
-      42_900_000,
+      28_500_000,
     );
     expect(
       (await fixture.recipient.post('/api/auth/freshness', {})).status,
@@ -162,12 +162,12 @@ describe('mandatory MFA through Nest and real PostgreSQL', () => {
       const fixture = await enrolled();
       if (kind === 'idle')
         await admin.query(
-          "UPDATE mfa_challenge SET consumed_at = clock_timestamp() - interval '31 minutes', last_activity_at = clock_timestamp() - interval '30 minutes' WHERE user_id = $1 AND consumed_at IS NOT NULL",
+          "UPDATE mfa_challenge SET consumed_at = clock_timestamp() - interval '16 minutes', last_activity_at = clock_timestamp() - interval '15 minutes' WHERE user_id = $1 AND consumed_at IS NOT NULL",
           [fixture.userId],
         );
       else
         await admin.query(
-          "UPDATE mfa_challenge SET consumed_at = clock_timestamp() - interval '12 hours', last_activity_at = clock_timestamp() WHERE user_id = $1 AND consumed_at IS NOT NULL",
+          "UPDATE mfa_challenge SET consumed_at = clock_timestamp() - interval '8 hours', last_activity_at = clock_timestamp() WHERE user_id = $1 AND consumed_at IS NOT NULL",
           [fixture.userId],
         );
       expect(
@@ -284,7 +284,7 @@ describe('mandatory MFA through Nest and real PostgreSQL', () => {
         (await fixture.recipient.post('/api/auth/freshness', {})).status,
       ).toBe(500);
       await admin.query(
-        "UPDATE mfa_challenge SET consumed_at = clock_timestamp() - interval '31 minutes', last_activity_at = clock_timestamp() - interval '30 minutes' WHERE user_id = $1 AND consumed_at IS NOT NULL",
+        "UPDATE mfa_challenge SET consumed_at = clock_timestamp() - interval '16 minutes', last_activity_at = clock_timestamp() - interval '15 minutes' WHERE user_id = $1 AND consumed_at IS NOT NULL",
         [fixture.userId],
       );
       await fixture.recipient.browser.get('/api/learning').expect(500);
@@ -875,5 +875,140 @@ describe('mandatory MFA through Nest and real PostgreSQL', () => {
     expect((await factor(fixture.recipient, code(secret, -1))).status).toBe(
       201,
     );
+  });
+
+  describe('session device binding (SRS M06-05)', () => {
+    async function binding(userId: string) {
+      return (
+        await admin.query(
+          'SELECT device_digest, network_digest, step_up_required_at, revoked_at FROM mfa_challenge WHERE user_id = $1 AND consumed_at IS NOT NULL ORDER BY consumed_at DESC LIMIT 1',
+          [userId],
+        )
+      ).rows[0];
+    }
+    async function audited(userId: string, action: string) {
+      return (
+        await admin.query(
+          'SELECT outcome FROM audit_event WHERE actor_id = $1 AND action = $2 ORDER BY created_at',
+          [userId, action],
+        )
+      ).rows.map((row: { outcome: string }) => row.outcome);
+    }
+    const firefox =
+      'Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0';
+
+    it('records only digests of the device family and network at sign-in', async () => {
+      const fixture = await enrolled();
+      const row = await binding(fixture.userId);
+      expect(row.device_digest).toMatch(/^[0-9a-f]{64}$/);
+      expect(row.network_digest).toMatch(/^[0-9a-f]{64}$/);
+      expect(row.step_up_required_at).toBeNull();
+      await fixture.recipient.browser.get('/api/learning').expect(200);
+    });
+
+    it('revokes the session when a different browser family presents the cookie', async () => {
+      const fixture = await enrolled();
+      await fixture.recipient.browser
+        .get('/api/learning')
+        .set('user-agent', firefox)
+        .expect(403);
+      expect((await binding(fixture.userId)).revoked_at).not.toBeNull();
+      // Revocation is permanent: the original browser cannot resume either.
+      await fixture.recipient.browser.get('/api/learning').expect(403);
+      await state(fixture.recipient, 'anonymous');
+      expect(await audited(fixture.userId, 'auth.session.binding')).toEqual([
+        'device-drift-revoked',
+      ]);
+    });
+
+    it('suspends a session on a new network until a fresh TOTP step-up, then rebinds', async () => {
+      const fixture = await enrolled();
+      // Simulate the session having been bound on another /24.
+      await admin.query(
+        "UPDATE mfa_challenge SET network_digest = repeat('a', 64) WHERE user_id = $1 AND consumed_at IS NOT NULL",
+        [fixture.userId],
+      );
+      await fixture.recipient.browser.get('/api/learning').expect(403);
+      await state(fixture.recipient, 'step-up-required');
+      expect(
+        (await binding(fixture.userId)).step_up_required_at,
+      ).not.toBeNull();
+      // A wrong or replayed code does not lift the suspension.
+      expect(
+        (
+          await fixture.recipient.post('/api/auth/step-up', {
+            code: '000000',
+            method: 'totp',
+          })
+        ).status,
+      ).toBe(403);
+      expect(
+        (
+          await fixture.recipient.post('/api/auth/step-up', {
+            code: code(fixture.secret, -1),
+            method: 'totp',
+          })
+        ).status,
+      ).toBe(403);
+      await fixture.recipient.browser.get('/api/learning').expect(403);
+      const verified = await fixture.recipient.post('/api/auth/step-up', {
+        code: code(fixture.secret, 0),
+        method: 'totp',
+      });
+      expect(verified.status).toBe(201);
+      expect(verified.body).toEqual({ status: 'authenticated' });
+      // The session identifier rotates on re-elevation.
+      expect(responseCookie(verified)).not.toBe(fixture.cookie);
+      const row = await binding(fixture.userId);
+      expect(row.step_up_required_at).toBeNull();
+      expect(row.network_digest).not.toBe('a'.repeat(64));
+      await fixture.recipient.browser.get('/api/learning').expect(200);
+      expect(await audited(fixture.userId, 'auth.session.binding')).toEqual([
+        'network-drift-step-up',
+      ]);
+      expect(await audited(fixture.userId, 'auth.step-up')).toEqual([
+        'denied',
+        'denied',
+        'verified',
+      ]);
+    });
+
+    it('refuses step-up from a different browser family and on an unsuspended session', async () => {
+      const fixture = await enrolled();
+      expect(
+        (
+          await fixture.recipient.post('/api/auth/step-up', {
+            code: code(fixture.secret, 0),
+            method: 'totp',
+          })
+        ).status,
+      ).toBe(403);
+      await admin.query(
+        "UPDATE mfa_challenge SET network_digest = repeat('b', 64) WHERE user_id = $1 AND consumed_at IS NOT NULL",
+        [fixture.userId],
+      );
+      const csrf = (
+        await fixture.recipient.browser.get('/api/local-probe/csrf')
+      ).body.csrfToken;
+      const foreign = await fixture.recipient.browser
+        .post('/api/auth/step-up')
+        .set('origin', 'http://127.0.0.1:3000')
+        .set('x-csrf-token', csrf)
+        .set('user-agent', firefox)
+        .send({ code: code(fixture.secret, 1), method: 'totp' });
+      expect(foreign.status).toBe(403);
+    });
+
+    it('binds a session that predates binding on its first request', async () => {
+      const fixture = await enrolled();
+      await admin.query(
+        'UPDATE mfa_challenge SET device_digest = NULL, network_digest = NULL WHERE user_id = $1',
+        [fixture.userId],
+      );
+      await fixture.recipient.browser.get('/api/learning').expect(200);
+      expect((await binding(fixture.userId)).device_digest).toMatch(
+        /^[0-9a-f]{64}$/,
+      );
+    });
   });
 });

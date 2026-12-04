@@ -15,6 +15,7 @@ import { accountRequest, hasStatus } from './account-request';
 export function AccountBar() {
   const pathname = usePathname();
   const [authenticated, setAuthenticated] = useState(false);
+  const [stepUp, setStepUp] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
 
@@ -27,7 +28,9 @@ export function AccountBar() {
     })
       .then((response) => (response.ok ? response.json() : null))
       .then((body: unknown) => {
-        if (current) setAuthenticated(hasStatus(body, 'authenticated'));
+        if (!current) return;
+        setAuthenticated(hasStatus(body, 'authenticated'));
+        setStepUp(hasStatus(body, 'step-up-required'));
       })
       .catch(() => undefined);
     return () => {
@@ -35,7 +38,17 @@ export function AccountBar() {
     };
   }, []);
 
-  if (!authenticated || pathname === '/mfa') return null;
+  if (pathname === '/mfa') return null;
+  if (stepUp)
+    return (
+      <nav aria-label="Account" className="account-bar">
+        <p role="alert">
+          Your network changed. <a href="/mfa">Confirm it is you</a> to
+          continue.
+        </p>
+      </nav>
+    );
+  if (!authenticated) return null;
 
   async function signOut() {
     setBusy(true);

@@ -45,6 +45,7 @@ import {
   setMaximumScore,
 } from '../helpers/grades';
 import {
+  approveConfirmedDraft,
   assignmentPublicationState,
   publicationRows,
   seedPublication,
@@ -166,6 +167,8 @@ describe('grade publication through HTTP, real PostgreSQL and real ClamAV', () =
   let student: Awaited<ReturnType<typeof actor>>;
   let otherStudent: Awaited<ReturnType<typeof actor>>;
   let outsider: Awaited<ReturnType<typeof actor>>;
+  let manager: Awaited<ReturnType<typeof actor>>;
+  let foreignManager: Awaited<ReturnType<typeof actor>>;
   let university: string;
   let department: string;
   let otherDepartment: string;
@@ -208,6 +211,8 @@ describe('grade publication through HTTP, real PostgreSQL and real ClamAV', () =
     student = await actor('Synthetic published student');
     otherStudent = await actor('Synthetic second published student');
     outsider = await actor('Synthetic unrelated publisher');
+    manager = await actor('Synthetic head of department approver');
+    foreignManager = await actor('Synthetic other-department approver');
 
     // The organization hierarchy is structural and shared, so this suite reuses
     // whatever earlier suites seeded rather than shifting another suite's bounded
@@ -291,6 +296,21 @@ describe('grade publication through HTTP, real PostgreSQL and real ClamAV', () =
     await enroll(linkedInstructor, offeringId);
     await staff(siblingInstructor, siblingOfferingId, 'instructor');
     await staff(siblingInstructor, foreignOfferingId, 'instructor');
+    // SRS M03-03 approvers: oversight through a delegated department scope, with
+    // no teaching duty, exactly as the reviewed catalog gives it.
+    for (const [acting, organization] of [
+      [manager, department],
+      [foreignManager, otherDepartment],
+    ] as const)
+      await seedPrivateFileGrant(admin, {
+        userId: acting.userId,
+        role: 'academic_manager',
+        action: 'grade.approve',
+        resourceKind: 'grade',
+        scope: 'ORG_UNIT',
+        offeringId,
+        organizationId: organization,
+      });
   }, 180000);
 
   afterAll(async () => {
@@ -608,13 +628,22 @@ describe('grade publication through HTTP, real PostgreSQL and real ClamAV', () =
     draftId: string,
     personId = student.personId,
     assignment = assignmentId,
+    approve = true,
   ) {
     const { item, student: row } = await rowFor(acting, personId, assignment);
-    return acting.post(`/api/grades/drafts/${draftId}/confirm`, {
-      expectedEligibilityVersion: item!.eligibilityVersion,
-      expectedMaximumScore: item!.maxScore,
-      expectedVersion: row!.draft!.version,
-    });
+    const response = await acting.post(
+      `/api/grades/drafts/${draftId}/confirm`,
+      {
+        expectedEligibilityVersion: item!.eligibilityVersion,
+        expectedMaximumScore: item!.maxScore,
+        expectedVersion: row!.draft!.version,
+      },
+    );
+    // SRS M03-03: publication now also needs an independent approval, recorded
+    // here so these tests keep exercising the publication rules themselves.
+    if (approve && response.status === 201)
+      await approveConfirmedDraft(admin, { draftId });
+    return response;
   }
 
   /**
@@ -1784,4 +1813,233 @@ describe('grade publication through HTTP, real PostgreSQL and real ClamAV', () =
     // None of the refusals above released anything.
     expect(await publicationRows(admin, assignmentId)).toEqual([]);
   }, 240000);
+  describe('independent grade approval before publication (SRS M03-03)', () => {
+    async function approvals(acting: Awaited<ReturnType<typeof actor>>) {
+      return acting.browser.get('/api/grades/approvals');
+    }
+    async function approve(
+      acting: Awaited<ReturnType<typeof actor>>,
+      draftId: string,
+      expectedVersion?: number,
+    ) {
+      const version =
+        expectedVersion ??
+        (
+          await admin.query('SELECT version FROM grade_draft WHERE id=$1', [
+            draftId,
+          ])
+        ).rows[0].version;
+      return acting.post(`/api/grades/drafts/${draftId}/approve`, {
+        expectedVersion: version,
+      });
+    }
+    async function approvalState(draftId: string) {
+      return (
+        await admin.query(
+          'SELECT approved_by AS "approvedBy", approved_at AS "approvedAt", version FROM grade_draft WHERE id=$1',
+          [draftId],
+        )
+      ).rows[0] as {
+        approvedBy: string | null;
+        approvedAt: Date | null;
+        version: number;
+      };
+    }
+    async function audited(actorId: string, action: string) {
+      return (
+        await admin.query(
+          'SELECT outcome FROM audit_event WHERE actor_id=$1 AND action=$2',
+          [actorId, action],
+        )
+      ).rows.map((row: { outcome: string }) => row.outcome);
+    }
+
+    it('refuses publication until a department approver approves, then releases exactly that mark', async () => {
+      const created = await draft(instructor, { score: 64 });
+      expect(
+        (
+          await confirm(
+            instructor,
+            created.id,
+            student.personId,
+            assignmentId,
+            false,
+          )
+        ).status,
+      ).toBe(201);
+
+      const blocked = await publish(instructor, created.id);
+      expect(blocked.status).toBe(409);
+      const view = await rowFor(instructor, student.personId);
+      expect(view.student!.publication.blockers).toEqual([
+        'DRAFT_NOT_APPROVED',
+      ]);
+
+      const queue = await approvals(manager);
+      expect(queue.status).toBe(200);
+      const entry = queue.body.items.find(
+        (item: { draftId: string }) => item.draftId === created.id,
+      );
+      expect(entry).toMatchObject({
+        score: 64,
+        maximumScore: 100,
+        canApprove: true,
+        blocker: null,
+      });
+
+      const approved = await approve(manager, created.id, entry.version);
+      expect(approved.status).toBe(201);
+      const state = await approvalState(created.id);
+      expect(state.approvedBy).toBe(manager.userId);
+      expect(await audited(manager.userId, 'grade.draft.approved')).toEqual([
+        'success',
+      ]);
+      // An approved draft leaves the queue.
+      expect(
+        (await approvals(manager)).body.items.some(
+          (item: { draftId: string }) => item.draftId === created.id,
+        ),
+      ).toBe(false);
+
+      const released = await publish(instructor, created.id);
+      expect(released.status).toBe(201);
+      expect(released.body.publication.score).toBe(64);
+      const mine = await results(student);
+      expect(mine.body.items[0]!.result!.score).toBe(64);
+    });
+
+    it('refuses the confirmer, the marker, the student, a TA and an out-of-scope manager', async () => {
+      // The confirming instructor also holds the approval action in the same
+      // department: holding it is not independence.
+      await seedPrivateFileGrant(admin, {
+        userId: instructor.userId,
+        role: 'academic_manager',
+        action: 'grade.approve',
+        resourceKind: 'grade',
+        scope: 'ORG_UNIT',
+        offeringId,
+        organizationId: department,
+      });
+      const created = await draft(instructor);
+      expect(
+        (
+          await confirm(
+            instructor,
+            created.id,
+            student.personId,
+            assignmentId,
+            false,
+          )
+        ).status,
+      ).toBe(201);
+
+      const own = (await approvals(instructor)).body.items.find(
+        (item: { draftId: string }) => item.draftId === created.id,
+      );
+      expect(own).toMatchObject({ canApprove: false });
+      expect(own.blocker).toMatch(/someone else must approve/);
+      expect((await approve(instructor, created.id)).status).toBe(403);
+      expect(
+        await audited(instructor.userId, 'grade.approve.conflict'),
+      ).toEqual(['denied']);
+
+      for (const refused of [
+        teachingAssistant,
+        student,
+        outsider,
+        foreignManager,
+      ]) {
+        expect((await approve(refused, created.id)).status).toBe(403);
+        const listed = await approvals(refused);
+        expect(
+          (listed.body.items ?? []).some(
+            (item: { draftId: string }) => item.draftId === created.id,
+          ),
+        ).toBe(false);
+      }
+      expect((await approvalState(created.id)).approvedAt).toBeNull();
+    });
+
+    it('withdraws an approval when the mark changes and refuses a stale approval', async () => {
+      const created = await draft(instructor, { score: 70 });
+      await confirm(
+        instructor,
+        created.id,
+        student.personId,
+        assignmentId,
+        false,
+      );
+      const before = await approvalState(created.id);
+      // An approval of a version the approver did not see is a conflict.
+      expect(
+        (await approve(manager, created.id, before.version + 5)).status,
+      ).toBe(409);
+      expect((await approve(manager, created.id)).status).toBe(201);
+      expect((await approvalState(created.id)).approvedAt).not.toBeNull();
+
+      const { item, student: row } = await rowFor(instructor, student.personId);
+      const changed = await instructor.post(
+        `/api/grades/drafts/${created.id}/update`,
+        {
+          score: 90,
+          expectedEligibilityVersion: item!.eligibilityVersion,
+          expectedMaximumScore: item!.maxScore,
+          expectedVersion: row!.draft!.version,
+        },
+      );
+      expect(changed.status).toBe(201);
+      const after = await approvalState(created.id);
+      expect(after.approvedAt).toBeNull();
+      expect(after.approvedBy).toBeNull();
+      expect((await publish(instructor, created.id)).status).toBe(409);
+    });
+
+    it('enforces confirmation and independence in the database itself', async () => {
+      const created = await draft(instructor);
+      // Unconfirmed: even the migration identity cannot record an approval.
+      await expect(
+        admin.query(
+          'UPDATE grade_draft SET approved_by=$2, approved_at=clock_timestamp() WHERE id=$1',
+          [created.id, manager.userId],
+        ),
+      ).rejects.toThrow(/confirmed before it is approved/);
+      await confirm(
+        instructor,
+        created.id,
+        student.personId,
+        assignmentId,
+        false,
+      );
+      // The confirmer approving their own confirmation is refused by person.
+      await expect(
+        admin.query(
+          'UPDATE grade_draft SET approved_by=$2, approved_at=clock_timestamp() WHERE id=$1',
+          [created.id, instructor.userId],
+        ),
+      ).rejects.toThrow(
+        /independent of the student, the marker and the confirmer/,
+      );
+      // An approval cannot ride along with a content change.
+      await expect(
+        admin.query(
+          'UPDATE grade_draft SET approved_by=$2, approved_at=clock_timestamp(), score=score+1 WHERE id=$1',
+          [created.id, manager.userId],
+        ),
+      ).rejects.toThrow(/cannot change the draft it approves/);
+      // A direct revision-1 insert without approval is refused.
+      await expect(
+        admin.query(
+          `INSERT INTO grade_publication(
+             id, grade_id, assignment_id, enrollment_id, person_id, offering_id,
+             attempt_id, revision, score, feedback_plaintext, maximum_score,
+             eligibility_version, published_by
+           ) SELECT gen_random_uuid(), grade_id, assignment_id, enrollment_id,
+               person_id, offering_id, attempt_id, 1, score, feedback_plaintext,
+               maximum_score, eligibility_version, $2
+             FROM grade_draft WHERE id=$1`,
+          [created.id, instructor.userId],
+        ),
+      ).rejects.toThrow(/independently approved|first-publication marker/);
+    });
+  });
 });

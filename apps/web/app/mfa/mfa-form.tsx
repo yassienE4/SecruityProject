@@ -16,6 +16,7 @@ type SessionStatus =
   | 'mfa-enrollment'
   | 'mfa-challenge'
   | 'authenticated'
+  | 'step-up-required'
   | 'expired';
 type Enrollment = { secret: string; uri: string };
 const rejected =
@@ -73,6 +74,7 @@ export function MfaForm() {
           'mfa-enrollment',
           'mfa-challenge',
           'authenticated',
+          'step-up-required',
         ];
         const current = states.find((state) => hasStatus(result, state));
         if (!current) throw new Error('Rejected');
@@ -120,10 +122,14 @@ export function MfaForm() {
     const fields = new FormData(form);
     await perform(async () => {
       try {
-        const result = await accountRequest('/api/auth/factor', {
-          code: String(fields.get('code') ?? ''),
-          method,
-        });
+        const stepUp = status === 'step-up-required';
+        const result = await accountRequest(
+          stepUp ? '/api/auth/step-up' : '/api/auth/factor',
+          {
+            code: String(fields.get('code') ?? ''),
+            method,
+          },
+        );
         if (!hasStatus(result, 'authenticated')) throw new Error('Rejected');
         const codes =
           'recoveryCodes' in result ? result.recoveryCodes : undefined;
@@ -140,7 +146,9 @@ export function MfaForm() {
           kind: 'success',
           message: codes?.length
             ? 'MFA verified. Save your recovery codes now: they are shown only once.'
-            : 'MFA verified. You are signed in.',
+            : stepUp
+              ? 'Identity confirmed. Your session continues on this network.'
+              : 'MFA verified. You are signed in.',
         });
       } finally {
         form.reset();
@@ -159,7 +167,10 @@ export function MfaForm() {
     });
   }
 
-  const pending = status === 'mfa-enrollment' || status === 'mfa-challenge';
+  const pending =
+    status === 'mfa-enrollment' ||
+    status === 'mfa-challenge' ||
+    status === 'step-up-required';
 
   return (
     <>
@@ -177,6 +188,12 @@ export function MfaForm() {
       {(status === 'anonymous' ||
         status === 'expired' ||
         (status === null && feedback)) && <a href="/sign-in">Go to sign in</a>}
+      {status === 'step-up-required' && (
+        <p role="alert">
+          Your network changed during this session. Confirm it is you with your
+          authenticator before you continue. If this was not you, sign out.
+        </p>
+      )}
       {pending && (
         <p id="mfa-help">
           Learning access is unavailable until MFA is verified. Authenticator
@@ -214,23 +231,26 @@ export function MfaForm() {
           </a>
         </section>
       )}
-      {pending && (status === 'mfa-challenge' || enrollment) && (
-        <>
-          {status === 'mfa-challenge' && (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => {
-                setMethod(method === 'totp' ? 'recovery' : 'totp');
-                setFeedback(null);
-              }}
-            >
-              {method === 'totp'
-                ? 'Use a recovery code'
-                : 'Use authenticator instead'}
-            </button>
-          )}
-          {/*
+      {pending &&
+        (status === 'mfa-challenge' ||
+          status === 'step-up-required' ||
+          enrollment) && (
+          <>
+            {(status === 'mfa-challenge' || status === 'step-up-required') && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  setMethod(method === 'totp' ? 'recovery' : 'totp');
+                  setFeedback(null);
+                }}
+              >
+                {method === 'totp'
+                  ? 'Use a recovery code'
+                  : 'Use authenticator instead'}
+              </button>
+            )}
+            {/*
             `pending` is only true after the session probe resolves in an
             effect, so this form never exists in the server-rendered HTML and a
             pre-hydration submit cannot happen today. `method="post"` is still
@@ -239,41 +259,43 @@ export function MfaForm() {
             initial render, where a native submit would become a GET and put the
             one-time code in the URL, history and Referer.
           */}
-          <form
-            key={method}
-            method="post"
-            onSubmit={(event) => void verify(event)}
-            aria-busy={busy}
-          >
-            <fieldset disabled={busy}>
-              <legend className="visually-hidden">Verify second factor</legend>
-              <label htmlFor="code">
-                {method === 'totp' ? 'Authenticator code' : 'Recovery code'}
-              </label>
-              <input
-                id="code"
-                name="code"
-                type={method === 'totp' ? 'text' : 'password'}
-                inputMode={method === 'totp' ? 'numeric' : 'text'}
-                autoComplete="one-time-code"
-                pattern={method === 'totp' ? '[0-9]{6}' : undefined}
-                maxLength={method === 'totp' ? 6 : 128}
-                spellCheck={false}
-                autoCapitalize="none"
-                aria-describedby={
-                  feedback?.kind === 'error'
-                    ? 'mfa-help account-feedback'
-                    : 'mfa-help'
-                }
-                required
-              />
-              <button type="submit">
-                {busy ? 'Verifying…' : 'Verify MFA'}
-              </button>
-            </fieldset>
-          </form>
-        </>
-      )}
+            <form
+              key={method}
+              method="post"
+              onSubmit={(event) => void verify(event)}
+              aria-busy={busy}
+            >
+              <fieldset disabled={busy}>
+                <legend className="visually-hidden">
+                  Verify second factor
+                </legend>
+                <label htmlFor="code">
+                  {method === 'totp' ? 'Authenticator code' : 'Recovery code'}
+                </label>
+                <input
+                  id="code"
+                  name="code"
+                  type={method === 'totp' ? 'text' : 'password'}
+                  inputMode={method === 'totp' ? 'numeric' : 'text'}
+                  autoComplete="one-time-code"
+                  pattern={method === 'totp' ? '[0-9]{6}' : undefined}
+                  maxLength={method === 'totp' ? 6 : 128}
+                  spellCheck={false}
+                  autoCapitalize="none"
+                  aria-describedby={
+                    feedback?.kind === 'error'
+                      ? 'mfa-help account-feedback'
+                      : 'mfa-help'
+                  }
+                  required
+                />
+                <button type="submit">
+                  {busy ? 'Verifying…' : 'Verify MFA'}
+                </button>
+              </fieldset>
+            </form>
+          </>
+        )}
       {status === 'authenticated' && recoveryCodes.length > 0 && (
         <section aria-labelledby="recovery-title">
           <h3 id="recovery-title">Save your recovery codes</h3>

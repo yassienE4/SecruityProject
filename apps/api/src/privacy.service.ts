@@ -201,8 +201,8 @@ export class PrivacyService implements OnModuleDestroy {
       AND challenge.auth_version = account.auth_version AND challenge.revoked_at IS NULL
       AND factor.verified_at IS NOT NULL
       AND challenge.authenticated_until > clock_timestamp()
-      AND challenge.consumed_at > clock_timestamp() - interval '12 hours'
-      AND challenge.last_activity_at > clock_timestamp() - interval '30 minutes'
+      AND challenge.consumed_at > clock_timestamp() - interval '8 hours'
+      AND challenge.last_activity_at > clock_timestamp() - interval '15 minutes'
       AND challenge.consumed_at > clock_timestamp() - interval '5 minutes'
       AND assignment.revoked_at IS NULL AND assignment.valid_from <= clock_timestamp()
       AND (assignment.valid_until IS NULL OR assignment.valid_until > clock_timestamp())

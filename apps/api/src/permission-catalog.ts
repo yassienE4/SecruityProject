@@ -62,6 +62,7 @@ export const roleActions = {
   ],
   course_coordinator: [
     ...accountOwnerActions,
+    'grade.approve',
     'amendment.request',
     'amendment.approve',
     'amendment.reject',
@@ -71,6 +72,7 @@ export const roleActions = {
   ],
   academic_manager: [
     ...accountOwnerActions,
+    'grade.approve',
     'teaching.assign',
     'teaching.revoke',
     'report.aggregate',

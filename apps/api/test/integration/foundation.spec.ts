@@ -50,7 +50,7 @@ describe('real PostgreSQL local foundation', () => {
     expect(firstToken).not.toBe(secondToken);
     const cookie = tokenResponse.headers['set-cookie']?.[0] ?? '';
     expect(cookie).toMatch(/HttpOnly/);
-    expect(cookie).toMatch(/SameSite=Lax/);
+    expect(cookie).toMatch(/SameSite=Strict/);
     expect(
       (await admin.query('SELECT count(*)::int AS count FROM session')).rows[0]
         .count,

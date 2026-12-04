@@ -1,7 +1,7 @@
 import type { CookieOptions } from 'express-session';
 
-export const idleTimeout = 30 * 60 * 1000;
-export const absoluteTimeout = 12 * 60 * 60 * 1000;
+export const idleTimeout = 15 * 60 * 1000;
+export const absoluteTimeout = 8 * 60 * 60 * 1000;
 const freshnessTimeout = 5 * 60 * 1000;
 
 export function sessionTiming(
@@ -32,7 +32,7 @@ export function sessionCookie(https: boolean) {
       secure: https,
       httpOnly: true,
       path: '/',
-      sameSite: 'lax',
+      sameSite: 'strict',
       maxAge: idleTimeout,
     } satisfies CookieOptions,
   };

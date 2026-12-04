@@ -203,8 +203,15 @@ export async function seedDemoLearning(
         expectedEligibilityVersion: closed.eligibilityVersion,
         expectedMaximumScore: 100,
       });
+      // SRS M03-03: the offering's independent course coordinator approves the
+      // exact confirmed mark before the instructor can release it.
+      const approved = await grades.approveDraft(
+        await academic.login(coordinator),
+        confirmed.id,
+        { expectedVersion: confirmed.version },
+      );
       await grades.publish(teacher, confirmed.id, {
-        expectedVersion: confirmed.version,
+        expectedVersion: approved.version,
         expectedEligibilityVersion: closed.eligibilityVersion,
         expectedMaximumScore: 100,
       });

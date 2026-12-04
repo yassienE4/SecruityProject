@@ -18,7 +18,10 @@ import {
   seedAttempt,
   seedReceipt,
 } from '../../apps/api/test/helpers/submissions';
-import { resetPublications } from '../../apps/api/test/helpers/publications';
+import {
+  approveConfirmedDraft,
+  resetPublications,
+} from '../../apps/api/test/helpers/publications';
 import { previousTotpStep } from './totp-step';
 
 const apiRequire = createRequire(resolve('apps/api/package.json'));
@@ -303,6 +306,10 @@ test('one person proposes an exact correction, a different person approves it, a
     await expect(
       instructorPage.getByText(/Draft signed off over this exact content/),
     ).toBeVisible();
+    // SRS M03-03: the independent approval is recorded at the database seam
+    // here; the approver journey itself is proven in publications.spec.ts.
+    await approveConfirmedDraft(pool, { assignmentId });
+    await instructorPage.reload();
     const publication = row.getByRole('region', {
       name: 'Publication for Synthetic Corrected Student',
     });

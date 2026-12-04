@@ -123,6 +123,16 @@ export const gradeDraftConfirmSchema = z
   })
   .strict();
 
+/**
+ * SRS M03-03 approval of one exact confirmed draft version. The version is the
+ * whole statement: "this is the confirmed mark I reviewed".
+ */
+export const gradeDraftApproveSchema = z
+  .object({
+    expectedVersion: z.coerce.number().int().nonnegative(),
+  })
+  .strict();
+
 export const gradeAssignmentQuerySchema = z
   .object({
     assignmentId: identifier.optional(),
