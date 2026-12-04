@@ -22,7 +22,11 @@ import {
 import { seedPrivateFileGrant } from '../helpers/private-files';
 import { privilegePermissionKind } from '../../src/privilege-policy';
 import { resetAttemptLedger } from '../helpers/attempts';
-import { publicationRows, seedPublication } from '../helpers/publications';
+import {
+  approveConfirmedDraft,
+  publicationRows,
+  seedPublication,
+} from '../helpers/publications';
 import {
   resetSubmissions,
   seedAttempt,
@@ -605,6 +609,7 @@ describe('independently approved grade amendments through HTTP and real PostgreS
       },
     );
     expect(confirmed.status).toBe(201);
+    await approveConfirmedDraft(admin, { draftId: created.body.id });
     const afterConfirm = await rowFor(publisher, person.personId, assignment);
     const published = await publisher.post(
       `/api/grades/drafts/${created.body.id}/publish`,

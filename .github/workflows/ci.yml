@@ -31,7 +31,7 @@ jobs:
           pnpm local:setup
       - run: pnpm db:generate
       - if: github.job == 'unit'
-        run: pnpm typecheck && pnpm test && pnpm test:web && pnpm check:crypto && pnpm test:local-scripts && pnpm test:acceptance && pnpm check:evidence && pnpm check:asvs-traceability
+        run: pnpm typecheck && pnpm test && pnpm test:web && pnpm check:crypto && pnpm test:local-scripts && pnpm test:acceptance && pnpm check:evidence && pnpm check:asvs-traceability && pnpm check:openapi
       - if: github.job != 'unit'
         name: Refresh scanner signatures
         run: |

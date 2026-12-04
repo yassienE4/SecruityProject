@@ -13,6 +13,7 @@ import type { Request } from 'express';
 import { z } from 'zod';
 import {
   gradeAssignmentQuerySchema,
+  gradeDraftApproveSchema,
   gradeDraftConfirmSchema,
   gradeDraftCreateSchema,
   gradeDraftUpdateSchema,
@@ -110,6 +111,32 @@ export class GradeController {
     if (!identifier.safeParse(draftId).success || !parsed.success)
       throw new BadRequestException();
     return this.grades.confirmDraft(
+      request.session.authenticatedMfa!,
+      draftId,
+      parsed.data,
+    );
+  }
+
+  /** SRS M03-03: confirmed drafts awaiting this session's independent approval. */
+  @Get('approvals')
+  approvals(@Req() request: Request) {
+    return this.grades.approvals(request.session.authenticatedMfa!);
+  }
+
+  /**
+   * SRS M03-03: an academic manager or course coordinator approves the exact
+   * confirmed version. The marker, the confirmer and the student are refused.
+   */
+  @Post('drafts/:draftId/approve')
+  approve(
+    @Req() request: Request,
+    @Param('draftId') draftId: string,
+    @Body() body: unknown,
+  ) {
+    const parsed = gradeDraftApproveSchema.safeParse(body);
+    if (!identifier.safeParse(draftId).success || !parsed.success)
+      throw new BadRequestException();
+    return this.grades.approveDraft(
       request.session.authenticatedMfa!,
       draftId,
       parsed.data,

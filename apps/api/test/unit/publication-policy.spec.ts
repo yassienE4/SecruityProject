@@ -22,6 +22,7 @@ function readiness(overrides: Record<string, unknown> = {}) {
       attemptId,
       score: 72,
       confirmedAt: new Date('2027-01-14T10:00:00.000Z'),
+      approvedAt: new Date('2027-01-14T12:00:00.000Z'),
     },
     current: { eligibilityVersion: 4, maximumScore: 100 },
     eligibleAttemptId: attemptId,
@@ -179,9 +180,22 @@ describe('publication policy', () => {
           attemptId,
           score: 72,
           confirmedAt: null,
+          approvedAt: null,
         },
       }).blockers,
     ).toEqual(['DRAFT_NOT_CONFIRMED']);
+    // SRS M03-03: a confirmed draft still needs independent approval.
+    expect(
+      readiness({
+        draft: {
+          binding: { eligibilityVersion: 4, maximumScore: 100 },
+          attemptId,
+          score: 72,
+          confirmedAt: new Date('2027-01-14T10:00:00.000Z'),
+          approvedAt: null,
+        },
+      }).blockers,
+    ).toEqual(['DRAFT_NOT_APPROVED']);
     expect(readiness({ draft: null }).blockers).toEqual(['NO_DRAFT']);
     expect(readiness({ alreadyPublished: true }).blockers).toEqual([
       'ALREADY_PUBLISHED',

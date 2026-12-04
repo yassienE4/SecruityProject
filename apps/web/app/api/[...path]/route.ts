@@ -14,6 +14,7 @@ const routes = new Map([
   ['/api/auth/factor', 'POST'],
   ['/api/auth/logout', 'POST'],
   ['/api/auth/freshness', 'POST'],
+  ['/api/auth/step-up', 'POST'],
   ['/api/activation', 'POST'],
   ['/api/invitations', 'POST'],
   ['/api/invitations/operator', 'POST'],
@@ -46,6 +47,7 @@ const routes = new Map([
   ['/api/submissions/marking', 'GET'],
   ['/api/grades/assignments', 'GET'],
   ['/api/grades/results', 'GET'],
+  ['/api/grades/approvals', 'GET'],
   ['/api/grades/drafts', 'POST'],
   ['/api/amendments', 'GET, POST'],
   ['/api/privacy/requests', 'GET, POST'],
@@ -151,7 +153,7 @@ function allowedSetCookie(cookie: string, name: string) {
     normalized.get('path') === '/' &&
     normalized.has('httponly') &&
     normalized.get('httponly') === undefined &&
-    normalized.get('samesite') === 'lax' &&
+    normalized.get('samesite') === 'strict' &&
     (name !== '__Host-aegis-session' ||
       (normalized.has('secure') && normalized.get('secure') === undefined))
   );
@@ -310,7 +312,7 @@ async function proxy(request: Request) {
     (/^\/api\/grades\/assignments\/[0-9a-f-]{36}$/.test(url.pathname)
       ? 'GET'
       : undefined) ??
-    (/^\/api\/grades\/drafts\/[0-9a-f-]{36}\/(update|confirm|publish)$/.test(
+    (/^\/api\/grades\/drafts\/[0-9a-f-]{36}\/(update|confirm|approve|publish)$/.test(
       url.pathname,
     )
       ? 'POST'
@@ -361,7 +363,8 @@ async function proxy(request: Request) {
     return Response.json({ status: 'rejected' }, { status: 400, headers });
 
   const forwarded = new Headers();
-  for (const name of ['content-type', 'origin', 'x-csrf-token']) {
+  // user-agent feeds the session device binding (SRS M06-05).
+  for (const name of ['content-type', 'origin', 'x-csrf-token', 'user-agent']) {
     const value = request.headers.get(name);
     if (value !== null) forwarded.set(name, value);
   }

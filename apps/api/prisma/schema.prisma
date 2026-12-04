@@ -120,6 +120,7 @@ model UserAccount {
   submissionAttempts    SubmissionAttempt[]    @relation("SubmissionAttemptAuthor")
   authoredGradeDrafts   GradeDraft[]           @relation("GradeDraftAuthor")
   confirmedGradeDrafts  GradeDraft[]           @relation("GradeDraftConfirmer")
+  approvedGradeDrafts   GradeDraft[]           @relation("GradeDraftApprover")
   publishedGrades       GradePublication[]     @relation("GradePublicationPublisher")
   requestedAmendments   GradeAmendment[]       @relation("GradeAmendmentRequester")
   decidedAmendments     GradeAmendment[]       @relation("GradeAmendmentDecider")
@@ -896,6 +897,11 @@ model GradeDraft {
   /// withdraws it whenever score, feedback, attempt or bound revisions change.
   confirmedBy       String?        @map("confirmed_by") @db.Uuid
   confirmedAt       DateTime?      @map("confirmed_at") @db.Timestamptz
+  /// SRS M03-03 approval by an academic manager or course coordinator who is
+  /// neither the student, the marker nor the confirmer. Withdrawn by the guard on
+  /// any content or confirmation change; publication requires it.
+  approvedBy        String?        @map("approved_by") @db.Uuid
+  approvedAt        DateTime?      @map("approved_at") @db.Timestamptz
   version           Int            @default(0)
   createdBy         String         @map("created_by") @db.Uuid
   createdAt         DateTime       @default(dbgenerated("clock_timestamp()")) @map("created_at") @db.Timestamptz
@@ -904,12 +910,14 @@ model GradeDraft {
   attempt           SubmissionAttempt @relation(fields: [attemptId, assignmentId, enrollmentId, personId], references: [id, assignmentId, enrollmentId, personId], onDelete: Restrict, onUpdate: NoAction)
   author            UserAccount    @relation("GradeDraftAuthor", fields: [createdBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
   confirmer         UserAccount?   @relation("GradeDraftConfirmer", fields: [confirmedBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  approver          UserAccount?   @relation("GradeDraftApprover", fields: [approvedBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
 
   // `grade_id` is already unique (one draft per container). This wider key exists
   // because the composite reference above needs a matching unique target.
   @@unique([gradeId, assignmentId, enrollmentId, personId])
   @@index([assignmentId, personId], map: "grade_draft_assignment")
   @@index([createdBy], map: "grade_draft_author")
+  @@index([approvedBy], map: "grade_draft_approver")
   @@index([attemptId], map: "grade_draft_attempt")
   @@map("grade_draft")
 }

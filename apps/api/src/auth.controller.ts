@@ -94,6 +94,7 @@ export class AuthController {
       parsed.success ? parsed.data.code : '',
       parsed.success ? parsed.data.method : 'totp',
       request.ip ?? 'local',
+      request.get('user-agent'),
     );
     await rotate(request);
     request.session.authenticatedMfa = result.authenticated;
@@ -106,12 +107,47 @@ export class AuthController {
 
   @Get('session')
   async session(@Req() request: Request) {
+    const binding = await this.mfa.binding(
+      request.session.authenticatedMfa,
+      request.get('user-agent'),
+      request.ip,
+    );
+    if (binding === 'step-up-required') return { status: 'step-up-required' };
     return {
       status: await this.mfa.session(
         request.session.authenticatedMfa,
         request.session.mfaPending,
       ),
     };
+  }
+
+  /**
+   * SRS M06-05: a session whose network changed is suspended until its holder
+   * proves their second factor again. Success rebinds the session to the new
+   * network and issues a new session identifier (fixation defence on the
+   * re-elevation, M06-01).
+   */
+  @Post('step-up')
+  async stepUp(@Req() request: Request, @Body() body: unknown) {
+    const parsed = z
+      .object({
+        code: z.string().min(1).max(64),
+        method: z.enum(['totp', 'recovery']),
+      })
+      .strict()
+      .safeParse(body);
+    const authenticated = request.session.authenticatedMfa;
+    await this.mfa.stepUp(
+      authenticated,
+      parsed.success ? parsed.data.code : '',
+      parsed.success ? parsed.data.method : 'totp',
+      request.get('user-agent'),
+      request.ip ?? 'local',
+    );
+    await rotate(request);
+    request.session.authenticatedMfa = authenticated;
+    await save(request);
+    return { status: 'authenticated' };
   }
 
   @Post('logout')

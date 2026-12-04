@@ -22,6 +22,7 @@ export default function HomePage() {
         <Link href="/assignments">Assignments</Link>
         <Link href="/submissions">Submissions</Link>
         <Link href="/grades">Grade drafts</Link>
+        <Link href="/approvals">Grade approvals</Link>
         <Link href="/results">Published results</Link>
         <Link href="/reports">Reports and oversight</Link>
         <Link href="/privacy">Privacy and retention</Link>

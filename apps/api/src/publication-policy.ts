@@ -67,6 +67,7 @@ export type PublicationBlocker =
   | 'ALREADY_PUBLISHED'
   | 'NO_DRAFT'
   | 'DRAFT_NOT_CONFIRMED'
+  | 'DRAFT_NOT_APPROVED'
   | 'STALE_ELIGIBILITY_REVISION'
   | 'STALE_MAXIMUM_SCORE'
   | 'SCORE_OUTSIDE_MAXIMUM'
@@ -88,6 +89,8 @@ const blockerDescriptions: Record<PublicationBlocker, string> = {
     'There is no grade draft for this student on this assignment, so there is nothing to publish.',
   DRAFT_NOT_CONFIRMED:
     'The grade draft has no reviewer sign-off. Publication releases a mark, so it requires the confirmed draft and not merely an authored one.',
+  DRAFT_NOT_APPROVED:
+    'The confirmed draft has not been approved. An academic manager or course coordinator who is not the student, the marker or the confirmer must approve the exact confirmed mark before it is released.',
   STALE_ELIGIBILITY_REVISION:
     'The eligibility revision changed after this draft was saved. Recheck the attempt selection and revalidate the draft before publishing.',
   STALE_MAXIMUM_SCORE:
@@ -120,6 +123,7 @@ export function publicationReadiness(input: {
     attemptId: string;
     score: number;
     confirmedAt: Date | null;
+    approvedAt: Date | null;
   } | null;
   current: DraftBinding;
   eligibleAttemptId: string | null;
@@ -131,6 +135,8 @@ export function publicationReadiness(input: {
     blockers.push('NO_DRAFT');
   } else {
     if (input.draft.confirmedAt === null) blockers.push('DRAFT_NOT_CONFIRMED');
+    else if (input.draft.approvedAt === null)
+      blockers.push('DRAFT_NOT_APPROVED');
     const staleness = draftStaleness(input.draft.binding, input.current);
     if (
       staleness === 'REVISION_CHANGED' ||
@@ -159,7 +165,7 @@ export function publicationReadiness(input: {
     blockers,
     description: blockers.length
       ? blockers.map((blocker) => blockerDescriptions[blocker]).join(' ')
-      : 'Every publication condition is met: the effective deadline has passed, every timely attempt is decided, and this confirmed draft is still bound to the selected attempt, the current eligibility revision and the frozen maximum.',
+      : 'Every publication condition is met: the effective deadline has passed, every timely attempt is decided, and this confirmed and independently approved draft is still bound to the selected attempt, the current eligibility revision and the frozen maximum.',
   };
 }
 

@@ -6,6 +6,7 @@ import { Pool } from 'pg';
 import request from 'supertest';
 import { generateSync } from 'otplib';
 import { previousTotpEpoch } from '../helpers/totp';
+import { approveConfirmedDraft } from '../helpers/publications';
 import { createApplication } from '../../src/create-app';
 import { DatabaseService } from '../../src/database.service';
 import { readApiEnvironment, readEnvironment } from '../../src/environment';
@@ -629,6 +630,7 @@ describe('authorization audit regressions', () => {
         },
       );
       expect(confirmed.status).toBe(201);
+      await approveConfirmedDraft(admin, { draftId });
       current = await row(instructor);
       const published = await instructor.post(
         `/api/grades/drafts/${draftId}/publish`,
@@ -1175,6 +1177,7 @@ describe('authorization audit regressions', () => {
         })
       ).status,
     ).toBe(201);
+    await approveConfirmedDraft(admin, { draftId: draft.body.id });
     view = await read();
     const readyBefore = view.student.publication.ready;
 

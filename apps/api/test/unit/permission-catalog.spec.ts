@@ -84,6 +84,7 @@ const actionEligibility: readonly [string, readonly string[]][] = [
   ['grade.read', ['student', 'instructor', 'teaching_assistant']],
   ['grade.draft', ['instructor', 'teaching_assistant']],
   ['grade.publish', ['instructor']],
+  ['grade.approve', ['course_coordinator', 'academic_manager']],
   ['amendment.request', ['instructor', 'course_coordinator']],
   ['amendment.approve', ['course_coordinator']],
   ['amendment.reject', ['course_coordinator']],

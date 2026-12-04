@@ -545,8 +545,8 @@ test('forwards only the allowlisted assignment and extension routes and rejects 
 
 test('preserves individual session Set-Cookie headers including logout expiry, not arbitrary response context', async () => {
   const cookies = [
-    'aegis.local-session=rotated; Path=/; HttpOnly; SameSite=Lax',
-    'aegis.local-session=; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Path=/; HttpOnly; SameSite=Lax',
+    'aegis.local-session=rotated; Path=/; HttpOnly; SameSite=Strict',
+    'aegis.local-session=; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Path=/; HttpOnly; SameSite=Strict',
   ];
   const upstreamHeaders = new Headers({
     'Content-Type': 'application/json',
@@ -556,11 +556,12 @@ test('preserves individual session Set-Cookie headers including logout expiry, n
   });
   for (const cookie of [
     ...cookies,
-    'other=private; Path=/; HttpOnly; SameSite=Lax',
-    'aegis.local-session=bad; Domain=localhost; Path=/; HttpOnly; SameSite=Lax',
-    'aegis.local-session=bad; Path=/auth; HttpOnly; SameSite=Lax',
-    'aegis.local-session=bad; Path=/; SameSite=Lax',
-    'aegis.local-session=bad; Path=/; HttpOnly; SameSite=Lax; SameSite=None',
+    'other=private; Path=/; HttpOnly; SameSite=Strict',
+    'aegis.local-session=bad; Domain=localhost; Path=/; HttpOnly; SameSite=Strict',
+    'aegis.local-session=bad; Path=/auth; HttpOnly; SameSite=Strict',
+    'aegis.local-session=bad; Path=/; SameSite=Strict',
+    'aegis.local-session=bad; Path=/; HttpOnly; SameSite=Strict; SameSite=None',
+    'aegis.local-session=lax; Path=/; HttpOnly; SameSite=Lax',
   ])
     upstreamHeaders.append('Set-Cookie', cookie);
   mock.method(
@@ -580,13 +581,13 @@ test('preserves individual session Set-Cookie headers including logout expiry, n
 
 test('HTTPS response cookies require Secure and host-only scope', async () => {
   const valid =
-    '__Host-aegis-session=synthetic; Secure; HttpOnly; Path=/; SameSite=Lax';
+    '__Host-aegis-session=synthetic; Secure; HttpOnly; Path=/; SameSite=Strict';
   const headers = new Headers();
   for (const cookie of [
     valid,
-    '__Host-aegis-session=bad; HttpOnly; Path=/; SameSite=Lax',
-    '__Host-aegis-session=bad; Secure; HttpOnly; Path=/; Domain=example.invalid; SameSite=Lax',
-    'aegis.local-session=wrong; HttpOnly; Path=/; SameSite=Lax',
+    '__Host-aegis-session=bad; HttpOnly; Path=/; SameSite=Strict',
+    '__Host-aegis-session=bad; Secure; HttpOnly; Path=/; Domain=example.invalid; SameSite=Strict',
+    'aegis.local-session=wrong; HttpOnly; Path=/; SameSite=Strict',
   ])
     headers.append('Set-Cookie', cookie);
   mock.method(globalThis, 'fetch', async () => new Response('{}', { headers }));

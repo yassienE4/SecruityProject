@@ -134,8 +134,8 @@ function authority(actor: SessionActor, action: string, kind: string) {
     AND account.auth_version = ${actor.authVersion}
     AND challenge.id = ${actor.challengeId}::uuid AND challenge.auth_version = account.auth_version
     AND challenge.revoked_at IS NULL AND factor.verified_at IS NOT NULL
-    AND challenge.consumed_at > statement_timestamp() - interval '12 hours'
-    AND challenge.last_activity_at > statement_timestamp() - interval '30 minutes'
+    AND challenge.consumed_at > statement_timestamp() - interval '8 hours'
+    AND challenge.last_activity_at > statement_timestamp() - interval '15 minutes'
     AND challenge.authenticated_until > statement_timestamp()
     AND role.code IN (${Prisma.join(rolesFor(action))})
     AND assignment.revoked_at IS NULL AND assignment.valid_from <= statement_timestamp()
@@ -241,8 +241,8 @@ export class MaterialService {
       AND challenge.id = ${session.challengeId}::uuid
       AND challenge.auth_version = account.auth_version AND challenge.revoked_at IS NULL
       AND factor.verified_at IS NOT NULL
-      AND challenge.consumed_at > statement_timestamp() - interval '12 hours'
-      AND challenge.last_activity_at > statement_timestamp() - interval '30 minutes'
+      AND challenge.consumed_at > statement_timestamp() - interval '8 hours'
+      AND challenge.last_activity_at > statement_timestamp() - interval '15 minutes'
       AND challenge.authenticated_until > statement_timestamp()`;
     if (!rows[0]) throw new ForbiddenException();
     return { userId: session.userId, personId: rows[0].personId };

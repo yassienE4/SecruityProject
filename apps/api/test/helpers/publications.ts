@@ -100,6 +100,58 @@ export async function assignmentPublicationState(
 }
 
 /**
+ * A synthetic independent approver (SRS M03-03): a separate person and account
+ * that never marks, confirms or is enrolled, so the draft guard's person-level
+ * independence check accepts it. Created on first use in each disposable database.
+ */
+export async function syntheticApprover(database: Database) {
+  disposable();
+  const email = 'synthetic-grade-approver@example.invalid';
+  const existing = await database.query(
+    'SELECT id FROM user_account WHERE email_canonical = $1',
+    [email],
+  );
+  if (existing.rows[0]) return existing.rows[0].id as string;
+  const { randomUUID } = await import('node:crypto');
+  const personId = randomUUID();
+  const userId = randomUUID();
+  await database.query(
+    'INSERT INTO person (id, display_name) VALUES ($1, $2)',
+    [personId, 'Synthetic independent grade approver'],
+  );
+  await database.query(
+    'INSERT INTO user_account (id, person_id, email_canonical) VALUES ($1, $2, $3)',
+    [userId, personId, email],
+  );
+  return userId;
+}
+
+/**
+ * Record the independent approval of a confirmed draft as its own write, exactly
+ * as the approval route does. A draft that is unconfirmed or already approved is
+ * left alone, so a test of those refusals still sees them.
+ */
+export async function approveConfirmedDraft(
+  database: Database,
+  where: { draftId?: string; gradeId?: string; assignmentId?: string },
+) {
+  disposable();
+  const approver = await syntheticApprover(database);
+  const [column, value] = where.draftId
+    ? ['id', where.draftId]
+    : where.gradeId
+      ? ['grade_id', where.gradeId]
+      : ['assignment_id', where.assignmentId];
+  if (!value) throw new Error('approveConfirmedDraft needs a target');
+  await database.query(
+    `UPDATE grade_draft SET approved_by = $1, approved_at = clock_timestamp()
+     WHERE ${column} = $2
+     AND confirmed_at IS NOT NULL AND approved_at IS NULL`,
+    [approver, value],
+  );
+}
+
+/**
  * Writes a published revision directly, as the *migration* identity, so a test
  * can attempt a shape the API would refuse. The guard still enforces every rule,
  * so an invalid write raises and a valid one is a genuine row.
@@ -127,6 +179,8 @@ export async function seedPublication(
   },
 ) {
   disposable();
+  if ((input.revision ?? 1) === 1)
+    await approveConfirmedDraft(database, { gradeId: input.gradeId });
   const id = (await import('node:crypto')).randomUUID();
   await database.query(
     `INSERT INTO grade_publication(
@@ -168,6 +222,7 @@ export async function publishDraft(
     'UPDATE grade_draft SET confirmed_by=$2, confirmed_at=clock_timestamp() WHERE id=$1',
     [draftId, publishedBy],
   );
+  await approveConfirmedDraft(database, { draftId });
   await database.query(
     `UPDATE assignment SET results_published_at=clock_timestamp()
      WHERE results_published_at IS NULL
