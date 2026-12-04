@@ -1,5 +1,6 @@
-import { cookies } from 'next/headers';
+import { cookies, headers } from 'next/headers';
 import Link from 'next/link';
+import { upstreamContext } from '../upstream-context';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,7 +16,12 @@ export default async function PermissionsPage() {
     const response = await fetch(
       `${process.env.AEGIS_API_BASE ?? 'http://127.0.0.1:3001'}/api/permission-probe/resources?kind=grade`,
       {
-        headers: cookie ? { Cookie: `${cookie.name}=${cookie.value}` } : {},
+        // The browser's own client context, so the API's session binding sees
+        // the same device and network as on a direct request (SRS M06-05).
+        headers: {
+          ...upstreamContext(await headers()),
+          ...(cookie ? { Cookie: `${cookie.name}=${cookie.value}` } : {}),
+        },
         cache: 'no-store',
         redirect: 'error',
         signal: AbortSignal.timeout(15000),

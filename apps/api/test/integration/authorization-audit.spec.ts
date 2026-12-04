@@ -1048,6 +1048,9 @@ describe('authorization audit regressions', () => {
     });
     expect(draft.status).toBe(201);
     for (const step of ['confirm', 'publish']) {
+      // SRS M03-03: the independent approval sits between the two steps.
+      if (step === 'publish')
+        await approveConfirmedDraft(admin, { draftId: draft.body.id });
       view = await read(first.personId);
       expect(
         (
