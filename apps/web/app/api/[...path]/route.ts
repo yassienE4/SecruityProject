@@ -53,6 +53,8 @@ const routes = new Map([
   ['/api/grades/transcript', 'GET'],
   ['/api/account/data-export', 'GET'],
   ['/api/security/dashboard', 'GET'],
+  ['/api/transcripts/verification-keys', 'GET'],
+  ['/api/transcripts/verify', 'POST'],
   ['/api/grades/drafts', 'POST'],
   ['/api/amendments', 'GET, POST'],
   ['/api/privacy/requests', 'GET, POST'],

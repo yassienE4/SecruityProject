@@ -13,6 +13,7 @@ import { AuthController } from './auth.controller';
 import { HealthController } from './health.controller';
 import { InvitationController } from './invitation.controller';
 import { LocalProbeController } from './local-probe.controller';
+import { TranscriptVerificationController } from './transcript-verification.controller';
 
 export const TOKEN_AUTHORIZED = 'aegis:token-authorized';
 
@@ -34,6 +35,8 @@ const publicControllers = new Set<unknown>([
   HealthController,
   InvitationController,
   LocalProbeController,
+  // SRS M04-02: a third party checks a transcript without an account.
+  TranscriptVerificationController,
 ]);
 
 @Injectable()

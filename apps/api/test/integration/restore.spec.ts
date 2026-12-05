@@ -779,6 +779,7 @@ describe('clean-host restore: hold, reconcile and release through HTTP and real 
       close: 1,
       withdraw: 1,
       'revoke-teaching': 1,
+      shred: 0,
     });
     expect(report.unresolved).toBe(0);
     expect(report.unmapped).toEqual({});
@@ -836,6 +837,7 @@ describe('clean-host restore: hold, reconcile and release through HTTP and real 
       close: 0,
       withdraw: 0,
       'revoke-teaching': 0,
+      shred: 0,
     });
     expect(again.alreadyApplied).toBeGreaterThanOrEqual(4);
   });

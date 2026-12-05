@@ -18,6 +18,12 @@ export type Transcript = {
   rows: TranscriptRow[];
 };
 
+/** SRS M04-02: the issue record a signed PDF names. */
+export type SignedTranscript = Transcript & {
+  issueId: string;
+  verifyAt: string;
+};
+
 export const transcriptColumns = [
   'term',
   'course',
@@ -58,16 +64,17 @@ export function renderTranscriptCsv(transcript: Transcript) {
   return Buffer.from(`${lines.join('\r\n')}\r\n`, 'utf8');
 }
 
-export function renderTranscriptPdf(transcript: Transcript) {
+export function renderTranscriptPdf(transcript: SignedTranscript) {
   const lines: PdfLine[] = [
     {
-      text: 'Simpsons University - Unofficial transcript',
+      text: 'Simpsons University - Signed transcript',
       bold: true,
       size: 14,
     },
     { text: 'Synthetic demonstration data. Not an official academic record.' },
     { text: `Student: ${transcript.studentName}` },
     { text: `Generated: ${transcript.generatedAt.toISOString()}` },
+    { text: `Verification ID: ${transcript.issueId}` },
     { text: '' },
   ];
   if (!transcript.rows.length)
@@ -90,6 +97,10 @@ export function renderTranscriptPdf(transcript: Transcript) {
       text: 'Only published results are listed. A result is final once published; corrections appear as later revisions approved by an independent person.',
       size: 8,
     },
+    {
+      text: `This file is signed with Ed25519. Check it, unchanged, at ${transcript.verifyAt}. Any edit to the file makes the check fail.`,
+      size: 8,
+    },
   );
-  return renderPdf(lines, 'Unofficial transcript');
+  return renderPdf(lines, 'Signed transcript');
 }

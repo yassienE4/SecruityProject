@@ -26,7 +26,11 @@ import {
   type SessionActor,
 } from './scoped-authority';
 import { assessAttempts, type ScanState } from './submission-policy';
-import { openRecord, sealRecord } from './record-crypto';
+import { openRecord, sealRecord, type SubjectKeys } from './record-crypto';
+import { loadSubjectKeys, subjectKeyFor } from './subject-keys';
+import { readApiEnvironment } from './environment';
+import { renderTranscriptCsv, renderTranscriptPdf } from './transcript';
+import { signTranscript } from './transcript-signature';
 import {
   GRADE_KIND,
   draftScoreInRange,
@@ -535,6 +539,7 @@ export class GradeService {
     current: CurrentBinding,
     actor: Actor,
     mayPublish: boolean,
+    keys: SubjectKeys,
   ) {
     const staleness: DraftStaleness = draftStaleness(
       {
@@ -562,7 +567,7 @@ export class GradeService {
       // and never interpreted, so what a marker typed is exactly what a reader
       // receives. Stored sealed (SRS M07-02); opened only here, for a reader
       // the query already authorized.
-      feedback: openRecord('grade-feedback', row.gradeId, row.feedback),
+      feedback: openRecord('grade-feedback', row.gradeId, row.feedback, keys),
       maximumScore: row.maximumScore,
       eligibilityVersion: row.eligibilityVersion,
       version: row.version,
@@ -590,6 +595,7 @@ export class GradeService {
   }
 
   private presentStudent(
+    keys: SubjectKeys,
     row: AssignmentRow,
     personId: string,
     attempts: readonly AttemptRow[],
@@ -660,7 +666,7 @@ export class GradeService {
       lateAttempts: assessment.lateAttempts,
       aLaterAttemptIsNotEligible: assessment.aLaterAttemptIsNotEligible,
       draft: draft
-        ? this.presentDraft(draft, current, actor, mayPublish)
+        ? this.presentDraft(draft, current, actor, mayPublish, keys)
         : null,
       // The publication decision belongs to the server, and a marker sees both
       // halves: whether releasing is legitimate, and what (if anything) has
@@ -677,7 +683,7 @@ export class GradeService {
         // released.
         publishedAt: published[published.length - 1]?.publishedAt ?? null,
       },
-      results: published.map((entry) => this.presentPublished(entry)),
+      results: published.map((entry) => this.presentPublished(entry, keys)),
       // The correction workflow, projected from the same rows the decision route
       // enforces. `gradeId` is the container a proposal names; `latest` is the
       // revision a proposal must cite; and each recorded request carries its own
@@ -693,6 +699,7 @@ export class GradeService {
         canReject: mayRejectAmendment,
         items: amendments.map((entry) =>
           presentAmendment(entry, {
+            keys,
             viewerUserId: actor.userId,
             viewerPersonId: actor.personId,
             now,
@@ -731,14 +738,14 @@ export class GradeService {
    * the revision number, so a reader can never be told a correction happened when
    * none did.
    */
-  private presentPublished(row: PublicationRow) {
+  private presentPublished(row: PublicationRow, keys: SubjectKeys) {
     return {
       id: row.id,
       attemptId: row.attemptId,
       attemptNumber: row.attemptNumber,
       revision: row.revision,
       score: row.score,
-      feedback: openRecord('grade-feedback', row.gradeId, row.feedback),
+      feedback: openRecord('grade-feedback', row.gradeId, row.feedback, keys),
       maximumScore: row.maximumScore,
       publishedAt: row.publishedAt,
       amended: row.amendmentId !== null,
@@ -857,6 +864,14 @@ export class GradeService {
               )})`,
           )
         : [];
+      const keys = await loadSubjectKeys(transaction, [
+        ...drafts.map((draft) => draft.feedback),
+        ...publications.map((entry) => entry.feedback),
+        ...amendmentRows.flatMap((entry) => [
+          entry.proposedFeedback,
+          entry.reason,
+        ]),
+      ]);
       return {
         syntheticOnly: true,
         draftingRequirement:
@@ -877,6 +892,7 @@ export class GradeService {
             resultsPublished: row.resultsPublishedAt !== null,
             students: persons.map((personId) =>
               this.presentStudent(
+                keys,
                 row,
                 personId,
                 rows.filter((attempt) => attempt.personId === personId),
@@ -1166,6 +1182,10 @@ export class GradeService {
           AND grade.enrollment_id = ${enrollment.id}::uuid`
       )[0]!;
       const draftId = randomUUID();
+      // SRS M07-05: sealed under the student's own data key.
+      const subject = input.feedback
+        ? await subjectKeyFor(transaction, enrollment.personId)
+        : null;
       try {
         await transaction.$executeRaw`
           INSERT INTO grade_draft(
@@ -1177,7 +1197,7 @@ export class GradeService {
             ${enrollment.id}::uuid, ${offeringId}::uuid,
             ${enrollment.personId}::uuid, ${input.attemptId}::uuid,
             ${input.score},
-            ${sealRecord('grade-feedback', grade.id, input.feedback)},
+            ${sealRecord('grade-feedback', grade.id, input.feedback, subject)},
             ${state!.eligibilityVersion},
             ${state!.maxScore}, ${actor.userId}::uuid
           )`;
@@ -1191,6 +1211,7 @@ export class GradeService {
         draftId,
       );
       const row = await this.draftById(transaction, draftId);
+      const keys = await loadSubjectKeys(transaction, [row!.feedback]);
       return this.presentDraft(
         row!,
         {
@@ -1199,6 +1220,7 @@ export class GradeService {
         },
         actor,
         await this.canPublish(transaction, session, actor, offeringId),
+        keys,
       );
     });
   }
@@ -1343,6 +1365,9 @@ export class GradeService {
         throw new BadRequestException(
           `The score must be an integer between 0 and ${state.maxScore}`,
         );
+      const subject = input.feedback
+        ? await subjectKeyFor(transaction, existing.personId)
+        : null;
       try {
         const updated = await transaction.$executeRaw`
           UPDATE grade_draft SET
@@ -1351,7 +1376,12 @@ export class GradeService {
             feedback_plaintext = ${
               input.feedback === undefined
                 ? existing.feedback
-                : sealRecord('grade-feedback', existing.gradeId, input.feedback)
+                : sealRecord(
+                    'grade-feedback',
+                    existing.gradeId,
+                    input.feedback,
+                    subject,
+                  )
             },
             eligibility_version = ${state.eligibilityVersion},
             maximum_score = ${state.maxScore}
@@ -1368,6 +1398,7 @@ export class GradeService {
         draftId,
       );
       const row = await this.draftById(transaction, draftId);
+      const keys = await loadSubjectKeys(transaction, [row!.feedback]);
       return this.presentDraft(
         row!,
         {
@@ -1376,6 +1407,7 @@ export class GradeService {
         },
         actor,
         await this.canPublish(transaction, session, actor, existing.offeringId),
+        keys,
       );
     });
   }
@@ -1461,6 +1493,7 @@ export class GradeService {
         draftId,
       );
       const row = await this.draftById(transaction, draftId);
+      const keys = await loadSubjectKeys(transaction, [row!.feedback]);
       return this.presentDraft(
         row!,
         {
@@ -1469,6 +1502,7 @@ export class GradeService {
         },
         actor,
         true,
+        keys,
       );
     });
   }
@@ -1552,6 +1586,10 @@ export class GradeService {
           ORDER BY draft.confirmed_at, draft.id
           LIMIT 100`,
       );
+      const keys = await loadSubjectKeys(
+        transaction,
+        rows.map((row) => row.feedback),
+      );
       return {
         syntheticOnly: true,
         requirement:
@@ -1579,7 +1617,12 @@ export class GradeService {
             studentName: row.studentName,
             score: row.score,
             maximumScore: row.maximumScore,
-            feedback: openRecord('grade-feedback', row.gradeId, row.feedback),
+            feedback: openRecord(
+              'grade-feedback',
+              row.gradeId,
+              row.feedback,
+              keys,
+            ),
             markerName: row.markerName,
             confirmerName: row.confirmerName,
             confirmedAt: row.confirmedAt,
@@ -1916,9 +1959,10 @@ export class GradeService {
             WHERE publication.id = ${publicationId}::uuid`,
         )
       )[0]!;
+      const keys = await loadSubjectKeys(transaction, [published.feedback]);
       return {
         syntheticOnly: true,
-        publication: this.presentPublished(published),
+        publication: this.presentPublished(published, keys),
         // Read back under the same lock rather than assumed: the caller learns
         // the frozen denominator and the revision the publication committed.
         maximumScoreFrozenAt: state!.maxScore,
@@ -1960,7 +2004,7 @@ export class GradeService {
    * `grade_publication` rows of this person, so a draft or another student's
    * mark cannot appear. The export is audited.
    */
-  async transcript(session: AuthenticatedMfa) {
+  async transcript(session: AuthenticatedMfa, format: 'pdf' | 'csv') {
     return this.transaction(async (transaction) => {
       const actor = await this.actor(transaction, session);
       const readable = academicPredicate(
@@ -2015,11 +2059,34 @@ export class GradeService {
         actor.userId,
         actor.personId,
       );
-      return {
+      const transcript = {
         studentName: person?.displayName ?? 'Student',
         generatedAt: await this.statementNow(transaction),
         rows,
       };
+      if (format === 'csv') return renderTranscriptCsv(transcript);
+      // SRS M04-02: the PDF names its own issue id and where to check it, then
+      // its exact bytes are signed and the signature recorded in the same
+      // transaction as the audit row, so an issued file always has a record.
+      const issueId = randomUUID();
+      const bytes = renderTranscriptPdf({
+        ...transcript,
+        issueId,
+        verifyAt: `${readApiEnvironment().APP_ORIGIN}/verify`,
+      });
+      const signed = signTranscript(issueId, bytes);
+      await transaction.$executeRaw`
+        INSERT INTO transcript_issue(id, person_id, document_sha256,
+          signing_key_version, signature, result_count)
+        VALUES (${issueId}::uuid, ${actor.personId}::uuid, ${signed.digest},
+          ${signed.keyVersion}, ${signed.signature}, ${rows.length})`;
+      await this.success(
+        transaction,
+        'grade.transcript.signed',
+        actor.userId,
+        issueId,
+      );
+      return bytes;
     });
   }
 
@@ -2084,6 +2151,10 @@ export class GradeService {
         assignments.map((row) => row.id),
         actor.personId,
       );
+      const keys = await loadSubjectKeys(transaction, [
+        ...publications.map((entry) => entry.feedback),
+        ...corrections.map((entry) => entry.reason),
+      ]);
       return {
         syntheticOnly: true,
         requirement:
@@ -2109,7 +2180,7 @@ export class GradeService {
             // draft, an empty mark or another student's value.
             result: latest
               ? {
-                  ...this.presentPublished(latest),
+                  ...this.presentPublished(latest, keys),
                   // A corrected revision names the reason an independent person
                   // approved. Earlier revisions stay readable, so the student sees
                   // the sequence rather than only its last value.
@@ -2124,10 +2195,13 @@ export class GradeService {
                           'amendment-reason',
                           approved.gradeId,
                           approved.reason,
+                          keys,
                         )
                       : null;
                   })(),
-                  history: mine.map((entry) => this.presentPublished(entry)),
+                  history: mine.map((entry) =>
+                    this.presentPublished(entry, keys),
+                  ),
                 }
               : null,
           };

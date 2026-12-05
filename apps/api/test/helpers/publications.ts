@@ -1,5 +1,6 @@
 import type { Pool, PoolClient } from 'pg';
 import { openRecord } from '../../src/record-crypto';
+import { subjectKeysFor } from './subject-keys';
 
 type Database = Pool | PoolClient;
 
@@ -73,9 +74,13 @@ export async function publicationRows(
     publishedAt: Date;
     amendmentId: string | null;
   }[];
+  const keys = await subjectKeysFor(
+    database,
+    rows.map((row) => row.feedback),
+  );
   return rows.map((row) => ({
     ...row,
-    feedback: openRecord('grade-feedback', row.gradeId, row.feedback),
+    feedback: openRecord('grade-feedback', row.gradeId, row.feedback, keys),
   }));
 }
 

@@ -46,12 +46,15 @@ import { ReportService } from './report.service';
 import { AccountDataController } from './account-data.controller';
 import { AccountDataService } from './account-data.service';
 import { SecurityDashboardController } from './security-dashboard.controller';
+import { TranscriptVerificationController } from './transcript-verification.controller';
+import { TranscriptVerificationService } from './transcript-verification.service';
 import { SecurityDashboardService } from './security-dashboard.service';
 
 @Module({
   controllers: [
     AccountDataController,
     SecurityDashboardController,
+    TranscriptVerificationController,
     HealthController,
     LocalProbeController,
     InvitationController,
@@ -76,6 +79,7 @@ import { SecurityDashboardService } from './security-dashboard.service';
     ReportController,
   ],
   providers: [
+    TranscriptVerificationService,
     AccountDataService,
     SecurityDashboardService,
     DatabaseService,

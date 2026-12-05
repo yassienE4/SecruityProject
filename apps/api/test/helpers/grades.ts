@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { openRecord } from '../../src/record-crypto';
+import { subjectKeysFor } from './subject-keys';
 import type { Pool, PoolClient } from 'pg';
 
 type Database = Pool | PoolClient;
@@ -164,9 +165,13 @@ export async function gradeDraftRows(database: Database, assignmentId: string) {
     confirmedBy: string | null;
     confirmedAt: Date | null;
   }[];
+  const keys = await subjectKeysFor(
+    database,
+    rows.map((row) => row.feedback),
+  );
   return rows.map((row) => ({
     ...row,
-    feedback: openRecord('grade-feedback', row.gradeId, row.feedback),
+    feedback: openRecord('grade-feedback', row.gradeId, row.feedback, keys),
   }));
 }
 

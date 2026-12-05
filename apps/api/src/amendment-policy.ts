@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { draftFeedbackSchema, draftScoreSchema } from './grade-policy';
 import type { ScanState } from './submission-policy';
-import { openRecord } from './record-crypto';
+import { openRecord, type SubjectKeys } from './record-crypto';
 
 /**
  * Grade-amendment policy: validation plus the decisions this slice owns.
@@ -346,6 +346,8 @@ export type AmendmentRecord = {
 };
 
 export type AmendmentViewContext = {
+  /** SRS M07-05: the per-student data keys the sealed fields name. */
+  keys: SubjectKeys;
   viewerUserId: string;
   viewerPersonId: string;
   now: Date;
@@ -392,8 +394,14 @@ export function presentAmendment(
       'grade-feedback',
       row.gradeId,
       row.proposedFeedback,
+      context.keys,
     ),
-    reason: openRecord('amendment-reason', row.gradeId, row.reason),
+    reason: openRecord(
+      'amendment-reason',
+      row.gradeId,
+      row.reason,
+      context.keys,
+    ),
     requestedByMe: row.requestedBy === context.viewerUserId,
     decidedByMe: row.decidedBy === context.viewerUserId,
     requestedAt: row.requestedAt,

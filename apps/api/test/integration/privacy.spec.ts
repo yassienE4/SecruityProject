@@ -8,6 +8,8 @@ import { createApplication } from '../../src/create-app';
 import { readEnvironment } from '../../src/environment';
 import { tokenDigest } from '../../src/invitation-crypto';
 import { sweepRetention } from '../../src/retention';
+import { erasedRecord, openRecord, sealRecord } from '../../src/record-crypto';
+import { wrapSubjectKey } from '../../src/subject-keys';
 import { resetAttemptLedger } from '../helpers/attempts';
 import { seedAccount, type SeededAccount } from '../helpers/recovery';
 import {
@@ -657,6 +659,21 @@ describe('privacy requests and retention through HTTP and real PostgreSQL', () =
         [retainedAudit, subject.userId],
       );
       const retainedPerson = subject.personId;
+      // SRS M07-05: a live per-student data key and free text sealed under it.
+      const subjectKeyId = randomUUID();
+      const dataKey = randomBytes(32);
+      const wrapping = wrapSubjectKey(subjectKeyId, subject.personId, dataKey);
+      await admin.query(
+        'INSERT INTO subject_key(id, person_id, wrapping_key_version, wrapped_key) VALUES ($1,$2,$3,$4)',
+        [subjectKeyId, subject.personId, wrapping.version, wrapping.wrapped],
+      );
+      const sealedContext = randomUUID();
+      const sealed = sealRecord(
+        'grade-feedback',
+        sealedContext,
+        'Private remark about the subject.',
+        { id: subjectKeyId, material: dataKey },
+      );
       const assignmentsBefore = (
         await admin.query(
           'SELECT count(*)::int AS count FROM role_assignment WHERE user_id = $1',
@@ -702,6 +719,36 @@ describe('privacy requests and retention through HTTP and real PostgreSQL', () =
       const state = await accountStatus(subject.userId);
       expect(state.status).toBe('CLOSED');
       expect(state.disabledAt).not.toBeNull();
+      // The data key is destroyed, audited by account, and the text it sealed
+      // now reads as erased; the key cannot be brought back or deleted.
+      const key = (
+        await admin.query(
+          'SELECT wrapped_key, destroyed_at FROM subject_key WHERE id = $1',
+          [subjectKeyId],
+        )
+      ).rows[0];
+      expect(key.wrapped_key).toBeNull();
+      expect(key.destroyed_at).not.toBeNull();
+      expect(
+        await auditCount(subject.userId, 'privacy.subject-key.destroyed'),
+      ).toBe(1);
+      expect(
+        openRecord(
+          'grade-feedback',
+          sealedContext,
+          sealed,
+          new Map([[subjectKeyId, null]]),
+        ),
+      ).toBe(erasedRecord);
+      await expect(
+        admin.query(
+          'UPDATE subject_key SET wrapped_key = $2, destroyed_at = NULL WHERE id = $1',
+          [subjectKeyId, wrapping.wrapped],
+        ),
+      ).rejects.toThrow(/only be destroyed, once/);
+      await expect(
+        admin.query('DELETE FROM subject_key WHERE id = $1', [subjectKeyId]),
+      ).rejects.toThrow(/never deleted/);
       // Access really is gone: the subject's own session resolves to anonymous
       // and every protected route denies.
       expect((await subject.get('/api/auth/session')).status).toBe(200);

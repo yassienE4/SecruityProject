@@ -485,6 +485,20 @@ export class PrivacyService implements OnModuleDestroy {
             officer.userId,
             row.subjectUserId,
           );
+        // SRS M07-05: crypto-shred the student's sealed free text. Destroying
+        // the wrapped data key makes every v2 envelope about them unreadable;
+        // the rows, the scores and the audit trail stay. The audit row names
+        // the account so a restore replays the destruction (restore.ts).
+        const shredded = await transaction.$queryRaw<{ shredded: boolean }[]>`
+          SELECT subject_key_shred(${row.subjectUserId}::uuid) AS shredded`;
+        if (shredded[0]?.shredded === true)
+          await this.audit(
+            transaction,
+            'privacy.subject-key.destroyed',
+            'success',
+            officer.userId,
+            row.subjectUserId,
+          );
         const state = await transaction.$queryRaw<
           { status: string; disabledAt: Date | null }[]
         >`SELECT account.status::text AS status, account.disabled_at AS "disabledAt"

@@ -57,6 +57,10 @@ const localEnvironmentObject = z.object({
     .string()
     .regex(/^[a-f0-9]{64}$/)
     .optional(),
+  SIGNING_KEY: z
+    .string()
+    .regex(/^[a-f0-9]{64}$/)
+    .optional(),
   AEGIS_STORAGE_GUARD: z
     .enum(['verify', 'local-plaintext-exception'])
     .optional(),

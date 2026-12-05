@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { DatabaseService } from './database.service';
 import { MfaService, type AuthenticatedMfa } from './mfa.service';
 import { openRecord } from './record-crypto';
+import { loadSubjectKeys } from './subject-keys';
 
 /**
  * SRS M07-04 / GDPR Art. 15 and 20: self-service export of the caller's own
@@ -157,6 +158,10 @@ export class AccountDataService {
           outcome: 'success',
         },
       });
+      const keys = await loadSubjectKeys(
+        transaction,
+        results.map((row) => row.feedback),
+      );
       return {
         format: 'aegis-personal-data-export/v1',
         syntheticOnly: true,
@@ -174,7 +179,7 @@ export class AccountDataService {
         submissions,
         publishedResults: results.map(({ gradeId, feedback, ...row }) => ({
           ...row,
-          feedback: openRecord('grade-feedback', gradeId, feedback),
+          feedback: openRecord('grade-feedback', gradeId, feedback, keys),
         })),
         privacyRequests,
         recentAccountActivity: activity,

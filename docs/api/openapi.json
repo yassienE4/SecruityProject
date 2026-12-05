@@ -2327,7 +2327,7 @@
           "grades"
         ],
         "operationId": "getApiGradesApprovals",
-        "description": "Handler: apps/api/src/grade.controller.ts:161.",
+        "description": "Handler: apps/api/src/grade.controller.ts:158.",
         "responses": {
           "200": {
             "description": "Success (GET)."
@@ -2361,7 +2361,7 @@
           "grades"
         ],
         "operationId": "getApiGradesAssignments",
-        "description": "Handler: apps/api/src/grade.controller.ts:102.",
+        "description": "Handler: apps/api/src/grade.controller.ts:99.",
         "responses": {
           "200": {
             "description": "Success (GET)."
@@ -2395,7 +2395,7 @@
           "grades"
         ],
         "operationId": "getApiGradesAssignmentsAssignmentId",
-        "description": "Handler: apps/api/src/grade.controller.ts:110.",
+        "description": "Handler: apps/api/src/grade.controller.ts:107.",
         "parameters": [
           {
             "name": "assignmentId",
@@ -2440,7 +2440,7 @@
           "grades"
         ],
         "operationId": "postApiGradesDrafts",
-        "description": "Handler: apps/api/src/grade.controller.ts:117.",
+        "description": "Handler: apps/api/src/grade.controller.ts:114.",
         "parameters": [
           {
             "name": "x-csrf-token",
@@ -2496,7 +2496,7 @@
           "grades"
         ],
         "operationId": "postApiGradesDraftsDraftIdApprove",
-        "description": "Handler: apps/api/src/grade.controller.ts:170.",
+        "description": "Handler: apps/api/src/grade.controller.ts:167.",
         "parameters": [
           {
             "name": "draftId",
@@ -2561,7 +2561,7 @@
           "grades"
         ],
         "operationId": "postApiGradesDraftsDraftIdConfirm",
-        "description": "Handler: apps/api/src/grade.controller.ts:144.",
+        "description": "Handler: apps/api/src/grade.controller.ts:141.",
         "parameters": [
           {
             "name": "draftId",
@@ -2626,7 +2626,7 @@
           "grades"
         ],
         "operationId": "postApiGradesDraftsDraftIdPublish",
-        "description": "Handler: apps/api/src/grade.controller.ts:193.",
+        "description": "Handler: apps/api/src/grade.controller.ts:190.",
         "parameters": [
           {
             "name": "draftId",
@@ -2691,7 +2691,7 @@
           "grades"
         ],
         "operationId": "postApiGradesDraftsDraftIdUpdate",
-        "description": "Handler: apps/api/src/grade.controller.ts:127.",
+        "description": "Handler: apps/api/src/grade.controller.ts:124.",
         "parameters": [
           {
             "name": "draftId",
@@ -2756,7 +2756,7 @@
           "grades"
         ],
         "operationId": "getApiGradesResults",
-        "description": "Handler: apps/api/src/grade.controller.ts:53.",
+        "description": "Handler: apps/api/src/grade.controller.ts:52.",
         "responses": {
           "200": {
             "description": "Success (GET)."
@@ -2790,7 +2790,7 @@
           "grades"
         ],
         "operationId": "getApiGradesTranscript",
-        "description": "Handler: apps/api/src/grade.controller.ts:68.",
+        "description": "Handler: apps/api/src/grade.controller.ts:67.",
         "responses": {
           "200": {
             "description": "Success (GET)."
@@ -5646,6 +5646,88 @@
             "session": []
           }
         ]
+      }
+    },
+    "/api/transcripts/verification-keys": {
+      "get": {
+        "tags": [
+          "transcripts"
+        ],
+        "operationId": "getApiTranscriptsVerificationKeys",
+        "description": "Handler: apps/api/src/transcript-verification.controller.ts:47.",
+        "responses": {
+          "200": {
+            "description": "Success (GET)."
+          },
+          "201": {
+            "description": "Success (POST)."
+          },
+          "400": {
+            "$ref": "#/components/responses/Rejected"
+          },
+          "403": {
+            "$ref": "#/components/responses/Rejected"
+          },
+          "409": {
+            "$ref": "#/components/responses/Rejected"
+          },
+          "429": {
+            "$ref": "#/components/responses/Rejected"
+          }
+        },
+        "security": []
+      }
+    },
+    "/api/transcripts/verify": {
+      "post": {
+        "tags": [
+          "transcripts"
+        ],
+        "operationId": "postApiTranscriptsVerify",
+        "description": "Handler: apps/api/src/transcript-verification.controller.ts:52.",
+        "parameters": [
+          {
+            "name": "x-csrf-token",
+            "in": "header",
+            "required": true,
+            "description": "Session-bound CSRF token from GET /api/auth/csrf. The Origin header must also equal the deployment origin.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "Strict schema: unknown fields are refused with 400."
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success (GET)."
+          },
+          "201": {
+            "description": "Success (POST)."
+          },
+          "400": {
+            "$ref": "#/components/responses/Rejected"
+          },
+          "403": {
+            "$ref": "#/components/responses/Rejected"
+          },
+          "409": {
+            "$ref": "#/components/responses/Rejected"
+          },
+          "429": {
+            "$ref": "#/components/responses/Rejected"
+          }
+        },
+        "security": []
       }
     }
   }

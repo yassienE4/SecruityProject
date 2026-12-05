@@ -439,7 +439,7 @@ test('one person proposes an exact correction, a different person approves it, a
     });
     // SRS M07-02: at rest the corrected feedback is an AES-GCM envelope; the
     // student page below shows the plain text.
-    expect(revisions.rows[1].feedback).toMatch(/^aegis-rec:v1:/);
+    expect(revisions.rows[1].feedback).toMatch(/^aegis-rec:v2:[0-9a-f-]{36}:/);
     expect(revisions.rows[1].feedback).not.toContain('upper band');
 
     // The student reads the correction, its reason, and every earlier revision.
