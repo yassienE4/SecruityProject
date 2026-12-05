@@ -547,6 +547,17 @@ footer {
     order: 5;
     flex-basis: 100%;
   }
+  .language-toggle {
+    margin-left: auto;
+  }
+  .language-toggle span:last-child {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
   .site-body {
     grid-template-columns: 1fr;
   }
