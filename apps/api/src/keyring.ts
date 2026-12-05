@@ -25,6 +25,8 @@ export const keyPurposes = [
   'audit-checkpoint',
   // SRS M07-02: column-level encryption of grade feedback and correction reasons.
   'record',
+  // SRS M04-02: Ed25519 seed that signs issued transcripts.
+  'signing',
 ] as const;
 
 export type KeyPurpose = (typeof keyPurposes)[number];
@@ -269,29 +271,32 @@ function environmentKeyring(
   add('session', environment.SESSION_SECRET);
   add('mail', environment.MAIL_KEY);
   add('record', environment.RECORD_KEY);
+  add('signing', environment.SIGNING_KEY);
   if (!entries.some((key) => key.purpose === 'totp'))
     throw new KeyRegistryError('No TOTP key material is configured');
-  // A local .env created before RECORD_KEY existed still works: the record key
-  // is derived from the TOTP key with HKDF and labelled as derived. This is a
-  // synthetic-workflow convenience only; the release keyring file must carry its
-  // own independent `record` entry.
-  if (!entries.some((key) => key.purpose === 'record'))
-    entries.push(
-      entry(
-        'record',
-        1,
-        'record-env-derived-v1',
-        Buffer.from(
-          hkdfSync(
-            'sha256',
-            entries.find((key) => key.purpose === 'totp')!.material,
-            Buffer.alloc(0),
-            'aegis-record-local-fallback',
-            32,
+  // A local .env created before RECORD_KEY or SIGNING_KEY existed still works:
+  // the missing key is derived from the TOTP key with HKDF and labelled as
+  // derived. This is a synthetic-workflow convenience only; the release keyring
+  // file must carry its own independent entry for each purpose.
+  const totp = entries.find((key) => key.purpose === 'totp')!.material;
+  for (const purpose of ['record', 'signing'] as const)
+    if (!entries.some((key) => key.purpose === purpose))
+      entries.push(
+        entry(
+          purpose,
+          1,
+          `${purpose}-env-derived-v1`,
+          Buffer.from(
+            hkdfSync(
+              'sha256',
+              totp,
+              Buffer.alloc(0),
+              `aegis-${purpose}-local-fallback`,
+              32,
+            ),
           ),
         ),
-      ),
-    );
+      );
   return build('environment', entries);
 }
 
@@ -303,6 +308,7 @@ type KeyringSourceEnvironment = {
   MAIL_KEY?: string;
   SESSION_SECRET?: string;
   RECORD_KEY?: string;
+  SIGNING_KEY?: string;
 };
 
 export function readKeyring(
@@ -315,6 +321,7 @@ export function readKeyring(
     environment.MAIL_KEY ?? '',
     environment.SESSION_SECRET ?? '',
     environment.RECORD_KEY ?? '',
+    environment.SIGNING_KEY ?? '',
   ].join('|');
   if (environmentCache?.signature === signature)
     return environmentCache.keyring;

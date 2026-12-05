@@ -385,6 +385,35 @@ test('an instructor releases one confirmed result and only that student reads it
     );
     await expect(otherPage.getByText(/Published result:/)).toHaveCount(0);
 
+    // SRS M04-02: the student's signed transcript verifies on the public page
+    // for someone with no account, and an edited copy does not.
+    const pdf = await (
+      await studentContext.request.get('/api/grades/transcript?format=pdf')
+    ).body();
+    expect(pdf.toString('latin1')).toMatch(/Verification ID: [0-9a-f-]{36}/);
+    const verifierContext = await browser.newContext();
+    try {
+      const verifier = await verifierContext.newPage();
+      await verifier.goto('/verify');
+      await verifier.getByLabel('Transcript PDF').setInputFiles({
+        name: 'transcript.pdf',
+        mimeType: 'application/pdf',
+        buffer: pdf,
+      });
+      await expect(verifier.getByText(/^Verified\./)).toBeVisible();
+      await expect(verifier.getByText('Ed25519, key version 1')).toBeVisible();
+      const edited = Buffer.from(pdf);
+      edited.writeUInt8(edited.readUInt8(200) ^ 1, 200);
+      await verifier.getByLabel('Transcript PDF').setInputFiles({
+        name: 'edited.pdf',
+        mimeType: 'application/pdf',
+        buffer: edited,
+      });
+      await expect(verifier.getByText(/^Not verified\./)).toBeVisible();
+    } finally {
+      await verifierContext.close();
+    }
+
     // The HTTP answer agrees with the rendered one, at the student's own scope.
     const own = await (
       await studentContext.request.get('/api/grades/results')

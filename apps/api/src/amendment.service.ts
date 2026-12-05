@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import { Prisma } from './generated/prisma/client';
 import { openRecord, sealRecord } from './record-crypto';
+import { loadSubjectKeys, subjectKeyFor } from './subject-keys';
 import { DatabaseService } from './database.service';
 import type { AuthenticatedMfa } from './mfa.service';
 import { advanceEligibilityVersion, lockAssignment } from './eligibility';
@@ -285,12 +286,12 @@ export class AmendmentService {
     const latest = rows[0];
     // The readiness rule compares plain text ("a proposal that changes
     // nothing"), so the sealed feedback is opened for that comparison only.
-    return latest
-      ? {
-          ...latest,
-          feedback: openRecord('grade-feedback', gradeId, latest.feedback),
-        }
-      : null;
+    if (!latest) return null;
+    const keys = await loadSubjectKeys(transaction, [latest.feedback]);
+    return {
+      ...latest,
+      feedback: openRecord('grade-feedback', gradeId, latest.feedback, keys),
+    };
   }
 
   /**
@@ -447,6 +448,10 @@ export class AmendmentService {
           row,
         );
         const context = {
+          keys: await loadSubjectKeys(transaction, [
+            row.proposedFeedback,
+            row.reason,
+          ]),
           viewerUserId: actor.userId,
           viewerPersonId: actor.personId,
           now,
@@ -504,6 +509,10 @@ export class AmendmentService {
         requirement: amendmentRequirement,
         item: {
           ...presentAmendment(row!, {
+            keys: await loadSubjectKeys(transaction, [
+              row!.proposedFeedback,
+              row!.reason,
+            ]),
             viewerUserId: actor.userId,
             viewerPersonId: actor.personId,
             now,
@@ -626,6 +635,8 @@ export class AmendmentService {
       }
 
       const id = randomUUID();
+      // SRS M07-05: both free-text fields are sealed under the student's key.
+      const subject = await subjectKeyFor(transaction, container!.personId);
       try {
         await transaction.$executeRaw`
           INSERT INTO grade_amendment(
@@ -638,8 +649,8 @@ export class AmendmentService {
             ${container!.personId}::uuid, ${container!.offeringId}::uuid,
             ${input.expectedRevision}, ${input.attemptId}::uuid,
             ${input.proposedScore},
-            ${sealRecord('grade-feedback', container!.gradeId, input.proposedFeedback)},
-            ${sealRecord('amendment-reason', container!.gradeId, input.reason)},
+            ${sealRecord('grade-feedback', container!.gradeId, input.proposedFeedback, subject)},
+            ${sealRecord('amendment-reason', container!.gradeId, input.reason, subject)},
             ${actor.userId}::uuid, clock_timestamp() + interval '${Prisma.raw(decisionWindow)}'
           )`;
       } catch (error) {
@@ -657,6 +668,10 @@ export class AmendmentService {
         syntheticOnly: true,
         requirement: amendmentRequirement,
         item: presentAmendment(created!, {
+          keys: await loadSubjectKeys(transaction, [
+            created!.proposedFeedback,
+            created!.reason,
+          ]),
           viewerUserId: actor.userId,
           viewerPersonId: actor.personId,
           now,
@@ -844,6 +859,10 @@ export class AmendmentService {
     const row = await this.readOne(transaction, id);
     const now = await this.statementNow(transaction);
     return presentAmendment(row!, {
+      keys: await loadSubjectKeys(transaction, [
+        row!.proposedFeedback,
+        row!.reason,
+      ]),
       viewerUserId: actor.userId,
       viewerPersonId: actor.personId,
       now,

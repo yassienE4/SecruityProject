@@ -1,0 +1,79 @@
+# SRS M10-03: Grafana alerting over the Loki security streams. Mail goes to the
+# release's Mailpit (synthetic inbox, held in memory), never to a real address.
+apiVersion: 1
+contactPoints:
+  - orgId: 1
+    name: security-officer-mail
+    receivers:
+      - uid: aegis-soc-mail
+        type: email
+        settings:
+          addresses: security-officer@aegis.invalid
+          singleEmail: true
+policies:
+  - orgId: 1
+    receiver: security-officer-mail
+    group_by: ['alertname']
+    group_wait: 30s
+    group_interval: 5m
+    repeat_interval: 4h
+groups:
+  - orgId: 1
+    name: aegis-siem
+    folder: Aegis
+    interval: 1m
+    rules:
+      - uid: aegis-detection-high
+        title: High-severity detection raised by Aegis
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: aegis-loki
+            model:
+              refId: A
+              queryType: instant
+              expr: 'sum(count_over_time({source="aegis", stream="alert", severity="high"}[5m]))'
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions: [{ evaluator: { type: gt, params: [0] } }]
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        labels: { severity: high }
+        annotations:
+          summary: An Aegis detection rule raised a high-severity alert. Open the Aegis security dashboard to review and acknowledge it.
+      - uid: aegis-edge-refusal-spike
+        title: Edge refusal spike (WAF or rate limit)
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: aegis-loki
+            model:
+              refId: A
+              queryType: instant
+              expr: 'sum(count_over_time({job="aegis-edge", status=~"403|429"}[5m]))'
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions: [{ evaluator: { type: gt, params: [50] } }]
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        labels: { severity: medium }
+        annotations:
+          summary: More than 50 requests were refused at the edge in five minutes; likely scanning or an attack the WAF is blocking.

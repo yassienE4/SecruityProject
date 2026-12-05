@@ -21,6 +21,8 @@ const publicControllers = new Set([
   'health.controller.ts:health',
   'invitation.controller.ts:',
   'local-probe.controller.ts:local-probe',
+  // SRS M04-02: anyone holding a transcript can check it.
+  'transcript-verification.controller.ts:transcripts',
 ]);
 // Token-authorized handlers: a purpose-bound single-use token, not a session.
 const tokenAuthorized = new Set([

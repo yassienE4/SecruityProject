@@ -57,6 +57,10 @@ const localEnvironmentObject = z.object({
     .string()
     .regex(/^[a-f0-9]{64}$/)
     .optional(),
+  SIGNING_KEY: z
+    .string()
+    .regex(/^[a-f0-9]{64}$/)
+    .optional(),
   AEGIS_STORAGE_GUARD: z
     .enum(['verify', 'local-plaintext-exception'])
     .optional(),
@@ -64,6 +68,11 @@ const localEnvironmentObject = z.object({
   AEGIS_KEYRING_FILE: z.string().startsWith('/').optional(),
   AEGIS_PRIVATE_FILES_DIR: z.string().startsWith('/').optional(),
   AEGIS_CLAMD_HOST: z.enum(['127.0.0.1', 'localhost']).optional(),
+  // SRS M10-03: optional local Loki push endpoint for the SIEM forwarder.
+  AEGIS_LOKI_PUSH_URL: z
+    .string()
+    .regex(/^http:\/\/(127\.0\.0\.1|localhost):\d{2,5}\/loki\/api\/v1\/push$/)
+    .optional(),
   AEGIS_CLAMD_PORT: z.coerce.number().int().min(1024).max(65535).optional(),
   AEGIS_CLAMD_MAX_SIGNATURE_AGE_HOURS: z.coerce
     .number()
@@ -246,6 +255,10 @@ export const releaseEnvironmentSchema = z.object({
   AEGIS_KEYRING_FILE: z.string().startsWith('/'),
   AEGIS_PRIVATE_FILES_DIR: z.undefined().optional(),
   AEGIS_CLAMD_HOST: z.literal('clamav').optional(),
+  // SRS M10-03: the release's internal Loki only.
+  AEGIS_LOKI_PUSH_URL: z
+    .literal('http://loki:3100/loki/api/v1/push')
+    .optional(),
   AEGIS_CLAMD_PORT: z.coerce.number().int().min(1024).max(65535).optional(),
   AEGIS_CLAMD_MAX_SIGNATURE_AGE_HOURS: z.coerce
     .number()

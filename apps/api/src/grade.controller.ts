@@ -11,7 +11,6 @@ import {
   Res,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
-import { renderTranscriptCsv, renderTranscriptPdf } from './transcript';
 import { z } from 'zod';
 import {
   gradeAssignmentQuerySchema,
@@ -76,13 +75,11 @@ export class GradeController {
       .strict()
       .safeParse(query ?? {});
     if (!parsed.success) throw new BadRequestException();
-    const transcript = await this.grades.transcript(
+    const bytes = await this.grades.transcript(
       request.session.authenticatedMfa!,
+      parsed.data.format,
     );
     const pdf = parsed.data.format === 'pdf';
-    const bytes = pdf
-      ? renderTranscriptPdf(transcript)
-      : renderTranscriptCsv(transcript);
     response.set(
       'Content-Type',
       pdf ? 'application/pdf' : 'text/csv; charset=utf-8',

@@ -262,6 +262,8 @@ export const replayedActions = {
   'privacy.profile.closed': 'close',
   'enrollment.withdrawn': 'withdraw',
   'teaching.revoked': 'revoke-teaching',
+  // SRS M07-05: an erasure's crypto-shredding must not come back with a restore.
+  'privacy.subject-key.destroyed': 'shred',
 } as const;
 type Replay = (typeof replayedActions)[keyof typeof replayedActions];
 
@@ -338,6 +340,20 @@ async function replayOne(
   kind: Replay,
   targetId: string,
 ): Promise<ReplayOutcome> {
+  if (kind === 'shred') {
+    const account = await one<{ id: string }>(
+      client,
+      'SELECT id FROM user_account WHERE id = $1::uuid',
+      [targetId],
+    );
+    if (!account) return 'not-present';
+    const shredded = await one<{ shredded: boolean }>(
+      client,
+      'SELECT subject_key_shred($1::uuid) AS shredded',
+      [targetId],
+    );
+    return shredded?.shredded ? 'applied' : 'already';
+  }
   if (kind === 'suspend') {
     const account = await one<{ status: string }>(
       client,
@@ -454,6 +470,7 @@ export async function reconcileRevocations(
         close: 0,
         withdraw: 0,
         'revoke-teaching': 0,
+        shred: 0,
       },
       alreadyApplied: 0,
       notPresent: 0,
@@ -500,6 +517,7 @@ export async function reconcileRevocations(
           : undefined;
         if (request) {
           await replayOne(client, 'close', request.subject);
+          await replayOne(client, 'shred', request.subject);
           report.erasuresResolvedThroughRequest += 1;
           report.eventsReplayed += 1;
         } else report.unresolved += 1;

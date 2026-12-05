@@ -1,0 +1,27 @@
+// SRS M10-03: ship the edge's JSON access log (which includes WAF refusals as
+// 403s) to Loki. Alloy runs as the edge's own unprivileged uid and reads the
+// log directory read-only; it has no Docker socket and no host log access.
+local.file_match "edge" {
+  path_targets = [{"__path__" = "/logs/access*.log", "job" = "aegis-edge"}]
+}
+
+loki.source.file "edge" {
+  targets    = local.file_match.edge.targets
+  forward_to = [loki.process.edge.receiver]
+}
+
+loki.process "edge" {
+  stage.json {
+    expressions = {status = "status", method = "request.method"}
+  }
+  stage.labels {
+    values = {status = "", method = ""}
+  }
+  forward_to = [loki.write.local.receiver]
+}
+
+loki.write "local" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}

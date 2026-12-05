@@ -25,6 +25,8 @@ export default function HomePage() {
         <Link href="/approvals">Grade approvals</Link>
         <Link href="/results">Published results</Link>
         <Link href="/my-data">My personal data</Link>
+        <Link href="/passkeys">Passkeys</Link>
+        <Link href="/verify">Verify a transcript</Link>
         <Link href="/security">Security dashboard</Link>
         <Link href="/reports">Reports and oversight</Link>
         <Link href="/privacy">Privacy and retention</Link>

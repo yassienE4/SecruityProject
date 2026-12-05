@@ -468,6 +468,7 @@ describe('amendment policy', () => {
 
   it('presents a pending request with the actions the viewer actually holds', () => {
     const reviewer = presentAmendment(record(), {
+      keys: new Map(),
       viewerUserId: approverId,
       viewerPersonId: approverPersonId,
       now,
@@ -487,6 +488,7 @@ describe('amendment policy', () => {
 
     // The requester reads the same record and cannot act on it.
     const requester = presentAmendment(record(), {
+      keys: new Map(),
       viewerUserId: requesterId,
       viewerPersonId: requesterPersonId,
       now,
@@ -503,6 +505,7 @@ describe('amendment policy', () => {
 
   it('never lets the student decide their own record', () => {
     const student = presentAmendment(record(), {
+      keys: new Map(),
       viewerUserId: otherId,
       viewerPersonId: personId,
       now,
@@ -517,6 +520,7 @@ describe('amendment policy', () => {
 
   it('withholds the actions on a blockaded request but still shows the reason', () => {
     const expiredView = presentAmendment(record(), {
+      keys: new Map(),
       viewerUserId: approverId,
       viewerPersonId: approverPersonId,
       now: expired,
@@ -530,6 +534,7 @@ describe('amendment policy', () => {
     expect(expiredView.description).toMatch(/expired before it was decided/);
 
     const revoked = presentAmendment(record(), {
+      keys: new Map(),
       viewerUserId: approverId,
       viewerPersonId: approverPersonId,
       now,
@@ -542,6 +547,7 @@ describe('amendment policy', () => {
 
     // Holding no action is enough on its own, even on a perfectly decidable row.
     const noAction = presentAmendment(record(), {
+      keys: new Map(),
       viewerUserId: approverId,
       viewerPersonId: approverPersonId,
       now,
@@ -565,6 +571,7 @@ describe('amendment policy', () => {
         latestRevision: 2,
       }),
       {
+        keys: new Map(),
         viewerUserId: approverId,
         viewerPersonId: approverPersonId,
         now,
@@ -587,6 +594,7 @@ describe('amendment policy', () => {
         decidedAt: now,
       }),
       {
+        keys: new Map(),
         viewerUserId: approverId,
         viewerPersonId: approverPersonId,
         now,

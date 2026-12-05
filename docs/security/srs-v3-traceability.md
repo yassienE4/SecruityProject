@@ -26,7 +26,7 @@ Test files: `apps/api/test/unit/*.spec.ts` (unit), `apps/api/test/integration/*.
 | M01-04 Cohort and department isolation | P1 | Done | Scope branches (`UNIVERSITY`/`ORG_UNIT`/`OFFERING`) and conflict rule | `reports.spec`, `publications.spec` cross-offering denials | R02, R21 |
 | M01-05 Argon2id and breached-password block | P2 | Done | Argon2id, 64 MiB, t=3, p=1 (`passwords.ts`); local breached-password corpus with a pinned SHA-256, not a network API | `passwords` unit tests, `invitation.spec` | R01 |
 | M01-06 TOTP MFA and hashed recovery codes | P2 | Done (stricter) | RFC 6238 for **all** roles including students; step replay refused; 10 single-use hashed recovery codes (`mfa.service.ts`) | `mfa.spec`, `mfa` browser spec | R01, R13 |
-| M01-07 WebAuthn/FIDO2 | P3 | Not built | Evaluated against TOTP in `docs/coursework/evaluation-authentication.md`; recommended next step | — | R01, R13 |
+| M01-07 WebAuthn/FIDO2 | P3 | Done | Passkeys and security keys as an alternative second factor after the password and for the network step-up (`mfa.service.ts` `passkeyOptions`/`passkeyVerify`, `passkey.service.ts`, `/passkeys`). RP ID and origin pinned to the deployment (phishing-resistant), user verification required, single-use server-side challenge, signature-counter clone check, public key only stored. Register/revoke need a sign-in under 5 min. Deleting the TOTP factor (recovery, closure) revokes every passkey by trigger; a passkey older than the current TOTP enrollment never counts. TOTP and recovery codes stay | `passkeys.spec` (5, software FIDO2 authenticator: sign-in, step-up, replay, wrong origin, no UV, cloned counter, foreign key, revocation, factor reset) | R01, R13 |
 
 ## M02: documents and submissions
 
@@ -51,7 +51,7 @@ Test files: `apps/api/test/unit/*.spec.ts` (unit), `apps/api/test/integration/*.
 | Feature | Tier | Status | Control and code | Verification | Risks |
 | --- | --- | --- | --- | --- | --- |
 | M04-01 Student transcript PDF/CSV | P1 | Done | `GET /api/grades/transcript?format=pdf|csv`: own latest published revisions only; dependency-free PDF writer; formula-safe CSV; audited | `publications.spec` "transcript" | R02, R21 |
-| M04-02 Signed transcripts | P3 | Not built | Recommended (Ed25519 over the PDF bytes) | — | R03 |
+| M04-02 Signed transcripts | P3 | Done | Each PDF carries a verification ID; its SHA-256 is signed with Ed25519 under the keyring's `signing` purpose and recorded in append-only `transcript_issue` (`transcript-signature.ts`). Public `/verify` hashes the file in the browser and checks it; `GET /api/transcripts/verification-keys` publishes the public keys for offline checks. The answer reveals no name or mark | `transcript-signature.spec` (unit: tamper, wrong ID, rotation, offline check), `publications.spec` transcript case, browser `publications.spec` (anonymous verify, edited copy refused) | R03 |
 
 ## M05: input validation and browser defences
 
@@ -74,7 +74,7 @@ The SRS models sessions as JWTs. Aegis deliberately uses **opaque server-side se
 | M06-04 Refresh rotation and reuse detection | P2 | Not applicable | No refresh token exists. The equivalent property, a stolen session being unusable after revocation, is shown by revocation on the next request | `recovery.spec` revoke-all | R05 |
 | M06-05 Device and context binding | P2 | Done | Salted digests of browser family and /24 (or /48) network on the session; a new browser family revokes the session, a new network forces a TOTP step-up (`device-binding.ts`, `POST /api/auth/step-up`) | `mfa.spec` "session device binding" (5 tests), `device-binding.spec` | R05, R01 |
 | M06-06 15 min idle, 8 h absolute, immediate revocation | P2 | Done | `session-policy.ts` and every SQL session predicate; revocation is a database row, checked per request | `session-policy.spec`, `mfa.spec` expiry tests | R05 |
-| M06-07 DPoP | P3 | Not applicable | No bearer tokens | — | — |
+| M06-07 DPoP | P3 | Not applicable | DPoP binds a bearer token to a client key. Aegis issues no bearer tokens: the session is an opaque, HttpOnly, `SameSite=Strict` cookie bound to the device family and network (M06-05), which is the equivalent control for this architecture. Adding tokens only to bind them would add attack surface (owner decision, 5 Dec 2026) | `mfa.spec` "session device binding" | — |
 
 ## M07: privacy, compliance and cryptography
 
@@ -84,7 +84,7 @@ The SRS models sessions as JWTs. Aegis deliberately uses **opaque server-side se
 | M07-02 Column-level AES-256-GCM | P2 | Done | Grade feedback and correction reasons are sealed with the `record` key; AAD binds field and grade; ciphertext is copied byte for byte into publications (`record-crypto.ts`, migration `202612050002`). Scores and e-mail stay plaintext for the database guards and the login lookup. TOTP seeds have been sealed since #6 | `record-crypto.spec`, `publications.spec`, `amendments.spec` | R10, R11, R21 |
 | M07-03 Residency and minimization | P1 | Design | Single on-host deployment; the cloud split is in `docs/coursework/cloud-integration.md` | — | R19, R20 |
 | M07-04 Data-subject rights portal | P2 | Done | `GET /api/account/data-export` (needs a sign-in < 5 min old, audited) and the `/my-data` page; erasure and restriction are administrator-approved on `/privacy` | `publications.spec` "data export", `privacy.spec` | R11, R21 |
-| M07-05 Per-user crypto-shredding | P3 | Not built | Recommended; erasure is access closure with retention | — | R26 |
+| M07-05 Per-user crypto-shredding | P3 | Done (free text) | New feedback and correction reasons are sealed under a random per-student data key (`aegis-rec:v2`), stored only wrapped by the `record` key (`subject-keys.ts`). An approved erasure calls `subject_key_shred`, which destroys the wrapped key; the text then reads as erased while scores, rows and the audit trail are retained. The API cannot update or delete keys directly; restore replays `privacy.subject-key.destroyed`. Limit: backups taken before the erasure hold the wrapped key until they age out | `record-crypto.spec` (unit), `privacy.spec` erasure case, `publications.spec` envelope case | R26 |
 
 ## M08: gateway and abuse protection
 
@@ -108,7 +108,7 @@ The SRS models sessions as JWTs. Aegis deliberately uses **opaque server-side se
 | --- | --- | --- | --- | --- | --- |
 | M10-01 Tamper-evident audit log | P1 | Partial | Append-only `audit_event` (time, actor, action, target, outcome) in the same transaction as each change; HMAC-chained off-host export (#28). Role and IP are not stored on each row: IP is minimized by design | `audit-export-evidence.md`, audit rollback tests | R10, R22 |
 | M10-02 CISO dashboard | P2 | Done | `/security`: failed sign-ins per hour, active and suspended sessions, binding events, denials, queues, backup and audit-export status. Aggregates only; university-scope `security.events.read`; every view audited | `publications.spec` "dashboard" | R10, R12, R18 |
-| M10-03 SIEM and anomaly alerting | P3 | Partial | Host monitor and heartbeat alerts (#28); no SIEM | `monitoring` in `release-runbook.md` | R10 |
+| M10-03 SIEM and anomaly alerting | P3 | Done | Nine detection rules over the audit trail run by the worker every minute (`anomaly-detection.ts`: failed-sign-in burst, throttling, stolen-cookie revocation, network hopping, authorization probing, bulk export, mass grade change, privilege grant, backup failure); deduplicated, append-only `security_alert` rows, acknowledged on `/security`. Audit rows and alerts forwarded to Loki (`siem-forwarder.ts`); Alloy ships the edge access log (WAF refusals); Grafana, on the WireGuard address only, provisions a dashboard and mails high-severity alerts to the synthetic inbox (`infra/observability`). Host monitor and heartbeat (#28) remain | `detection.spec` (5), `publications.spec` dashboard acknowledgement case, local Grafana provisioning check | R10, R12 |
 
 ## SRS §5 constraints
 

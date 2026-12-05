@@ -1,9 +1,15 @@
-import { ForbiddenException, Inject, Injectable } from '@nestjs/common';
+import {
+  ConflictException,
+  ForbiddenException,
+  Inject,
+  Injectable,
+} from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { Prisma } from './generated/prisma/client';
 import { DatabaseService } from './database.service';
 import type { AuthenticatedMfa } from './mfa.service';
 import { rolesFor } from './scoped-authority';
+import { ruleDescription } from './anomaly-detection';
 
 type Transaction = Prisma.TransactionClient;
 
@@ -75,7 +81,7 @@ export class SecurityDashboardService {
         { hour: Date; total: bigint }[]
       >`SELECT date_trunc('hour', created_at) AS hour, count(*) AS total
         FROM audit_event
-        WHERE action IN ('auth.password', 'auth.factor', 'auth.step-up')
+        WHERE action IN ('auth.password', 'auth.factor', 'auth.step-up', 'auth.passkey')
         AND outcome = 'denied'
         AND created_at > statement_timestamp() - interval '24 hours'
         GROUP BY 1 ORDER BY 1`;
@@ -103,16 +109,42 @@ export class SecurityDashboardService {
         await transaction.$queryRaw<{ at: Date | null; batches: bigint }[]>`
           SELECT max(sealed_at) AS at, count(sealed_at) AS batches FROM audit_export_batch`
       )[0];
+      // SRS M10-03: detections raised by the worker's rules. The one place the
+      // dashboard names something specific: an account or audit event id (never
+      // a name or email), because a security officer must be able to act on it.
+      const openAlerts = await transaction.$queryRaw<
+        { severity: string; total: bigint }[]
+      >`SELECT severity, count(*) AS total FROM security_alert
+        WHERE status = 'OPEN' GROUP BY severity`;
+      const recentAlerts = await transaction.$queryRaw<
+        {
+          id: string;
+          rule: string;
+          severity: string;
+          subjectKind: string;
+          subjectId: string;
+          windowStart: Date;
+          eventCount: number;
+          status: string;
+          lastSeenAt: Date;
+          acknowledgedAt: Date | null;
+        }[]
+      >`SELECT id, rule, severity, subject_kind AS "subjectKind",
+          subject_id AS "subjectId", window_start AS "windowStart",
+          event_count AS "eventCount", status, last_seen_at AS "lastSeenAt",
+          acknowledged_at AS "acknowledgedAt"
+        FROM security_alert
+        ORDER BY (status = 'OPEN') DESC, last_seen_at DESC LIMIT 25`;
       const data = {
         syntheticOnly: true,
         generatedAt: new Date().toISOString(),
         windowHours: 24,
         authentication: {
           failedSignIns: await count(
-            Prisma.sql`SELECT count(*) AS total FROM audit_event WHERE action IN ('auth.password', 'auth.factor', 'auth.step-up') AND outcome = 'denied' AND ${window}`,
+            Prisma.sql`SELECT count(*) AS total FROM audit_event WHERE action IN ('auth.password', 'auth.factor', 'auth.step-up', 'auth.passkey') AND outcome = 'denied' AND ${window}`,
           ),
           successfulSignIns: await count(
-            Prisma.sql`SELECT count(*) AS total FROM audit_event WHERE action IN ('auth.totp', 'auth.recovery-code') AND outcome = 'authenticated' AND ${window}`,
+            Prisma.sql`SELECT count(*) AS total FROM audit_event WHERE action IN ('auth.totp', 'auth.recovery-code', 'auth.passkey') AND outcome = 'authenticated' AND ${window}`,
           ),
           failedSignInsByHour: failedSignInsByHour.map((row) => ({
             hour: row.hour,
@@ -170,6 +202,21 @@ export class SecurityDashboardService {
               AND received_at > statement_timestamp() - interval '24 hours'`,
           ),
         },
+        detections: {
+          open: Object.fromEntries(
+            ['high', 'medium', 'info'].map((severity) => [
+              severity,
+              Number(
+                openAlerts.find((row) => row.severity === severity)?.total ?? 0,
+              ),
+            ]),
+          ),
+          recent: recentAlerts.map((row) => ({
+            ...row,
+            description: ruleDescription(row.rule) ?? row.rule,
+            subjectId: row.subjectKind === 'system' ? null : row.subjectId,
+          })),
+        },
         resilience: {
           lastVerifiedBackupAt:
             backup.find((row) => row.action === 'backup.verified')?.at ?? null,
@@ -201,5 +248,42 @@ export class SecurityDashboardService {
       throw new ForbiddenException();
     }
     return result;
+  }
+
+  /** SRS M10-03: a security officer acknowledges one detection, once. */
+  async acknowledge(session: AuthenticatedMfa, id: string) {
+    const outcome = await this.database.$transaction(async (transaction) => {
+      if (!(await this.authorized(transaction, session))) return 'denied';
+      const updated = await transaction.$executeRaw`
+        UPDATE security_alert SET status = 'ACKNOWLEDGED',
+          acknowledged_by = ${session.userId}::uuid,
+          acknowledged_at = clock_timestamp()
+        WHERE id = ${id}::uuid AND status = 'OPEN'`;
+      if (!updated) return 'conflict';
+      await transaction.auditEvent.create({
+        data: {
+          action: 'security.alert.acknowledged',
+          actorId: session.userId,
+          targetId: id,
+          correlationId: randomUUID(),
+          outcome: 'success',
+        },
+      });
+      return 'acknowledged';
+    });
+    if (outcome === 'denied') {
+      await this.database.auditEvent.create({
+        data: {
+          action: 'security.alert.denied',
+          actorId: session.userId,
+          targetId: id,
+          correlationId: randomUUID(),
+          outcome: 'denied',
+        },
+      });
+      throw new ForbiddenException();
+    }
+    if (outcome === 'conflict') throw new ConflictException();
+    return { status: 'acknowledged' as const, id };
   }
 }

@@ -54,41 +54,57 @@ case "${1:-}" in
     install -d -m 0700 "$ROOT/secrets"
     install -d -m 0750 -o 10001 -g 10001 "$ROOT/app"
     install -d -m 0700 -o 10001 -g 10001 "$ROOT/app/private-files" "$ROOT/demo"
-    install -d -m 0700 -o 65534 -g 65534 "$ROOT/caddy"
+    install -d -m 0700 -o 65534 -g 65534 "$ROOT/caddy" "$ROOT/caddy/logs"
+    install -d -m 0700 -o 10001 -g 10001 "$ROOT/loki"
+    install -d -m 0700 -o 472 -g 472 "$ROOT/grafana"
     [ -e "$ROOT/secrets/release.env" ] || {
       for name in BOOTSTRAP_DB_PASSWORD POSTGRES_PASSWORD API_DB_PASSWORD WORKER_DB_PASSWORD AEGIS_EDGE_TOKEN; do
         echo "$name=$(openssl rand -hex 32)"; done
+      echo "GRAFANA_ADMIN_PASSWORD=$(openssl rand -hex 24)"
       echo "AEGIS_HOSTNAME=${2:?hostname}"
       echo "AEGIS_PUBLIC_IPV4=${3:?public IPv4}"
     } >"$ROOT/secrets/release.env"
     [ -e "$ROOT/secrets/keyring.json" ] || {
       month=$(date +%Y-%m); separator=
       { printf '{"formatVersion":1,"keys":['
-        for purpose in totp session mail backup audit-checkpoint record; do
+        for purpose in totp session mail backup audit-checkpoint record signing; do
           printf '%s{"purpose":"%s","version":1,"id":"%s-%s-a","material":"%s"}' \
             "$separator" "$purpose" "$purpose" "$month" "$(openssl rand -hex 32)"; separator=,
         done; printf ']}\n'; } >"$ROOT/secrets/keyring.json"
       chown 10001:10001 "$ROOT/secrets/keyring.json"
     }
     ;;
-  keyring-add-record) # SRS M07-02: append an independent record key once, in place
+  observability-init) # SRS M10-03: Loki/Grafana directories and the Grafana admin secret, once
     require_volume
     umask 077
-    python3 - "$ROOT/secrets/keyring.json" <<'PY'
+    install -d -m 0700 -o 10001 -g 10001 "$ROOT/loki"
+    install -d -m 0700 -o 472 -g 472 "$ROOT/grafana"
+    install -d -m 0700 -o 65534 -g 65534 "$ROOT/caddy/logs"
+    grep -q '^GRAFANA_ADMIN_PASSWORD=' "$ROOT/secrets/release.env" ||
+      echo "GRAFANA_ADMIN_PASSWORD=$(openssl rand -hex 24)" >>"$ROOT/secrets/release.env"
+    echo "observability ready; the Grafana password is in $ROOT/secrets/release.env"
+    ;;
+  keyring-add-record | keyring-add) # append an independent key for a purpose added after init
+    # SRS M07-02 `record`, SRS M04-02 `signing`. Idempotent and in place.
+    purpose=record; [ "$1" = keyring-add-record ] || purpose=${2:?purpose (record or signing)}
+    case "$purpose" in record | signing) ;; *) echo "unsupported purpose: $purpose" >&2; exit 64 ;; esac
+    require_volume
+    umask 077
+    python3 - "$ROOT/secrets/keyring.json" "$purpose" <<'PY'
 import json, os, secrets, sys, time
-path = sys.argv[1]
+path, purpose = sys.argv[1], sys.argv[2]
 with open(path) as handle:
     ring = json.load(handle)
-if any(key["purpose"] == "record" for key in ring["keys"]):
-    print("record key already present"); sys.exit(0)
-ring["keys"].append({"purpose": "record", "version": 1,
-    "id": "record-" + time.strftime("%Y-%m") + "-a", "material": secrets.token_hex(32)})
+if any(key["purpose"] == purpose for key in ring["keys"]):
+    print(purpose + " key already present"); sys.exit(0)
+ring["keys"].append({"purpose": purpose, "version": 1,
+    "id": purpose + "-" + time.strftime("%Y-%m") + "-a", "material": secrets.token_hex(32)})
 temporary = path + ".new"
 with open(temporary, "w") as handle:
     json.dump(ring, handle); handle.write("\n")
 os.chmod(temporary, 0o600)
 os.replace(temporary, path)
-print("record key added; regenerate the recovery bundle so it carries it")
+print(purpose + " key added; regenerate the recovery bundle so it carries it")
 PY
     chown 10001:10001 "$ROOT/secrets/keyring.json"
     ;;
@@ -103,7 +119,7 @@ PY
     revision=${2:?revision}; export AEGIS_REVISION=$revision
     compose up -d --wait --wait-timeout 420 postgres clamav
     compose run --rm tools pnpm --filter @aegis/api db:migrate
-    compose up -d --wait --wait-timeout 180 postgres clamav mailpit api worker web edge
+    compose up -d --wait --wait-timeout 180 postgres clamav mailpit loki grafana alloy api worker web edge
     [ ! -e /opt/aegis/current ] || [ "$(cat /opt/aegis/current)" = "$revision" ] ||
       cp /opt/aegis/current /opt/aegis/previous
     echo "$revision" >/opt/aegis/current

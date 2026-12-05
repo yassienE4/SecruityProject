@@ -726,8 +726,8 @@ describe('independently approved grade amendments through HTTP and real PostgreS
         [proposed.body.item.id],
       )
     ).rows[0] as { feedback: string; reason: string };
-    expect(sealed.feedback).toMatch(/^aegis-rec:v1:/);
-    expect(sealed.reason).toMatch(/^aegis-rec:v1:/);
+    expect(sealed.feedback).toMatch(/^aegis-rec:v2:[0-9a-f-]{36}:/);
+    expect(sealed.reason).toMatch(/^aegis-rec:v2:[0-9a-f-]{36}:/);
     expect(sealed.reason).not.toContain('rubric');
     expect(JSON.stringify(listed.body)).not.toContain(instructor.userId);
     expect((listed.body as AmendmentList).pendingReview).toBe(true);
@@ -1392,7 +1392,7 @@ describe('independently approved grade amendments through HTTP and real PostgreS
         [gradeId],
       )
     ).rows[0].feedback as string;
-    expect(publishedFeedback).toMatch(/^aegis-rec:v1:/);
+    expect(publishedFeedback).toMatch(/^aegis-rec:v2:[0-9a-f-]{36}:/);
     await expect(
       seedAmendment(admin, {
         gradeId,

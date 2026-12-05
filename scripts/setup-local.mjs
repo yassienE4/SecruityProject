@@ -103,6 +103,10 @@ for (const path of [target, testTarget]) {
   if (!/^RECORD_KEY=/m.test(readFileSync(path, 'utf8'))) {
     appendFileSync(path, `\nRECORD_KEY=${randomBytes(32).toString('hex')}\n`);
   }
+  // SRS M04-02: an independent Ed25519 seed for transcript signatures.
+  if (!/^SIGNING_KEY=/m.test(readFileSync(path, 'utf8'))) {
+    appendFileSync(path, `\nSIGNING_KEY=${randomBytes(32).toString('hex')}\n`);
+  }
   // Configurations created before the private-file slice lack the intake volume
   // and scanner settings. The volume path must exist for the store to resolve in
   // the labelled plaintext exception, and the scanner is a real ClamAV instance

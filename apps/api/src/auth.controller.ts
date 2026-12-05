@@ -4,10 +4,17 @@ import { z } from 'zod';
 import { MfaService, type AuthenticatedMfa } from './mfa.service';
 import { generateToken } from './security';
 import { sessionCookie } from './session-policy';
+import {
+  authenticationResponseSchema,
+  type WebAuthnCeremony,
+} from './webauthn';
+import type { AuthenticationResponseJSON } from '@simplewebauthn/server';
 
 declare module 'express-session' {
   interface SessionData {
     authenticatedMfa?: AuthenticatedMfa;
+    /** SRS M01-07: one pending WebAuthn ceremony, single use. */
+    webauthn?: WebAuthnCeremony;
   }
 }
 
@@ -103,6 +110,51 @@ export class AuthController {
       status: 'authenticated',
       ...(result.recoveryCodes ? { recoveryCodes: result.recoveryCodes } : {}),
     };
+  }
+
+  /**
+   * SRS M01-07: begin a passkey ceremony, either as the second factor after a
+   * verified password or as the step-up for a session whose network changed.
+   * The challenge is kept server-side in the session and is single use.
+   */
+  @Post('passkey/options')
+  async passkeyOptions(@Req() request: Request) {
+    const { ceremony, options } = await this.mfa.passkeyOptions(
+      request.session.mfaPending,
+      request.session.authenticatedMfa,
+      request.get('user-agent'),
+      request.ip ?? 'local',
+    );
+    request.session.webauthn = ceremony;
+    await save(request);
+    return { purpose: ceremony.purpose, options };
+  }
+
+  @Post('passkey')
+  async passkey(@Req() request: Request, @Body() body: unknown) {
+    const parsed = z
+      .object({ response: authenticationResponseSchema })
+      .strict()
+      .safeParse(body);
+    // Consume the ceremony before verifying, so neither a success nor a
+    // failure leaves a challenge that could be answered again.
+    const ceremony = request.session.webauthn;
+    delete request.session.webauthn;
+    await save(request);
+    const authenticated = await this.mfa.passkeyVerify(
+      ceremony,
+      request.session.mfaPending,
+      request.session.authenticatedMfa,
+      parsed.success
+        ? (parsed.data.response as AuthenticationResponseJSON)
+        : undefined,
+      request.get('user-agent'),
+      request.ip ?? 'local',
+    );
+    await rotate(request);
+    request.session.authenticatedMfa = authenticated;
+    await save(request);
+    return { status: 'authenticated' };
   }
 
   @Get('session')

@@ -17,6 +17,10 @@ const routes = new Map([
   ['/api/auth/logout', 'POST'],
   ['/api/auth/freshness', 'POST'],
   ['/api/auth/step-up', 'POST'],
+  ['/api/auth/passkey/options', 'POST'],
+  ['/api/auth/passkey', 'POST'],
+  ['/api/account/passkeys', 'GET, POST'],
+  ['/api/account/passkeys/options', 'POST'],
   ['/api/activation', 'POST'],
   ['/api/invitations', 'POST'],
   ['/api/invitations/operator', 'POST'],
@@ -53,6 +57,8 @@ const routes = new Map([
   ['/api/grades/transcript', 'GET'],
   ['/api/account/data-export', 'GET'],
   ['/api/security/dashboard', 'GET'],
+  ['/api/transcripts/verification-keys', 'GET'],
+  ['/api/transcripts/verify', 'POST'],
   ['/api/grades/drafts', 'POST'],
   ['/api/amendments', 'GET, POST'],
   ['/api/privacy/requests', 'GET, POST'],
@@ -315,6 +321,12 @@ async function proxy(request: Request) {
     (/^\/api\/privacy\/requests\/[0-9a-f-]{36}\/(decision|complete)$/.test(
       url.pathname,
     )
+      ? 'POST'
+      : undefined) ??
+    (/^\/api\/account\/passkeys\/[0-9a-f-]{36}\/revoke$/.test(url.pathname)
+      ? 'POST'
+      : undefined) ??
+    (/^\/api\/security\/alerts\/[0-9a-f-]{36}\/acknowledge$/.test(url.pathname)
       ? 'POST'
       : undefined) ??
     (/^\/api\/reports\/aggregate\/[0-9a-f-]{36}$/.test(url.pathname)

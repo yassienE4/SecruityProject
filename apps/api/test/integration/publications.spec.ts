@@ -1,5 +1,5 @@
 import 'reflect-metadata';
-import { randomBytes, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Pool } from 'pg';
@@ -2080,7 +2080,13 @@ describe('grade publication through HTTP, real PostgreSQL and real ClamAV', () =
     it('stores feedback only as an AES-GCM envelope and copies it byte for byte on publication', async () => {
       const created = await draft(instructor, { feedback: secretFeedback });
       const sealed = await stored('grade_draft', created.id);
-      expect(sealed).toMatch(/^aegis-rec:v1:\d+:[A-Za-z0-9+/=]+$/);
+      // SRS M07-05: under the student's own data key, named by the envelope.
+      expect(sealed).toMatch(/^aegis-rec:v2:[0-9a-f-]{36}:[A-Za-z0-9+/=]+$/);
+      const keyOwner = await admin.query(
+        'SELECT person_id FROM subject_key WHERE id=$1',
+        [sealed.slice('aegis-rec:v2:'.length, 'aegis-rec:v2:'.length + 36)],
+      );
+      expect(keyOwner.rows).toEqual([{ person_id: student.personId }]);
       expect(sealed).not.toContain('methodology');
       // The marking surface still reads the plain text it was given.
       const view = await rowFor(instructor, student.personId);
@@ -2120,6 +2126,59 @@ describe('grade publication through HTTP, real PostgreSQL and real ClamAV', () =
       expect(bytes.subarray(0, 8).toString('latin1')).toBe('%PDF-1.4');
       expect(bytes.toString('latin1')).toContain('81 / 100');
       expect(bytes.toString('latin1')).toMatch(/%%EOF\n$/);
+
+      // SRS M04-02: the PDF names its issue id, the exact bytes verify
+      // anonymously, and one changed byte or an unknown digest does not.
+      const issueId = /Verification ID: ([0-9a-f-]{36})/.exec(
+        bytes.toString('latin1'),
+      )?.[1];
+      expect(issueId).toBeDefined();
+      const anonymous = request.agent(runtime.application.getHttpServer());
+      const verify = async (digest: string) => {
+        const csrf = (await anonymous.get('/api/auth/csrf')).body.csrfToken;
+        return anonymous
+          .post('/api/transcripts/verify')
+          .set('origin', origin)
+          .set('x-csrf-token', csrf)
+          .send({ digest });
+      };
+      const digest = createHash('sha256').update(bytes).digest('hex');
+      const verified = await verify(digest);
+      expect(verified.status).toBe(201);
+      expect(verified.body).toMatchObject({
+        valid: true,
+        issueId,
+        keyVersion: 1,
+        algorithm: 'Ed25519',
+        resultCount: 1,
+      });
+      expect(JSON.stringify(verified.body)).not.toContain(student.email);
+      const edited = Buffer.from(bytes);
+      edited.writeUInt8(edited.readUInt8(200) ^ 1, 200);
+      expect(
+        (await verify(createHash('sha256').update(edited).digest('hex'))).body,
+      ).toEqual({ valid: false });
+      expect((await verify('not-a-digest')).status).toBe(400);
+      const keys = await anonymous.get('/api/transcripts/verification-keys');
+      expect(keys.status).toBe(200);
+      expect(keys.body.keys[0]).toMatchObject({
+        algorithm: 'Ed25519',
+        version: 1,
+      });
+      const issued = await admin.query(
+        'SELECT person_id, result_count FROM transcript_issue WHERE id=$1',
+        [issueId],
+      );
+      expect(issued.rows).toEqual([
+        { person_id: student.personId, result_count: 1 },
+      ]);
+      // Issued signatures are append-only, even for the table owner's grants.
+      await expect(
+        admin.query(
+          'UPDATE transcript_issue SET result_count = 0 WHERE id=$1',
+          [issueId],
+        ),
+      ).rejects.toThrow(/append-only/);
 
       const csv = await student.browser.get(
         '/api/grades/transcript?format=csv',
@@ -2165,7 +2224,7 @@ describe('grade publication through HTTP, real PostgreSQL and real ClamAV', () =
         expect.objectContaining({ score: 77, feedback: secretFeedback }),
       ]);
       expect(response.text).not.toContain(otherStudent.email);
-      expect(response.text).not.toContain('aegis-rec:v1:');
+      expect(response.text).not.toContain('aegis-rec:');
       // A sign-in older than five minutes must re-authenticate first.
       await admin.query(
         "UPDATE mfa_challenge SET consumed_at = consumed_at - interval '6 minutes' WHERE user_id=$1 AND consumed_at IS NOT NULL AND revoked_at IS NULL",
@@ -2223,14 +2282,77 @@ describe('grade publication through HTTP, real PostgreSQL and real ClamAV', () =
         }),
       });
       expect(view.body.sessions.active).toBeGreaterThanOrEqual(1);
-      // No identifiers: neither email addresses nor UUIDs appear anywhere.
-      expect(JSON.stringify(view.body)).not.toMatch(
+      // No identifiers outside the detections: neither email addresses nor
+      // UUIDs. A detection names an account or event id (never a name or
+      // email) because an officer must be able to act on it.
+      const { detections, ...aggregates } = view.body;
+      expect(JSON.stringify(aggregates)).not.toMatch(
         /@example\.invalid|[0-9a-f]{8}-[0-9a-f]{4}-/,
       );
+      expect(JSON.stringify(detections)).not.toMatch(/@example\.invalid/);
       for (const refused of [scoped, student, instructor, outsider])
         expect(
           (await refused.browser.get('/api/security/dashboard')).status,
         ).toBe(403);
+
+      // SRS M10-03: a raised detection is listed and acknowledged exactly once,
+      // by the officer only, and the acknowledgement is audited.
+      const alertId = randomUUID();
+      await admin.query(
+        `INSERT INTO security_alert(id, rule, severity, subject_kind, subject_id,
+           window_start, event_count)
+         VALUES ($1, 'authorization.probing', 'high', 'account', $2,
+           date_trunc('minute', clock_timestamp()), 15)`,
+        [alertId, student.userId],
+      );
+      const listed = await officer.browser.get('/api/security/dashboard');
+      expect(listed.body.detections.open.high).toBeGreaterThanOrEqual(1);
+      expect(listed.body.detections.recent).toContainEqual(
+        expect.objectContaining({
+          id: alertId,
+          rule: 'authorization.probing',
+          status: 'OPEN',
+          subjectId: student.userId,
+          description: expect.stringContaining('probing'),
+        }),
+      );
+      for (const refused of [scoped, student])
+        expect(
+          (
+            await refused.post(
+              `/api/security/alerts/${alertId}/acknowledge`,
+              {},
+            )
+          ).status,
+        ).toBe(403);
+      expect(
+        (await officer.post(`/api/security/alerts/${alertId}/acknowledge`, {}))
+          .status,
+      ).toBe(201);
+      expect(
+        (await officer.post(`/api/security/alerts/${alertId}/acknowledge`, {}))
+          .status,
+      ).toBe(409);
+      expect(
+        (await officer.post('/api/security/alerts/not-a-uuid/acknowledge', {}))
+          .status,
+      ).toBe(400);
+      const acknowledged = await admin.query(
+        'SELECT status, acknowledged_by FROM security_alert WHERE id = $1',
+        [alertId],
+      );
+      expect(acknowledged.rows[0]).toEqual({
+        status: 'ACKNOWLEDGED',
+        acknowledged_by: officer.userId,
+      });
+      expect(
+        (
+          await admin.query(
+            "SELECT count(*)::int AS total FROM audit_event WHERE action = 'security.alert.acknowledged' AND target_id = $1",
+            [alertId],
+          )
+        ).rows[0].total,
+      ).toBe(1);
     });
   });
 });

@@ -9,6 +9,7 @@ import {
 } from 'react';
 import { AccountFeedback, type Feedback } from '../account-feedback';
 import { accountRequest, hasStatus } from '../account-request';
+import { verifyWithPasskey } from '../passkeys/passkey-client';
 import { SessionTiming } from './session-timing';
 
 type SessionStatus =
@@ -156,6 +157,22 @@ export function MfaForm() {
     });
   }
 
+  /** SRS M01-07: prove the second factor with a passkey instead of a code. */
+  async function passkey() {
+    const stepUp = status === 'step-up-required';
+    await perform(async () => {
+      await verifyWithPasskey();
+      setEnrollment(null);
+      setStatus('authenticated');
+      setFeedback({
+        kind: 'success',
+        message: stepUp
+          ? 'Identity confirmed with your passkey. Your session continues on this network.'
+          : 'Passkey verified. You are signed in.',
+      });
+    });
+  }
+
   async function logout() {
     await perform(async () => {
       const result = await accountRequest('/api/auth/logout', {});
@@ -236,6 +253,15 @@ export function MfaForm() {
           status === 'step-up-required' ||
           enrollment) && (
           <>
+            {(status === 'mfa-challenge' || status === 'step-up-required') && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void passkey()}
+              >
+                Use a passkey or security key
+              </button>
+            )}
             {(status === 'mfa-challenge' || status === 'step-up-required') && (
               <button
                 type="button"
