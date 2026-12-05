@@ -37,7 +37,7 @@ export function SignInForm() {
       setFeedback({
         kind: 'error',
         message:
-          'Request rejected. Check your credentials or contact your operator for help.',
+          'Request rejected. Check your email address and password, or ask your support officer for help.',
       });
       submitting.current = false;
       setBusy(false);
@@ -48,8 +48,9 @@ export function SignInForm() {
     <>
       <h2>Password verification</h2>
       <p id="sign-in-help">
-        Use your activated account. Password verification alone does not sign
-        you in: your authenticator or a one-time recovery code is required next.
+        Use the account you activated. The password alone does not sign you in.
+        Next, you confirm it is you with your authenticator app, a recovery code
+        or a passkey.
       </p>
       <form
         method="post"

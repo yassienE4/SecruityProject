@@ -1,20 +1,44 @@
+import type { Metadata } from 'next';
 import { AccountShell } from '../account-shell';
+import { Arabic } from '../language';
 import { PrivilegeWorkflow } from './privilege-workflow';
+
+export const metadata: Metadata = { title: 'Privilege requests · Aegis LMS' };
 
 export default function PrivilegesPage() {
   return (
-    <AccountShell title="Privilege requests and independent review">
-      <p>
-        Synthetic fixtures only. Approval requires a different eligible person,
-        not just another account. Real independent operation remains held until
-        named people, authority and custody arrangements are established. There
-        is no solo fallback or browser bootstrap route.
-      </p>
-      <p lang="ar" dir="rtl">
-        بيانات اصطناعية فقط. تتطلب الموافقة شخصاً آخر مخولاً، وليس مجرد حساب
-        آخر. تظل العمليات الحقيقية معلقة حتى تعيين الأشخاص والصلاحيات وترتيبات
-        الحفظ. لا يوجد استثناء للموافقة الفردية.
-      </p>
+    <AccountShell
+      title="Privilege requests"
+      intro={
+        <>
+          <p>
+            Request a privileged role, or review someone else's request. A
+            different eligible person must approve every request.
+          </p>
+          <Arabic>
+            اطلب دورًا ذا صلاحيات أو راجع طلب شخص آخر. يجب أن يوافق على كل طلب
+            شخصٌ آخر مؤهل.
+          </Arabic>
+        </>
+      }
+      about={
+        <>
+          <p>
+            A second account belonging to the same person does not count as a
+            second person. Nobody can approve their own request, and there is no
+            way around this rule.
+          </p>
+          <p>
+            Real use of these roles stays on hold until the university names the
+            people responsible and decides who holds the keys.
+          </p>
+          <Arabic>
+            الحساب الثاني للشخص نفسه لا يُعدّ شخصًا آخر، ولا يمكن لأحد الموافقة
+            على طلبه. يبقى الاستخدام الحقيقي معلّقًا حتى تحدد الجامعة المسؤولين.
+          </Arabic>
+        </>
+      }
+    >
       <PrivilegeWorkflow />
     </AccountShell>
   );

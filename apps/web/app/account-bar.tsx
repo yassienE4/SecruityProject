@@ -7,13 +7,15 @@ import { accountRequest, hasStatus } from './account-request';
 /**
  * Sign-out on every page while the session is authenticated (ASVS v5.0.0-7.4.4).
  *
- * The backend decides: the bar asks `/api/auth/session` and renders nothing for
- * an anonymous, pending or unreachable session. Signing out replaces the page
+ * The backend decides: the bar asks `/api/auth/session`, offers a sign-in link
+ * to an anonymous or pending session and renders nothing when the API is
+ * unreachable. Signing out replaces the page
  * with `/sign-in`, so private content is not left on screen afterwards. `/mfa`
  * keeps its own sign-out, which also discards displayed recovery codes.
  */
 export function AccountBar() {
   const pathname = usePathname();
+  const [checked, setChecked] = useState(false);
   const [authenticated, setAuthenticated] = useState(false);
   const [stepUp, setStepUp] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -31,6 +33,7 @@ export function AccountBar() {
         if (!current) return;
         setAuthenticated(hasStatus(body, 'authenticated'));
         setStepUp(hasStatus(body, 'step-up-required'));
+        setChecked(true);
       })
       .catch(() => undefined);
     return () => {
@@ -48,7 +51,14 @@ export function AccountBar() {
         </p>
       </nav>
     );
-  if (!authenticated) return null;
+  if (!authenticated)
+    return checked && pathname !== '/sign-in' ? (
+      <nav aria-label="Account" className="account-bar">
+        <a className="button-link" href="/sign-in">
+          Sign in
+        </a>
+      </nav>
+    ) : null;
 
   async function signOut() {
     setBusy(true);

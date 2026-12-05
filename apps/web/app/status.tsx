@@ -37,12 +37,11 @@ export function FoundationCheck() {
     }
   }
   const labels = {
-    idle: 'Not checked',
-    checking: 'Checking local services…',
+    idle: 'Not checked yet.',
+    checking: 'Checking the service…',
     passed:
-      'Backend, database and CSRF check passed. This is not authentication.',
-    failed:
-      'Check failed. Start local services and inspect sanitized server logs.',
+      'The server, database and request check passed. You are not signed in by this check.',
+    failed: 'The check failed. The service may be down. Try again in a minute.',
   };
   return (
     <div className="check">
@@ -51,8 +50,7 @@ export function FoundationCheck() {
         disabled={state === 'checking'}
         onClick={() => void check()}
       >
-        {state === 'checking' ? 'Checking…' : 'Run local check'}
-        <span aria-hidden="true"> ↗</span>
+        {state === 'checking' ? 'Checking…' : 'Check the service'}
       </button>
       <p role="status" aria-live="polite" data-state={state}>
         {labels[state]}

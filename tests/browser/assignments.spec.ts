@@ -183,12 +183,13 @@ test('an instructor sets a deadline and one student-specific extension through t
     await page.goto('/assignments');
     await expect(
       page.getByRole('heading', {
-        name: 'Assignments and individual extensions',
+        name: 'Assignments',
+        level: 1,
         exact: true,
       }),
     ).toBeVisible();
     await expect(
-      page.getByRole('heading', { name: 'Assignments you may manage' }),
+      page.getByRole('heading', { name: 'Assignments you manage' }),
     ).toBeVisible();
     // Only the delivery the instructor actually teaches is offered.
     await expect(page.getByLabel('Filter by offering')).toHaveValue('');
@@ -208,19 +209,17 @@ test('an instructor sets a deadline and one student-specific extension through t
       .getByLabel('Title', { exact: true })
       .fill('Synthetic essay 1');
     await createForm
-      .getByLabel('Instructions (plain text)')
+      .getByLabel('Instructions, plain text')
       .fill('Answer both questions in plain text.');
     await createForm
-      .getByLabel('Deadline, wall clock in the zone below')
+      .getByLabel('Deadline, in the time zone below')
       .fill('2027-06-30T23:59');
     await createForm
-      .getByLabel('IANA time zone for display')
+      .getByLabel('Time zone, such as Europe/Berlin')
       .fill('Europe/Berlin');
     await createForm.getByLabel('Maximum score').fill('100');
     await createForm.getByRole('button', { name: 'Create assignment' }).click();
-    await expect(
-      page.getByText('Assignment created with its audit record'),
-    ).toBeVisible();
+    await expect(page.getByText('Assignment created')).toBeVisible();
 
     const created = await (
       await context.request.get('/api/assignments/managed')
@@ -259,7 +258,7 @@ test('an instructor sets a deadline and one student-specific extension through t
       ),
     ).toBeVisible();
     await expect(
-      studentPage.getByRole('heading', { name: 'Assignments you may manage' }),
+      studentPage.getByRole('heading', { name: 'Assignments you manage' }),
     ).toHaveCount(0);
 
     // A student cannot author, edit or extend - not even for themselves.
@@ -305,10 +304,10 @@ test('an instructor sets a deadline and one student-specific extension through t
       label: 'Synthetic Assignment Student',
     });
     await extensionForm
-      .getByLabel('New deadline, wall clock in the zone below')
+      .getByLabel('New deadline, in the time zone below')
       .fill('2027-07-07T23:59');
     await extensionForm
-      .getByLabel('IANA time zone for display')
+      .getByLabel('Time zone, such as Europe/Berlin')
       .fill('Africa/Cairo');
     await extensionForm
       .getByLabel('Reason')
@@ -387,7 +386,7 @@ test('an instructor sets a deadline and one student-specific extension through t
     await editForm.getByLabel('Maximum score').fill('80');
     await editForm.getByRole('button', { name: 'Save assignment' }).click();
     await expect(
-      page.getByText('Assignment updated. Eligibility-affecting changes'),
+      page.getByText('Assignment updated. If the change affects'),
     ).toBeVisible();
     const rescored = await (
       await context.request.get(`/api/assignments/${assignment.id}`)
@@ -424,7 +423,7 @@ test('an instructor sets a deadline and one student-specific extension through t
 
     await page.reload();
     await expect(
-      page.getByText('A result has been published: the maximum score'),
+      page.getByText('A result has been published, so the maximum score'),
     ).toBeVisible();
     await expect(
       page.getByRole('button', {

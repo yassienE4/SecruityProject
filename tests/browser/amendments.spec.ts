@@ -296,15 +296,15 @@ test('one person proposes an exact correction, a different person approves it, a
       .click();
     await row.getByLabel('Score (0 to 100)').fill('72');
     await row
-      .getByLabel('Feedback (plain text, shown as written)')
+      .getByLabel('Feedback, shown as written')
       .fill('Clear method; the discussion of limitations is thin.');
     await row.getByRole('button', { name: 'Save draft' }).click();
     await expect(
-      instructorPage.getByText(/Draft saved against the current eligibility/),
+      instructorPage.getByText(/Draft saved for the selected attempt/),
     ).toBeVisible();
     await row.getByRole('button', { name: 'Sign off this draft' }).click();
     await expect(
-      instructorPage.getByText(/Draft signed off over this exact content/),
+      instructorPage.getByText(/Draft signed off as shown/),
     ).toBeVisible();
     // SRS M03-03: the independent approval is recorded at the database seam
     // here; the approver journey itself is proven in publications.spec.ts.
@@ -338,7 +338,7 @@ test('one person proposes an exact correction, a different person approves it, a
     });
     await expect(panel).toBeVisible();
     await expect(panel).toContainText(
-      'Published revision 1 stands at 72 of 100 and cannot be edited.',
+      'Published revision 1 stands at 72 of 100 and nobody can edit it.',
     );
     // The proposal form carries `method="post"`: a native submit before React
     // attaches can never put the payload in the URL, browser history or a
@@ -351,15 +351,15 @@ test('one person proposes an exact correction, a different person approves it, a
     ).toBe('post');
     await panel.getByLabel('Proposed score (0 to 100)').fill('85');
     await panel
-      .getByLabel('Proposed feedback (plain text, shown exactly as written)')
+      .getByLabel('Proposed feedback, shown exactly as written')
       .fill('Awarded the upper band: the second answer did apply the rubric.');
     await panel
-      .getByLabel('Reason for the correction (at least ten characters)')
+      .getByLabel('Reason for the correction, at least 10 characters')
       .fill('The second answer was marked against the wrong rubric band.');
     await panel.getByRole('button', { name: 'Propose correction' }).click();
     await expect(
       instructorPage.getByText(
-        /Correction proposed against exactly the published revision you read/,
+        /Correction proposed for the published revision shown/,
       ),
     ).toBeVisible();
 
@@ -385,7 +385,7 @@ test('one person proposes an exact correction, a different person approves it, a
       'You proposed this request, so you cannot decide it.',
     );
     await expect(
-      ownArticle.getByRole('button', { name: 'Approve exact request' }),
+      ownArticle.getByRole('button', { name: 'Approve request' }),
     ).toBeDisabled();
 
     // The reviewer is a different person holding a different action. They read
@@ -407,12 +407,14 @@ test('one person proposes an exact correction, a different person approves it, a
     );
     await expect(pending).toContainText('proposed score 85');
     const approve = pending.getByRole('button', {
-      name: 'Approve exact request',
+      name: 'Approve request',
     });
     await expect(approve).toBeEnabled();
     await approve.click();
     await expect(
-      reviewerPage.getByText(/Correction approved\. The proposed attempt/),
+      reviewerPage.getByText(
+        /Correction approved\. Aegis published the proposed attempt/,
+      ),
     ).toBeVisible();
     await expect(pending).toContainText('APPROVED · revision 1 → 2');
 

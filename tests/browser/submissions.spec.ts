@@ -124,7 +124,7 @@ test('a student submits a PDF through the real Next to Nest path while an instru
     });
     await expect(article).toBeVisible();
     await expect(article).toContainText(
-      /Clean — usable when it is the latest timely clean attempt|Rejected by the scanner|Scan error/,
+      /Clean, counts if it is your latest clean on-time attempt|Rejected by the scanner|Scan error/,
       { timeout: 180000 },
     );
     return article;
@@ -229,7 +229,8 @@ test('a student submits a PDF through the real Next to Nest path while an instru
     await page.goto('/submissions');
     await expect(
       page.getByRole('heading', {
-        name: 'Submission attempts and eligibility',
+        name: 'Submissions',
+        level: 1,
         exact: true,
       }),
     ).toBeVisible();
@@ -248,12 +249,10 @@ test('a student submits a PDF through the real Next to Nest path while an instru
     await expect(article).toContainText('Effective deadline:');
     await expect(article).toContainText('Europe/Berlin');
     await expect(article).toContainText(
-      "Only the server's receipt time of a completed upload decides timeliness.",
+      'An upload is on time if the server receives all of it before then.',
     );
     await expect(article).toContainText('No attempt received yet.');
-    await expect(article).toContainText(
-      'No timely clean attempt is selected yet.',
-    );
+    await expect(article).toContainText('No clean on-time attempt yet.');
 
     // A clean upload is accepted as a *pending* attempt: the UI must not imply it
     // is usable or downloadable before the real scan decides.
@@ -264,12 +263,14 @@ test('a student submits a PDF through the real Next to Nest path while an instru
       page.getByText(/Attempt 1 received by the server and quarantined/),
     ).toBeVisible();
     await expect(
-      page.getByText(/not usable for assessment before a clean verdict/),
+      page.getByText(
+        /nobody can mark or download it until the scan finds it clean/,
+      ),
     ).toBeVisible();
 
     const settledArticle = await settled(page, 'Synthetic assessed report');
     await expect(settledArticle).toContainText(
-      'Clean — usable when it is the latest timely clean attempt',
+      'Clean, counts if it is your latest clean on-time attempt',
     );
     await expect(settledArticle).toContainText(
       'Selected for assessment: attempt 1.',
@@ -303,7 +304,7 @@ test('a student submits a PDF through the real Next to Nest path while an instru
     await instructorPage.goto('/submissions');
     await expect(
       instructorPage.getByRole('heading', {
-        name: 'Attempts you may inspect',
+        name: 'Student attempts',
         exact: true,
       }),
     ).toBeVisible();
@@ -317,7 +318,7 @@ test('a student submits a PDF through the real Next to Nest path while an instru
       'Selected for assessment: attempt 1.',
     );
     await expect(inspected).toContainText(
-      'No timely attempt is still scanning, so publication is not held by a pending scan.',
+      'No on-time attempt is still being scanned.',
     );
     // The inspection view names the settled attempt and offers the bytes only
     // through the separate private-file route. The link itself grants nothing:

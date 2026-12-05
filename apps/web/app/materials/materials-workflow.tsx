@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { AccountFeedback, type Feedback } from '../account-feedback';
 import { accountRequest, formRequest } from '../account-request';
+import { Arabic } from '../language';
 
 type Material = {
   id: string;
@@ -47,10 +48,10 @@ type UploadPage = { items: Upload[] };
  * not a resubmission and error is not a pass.
  */
 const uploadLabels: Record<Upload['status'], string> = {
-  PENDING: 'Pending scan — not publishable',
-  CLEAN: 'Clean — may be published',
-  REJECTED: 'Rejected by the scanner — never publishable',
-  ERROR: 'Scan error — failed closed, not publishable',
+  PENDING: 'Waiting for the virus scan, not publishable',
+  CLEAN: 'Clean, may be published',
+  REJECTED: 'Rejected by the scanner, never publishable',
+  ERROR: 'Scan error, not publishable',
 };
 
 function instant(value: string | null) {
@@ -140,7 +141,7 @@ export function MaterialsWorkflow() {
         setFeedback({
           kind: 'error',
           message:
-            'Materials unavailable. Sign in with MFA and a current enrollment or teaching duty for the offering, then refresh. Nothing is shown when authorization cannot be established.',
+            'Materials unavailable. You need to take or teach the course. Sign in, then refresh.',
         });
       })
       .finally(() => {
@@ -180,7 +181,7 @@ export function MaterialsWorkflow() {
       setFeedback({
         kind: 'error',
         message:
-          'Change rejected. Your current authority, membership, offering state, scan verdict or version may have changed, or the attempt was not permitted. Refresh before retrying; no success is assumed.',
+          'Change rejected. Your permission, the course, the scan result or the material changed, or you cannot make this change. Refresh the page, then try again.',
       });
     } finally {
       submitting.current = false;
@@ -227,8 +228,8 @@ export function MaterialsWorkflow() {
             kind: 'error',
             message:
               status === 413
-                ? 'Refused: the upload exceeds the documented 20 MiB file bound or the multipart envelope.'
-                : 'Upload refused. Authority, duty or format may not permit this file, and no success is assumed.',
+                ? 'Refused. The file is larger than 20 MiB.'
+                : 'Upload refused. You cannot upload to this course, or the file is not a PDF.',
           });
           return;
         }
@@ -245,14 +246,14 @@ export function MaterialsWorkflow() {
         setFeedback({
           kind: 'success',
           message:
-            'Upload quarantined and a draft created. The draft stays unpublished until the scanner returns a clean verdict and you publish it.',
+            'Upload quarantined and a draft created. You can publish the draft once the virus scan finds the file clean.',
         });
       })
       .catch(() => {
         setFeedback({
           kind: 'error',
           message:
-            'Upload or draft creation was not confirmed. Refresh before retrying; no accepted file is assumed.',
+            'The server did not confirm the upload. Refresh the page to see whether it arrived before you try again.',
         });
       })
       .finally(() => {
@@ -267,7 +268,7 @@ export function MaterialsWorkflow() {
         accountRequest(`/api/materials/${material.id}/publish`, {
           expectedVersion: String(material.version),
         }),
-      `Published “${material.title}” to currently eligible readers.`,
+      `Published “${material.title}” to the course.`,
     );
   }
 
@@ -277,7 +278,7 @@ export function MaterialsWorkflow() {
         accountRequest(`/api/materials/${material.id}/retire`, {
           expectedVersion: String(material.version),
         }),
-      `Retired “${material.title}”. Readers lose access immediately; the record and its audit history are retained.`,
+      `Retired “${material.title}”. Readers lose access at once. The record and its audit history stay.`,
     );
   }
 
@@ -286,7 +287,7 @@ export function MaterialsWorkflow() {
   return (
     <div aria-busy={busy || loading}>
       <AccountFeedback feedback={feedback} />
-      {loading && <p role="status">Loading your current material access…</p>}
+      {loading && <p role="status">Loading materials…</p>}
       <button
         type="button"
         disabled={busy || loading}
@@ -296,26 +297,21 @@ export function MaterialsWorkflow() {
       </button>
       {denied && !loading && (
         <p>
-          Material access could not be established.{' '}
-          <Link href="/sign-in">Sign in with MFA</Link>
+          Materials unavailable. <Link href="/sign-in">Sign in</Link>
         </p>
       )}
 
       <h2>Your materials</h2>
       <p>
-        Published materials of offerings you are currently a member of. Only a
-        material that is published and currently clean is offered for download;
-        a retired material and one whose stored PDF is no longer clean are
-        absent or download-disabled here and refused by the backend.
+        Published materials for the courses you take or teach. You can download
+        a material while it is published and its file is clean.
       </p>
-      <p lang="ar" dir="rtl">
-        المواد المنشورة للعروض الدراسية التي أنت عضو فيها حاليًا. لا يُعرض
-        للتنزيل إلا ما كان منشورًا وسليمًا في الوقت الحالي؛ المادة المسحوبة أو
-        التي لم يعد ملفها سليمًا لا تظهر أو يُعطَّل تنزيلها، ويرفضها الخادم
-        أيضًا.
-      </p>
+      <Arabic>
+        المواد المنشورة للمقررات التي تدرسها أو تدرّسها. يمكنك تنزيل المادة ما
+        دامت منشورة وملفها سليمًا.
+      </Arabic>
       {page && !page.items.length && (
-        <p>No material is currently published for your offerings.</p>
+        <p>Your courses have no published materials yet.</p>
       )}
       {page && page.items.length > 0 && (
         <ul aria-label="Published teaching materials">
@@ -337,8 +333,8 @@ export function MaterialsWorkflow() {
                   </a>
                 ) : (
                   <p>
-                    No download is offered for this material. Bytes are served
-                    only for a published material whose stored PDF is clean now.
+                    You cannot download this material, because its file is not
+                    clean.
                   </p>
                 )}
               </article>
@@ -346,34 +342,23 @@ export function MaterialsWorkflow() {
           ))}
         </ul>
       )}
-      {page?.next && (
-        <p>
-          More materials are published than fit on this page. Use the API cursor
-          to continue; the cursor never widens your scope.
-        </p>
-      )}
+      {page?.next && <p>There are more materials than this page shows.</p>}
 
       <h2>Manage materials</h2>
       <p>
-        Only staff holding a current material action in this offering and a live
-        teaching or content duty can upload, publish or retire here. Uploading
-        creates a draft over one quarantined PDF; publishing is a separate
-        reviewed step that refuses anything the scanner has not marked clean.
-        Archived offerings are read-only for new material but still allow
-        retirement.
+        Staff who teach or create content for a course can upload, publish and
+        retire its materials. Uploading creates an unpublished draft. You can
+        publish it once the virus scan finds the file clean. Archived courses
+        accept no new materials, but you can still retire old ones.
       </p>
-      <p lang="ar" dir="rtl">
-        لا يمكن للموظفين الذين يملكون صلاحية مادة سارية في هذا العرض ولديهم مهمة
-        تعليمية أو محتوى سارية فقط الرفع أو النشر أو السحب هنا. الرفع ينشئ مسودة
-        مرتبطة بملف PDF محجوز، والنشر خطوة منفصلة ترفض أي ملف لم يمنحه الفاحص
-        حالة سليمة. العروض المؤرشفة للقراءة فقط ولا تقبل مواد جديدة، لكنها تسمح
-        بالسحب.
-      </p>
+      <Arabic>
+        يستطيع الموظفون الذين يدرّسون المقرر أو يعدّون محتواه رفع المواد ونشرها
+        وسحبها. الرفع ينشئ مسودة غير منشورة، ويمكن نشرها بعد أن يجد الفحص الملف
+        سليمًا. المقررات المؤرشفة لا تقبل مواد جديدة، لكن يمكن سحب المواد
+        القديمة.
+      </Arabic>
       {managed && !managed.items.length && (
-        <p>
-          You have no current material authority in any offering you teach or
-          support.
-        </p>
+        <p>You cannot manage materials in any course.</p>
       )}
       {managed && managed.items.length > 0 && (
         <ul aria-label="Materials you can author">
@@ -381,7 +366,7 @@ export function MaterialsWorkflow() {
             <li key={material.id}>
               <article aria-label={`Managed material ${material.title}`}>
                 <h3>
-                  {material.title} — {material.status}
+                  {material.title} · {material.status}
                 </h3>
                 <p>
                   {material.fileName} · {mebibytes(material.byteSize)}
@@ -406,8 +391,8 @@ export function MaterialsWorkflow() {
                 )}
                 {material.status === 'RETIRED' && (
                   <p>
-                    Retired. The record, its file link and its audit history are
-                    retained; only reader access is withdrawn.
+                    Retired. Readers can no longer see it. The record and its
+                    audit history stay.
                   </p>
                 )}
               </article>
@@ -419,24 +404,22 @@ export function MaterialsWorkflow() {
       <h2>Upload a PDF and draft a material</h2>
       <p>
         Accepted type: {limits?.accepted ?? 'application/pdf'}
-        {limits ? `, at most ${mebibytes(limits.maxPdfBytes)}` : ''}. The stored
-        name is random and exclusive; the declared name is display metadata and
-        path separators or a non-PDF extension are refused rather than repaired.
+        {limits ? `, at most ${mebibytes(limits.maxPdfBytes)}` : ''}. Aegis
+        stores the file under a random name. Names with slashes or without .pdf
+        are refused.
       </p>
-      <p lang="ar" dir="rtl">
+      <Arabic>
         النوع المقبول: {limits?.accepted ?? 'application/pdf'}
-        {limits ? ` وبحد أقصى ${mebibytes(limits.maxPdfBytes)}` : ''}. الاسم
-        المخزَّن عشوائي وحصري، والاسم المعلن بيانات عرض فقط، وتُرفض الفواصل
-        والامتدادات غير الخاصة بـ PDF بدل إصلاحها.
-      </p>
+        {limits ? ` وبحد أقصى ${mebibytes(limits.maxPdfBytes)}` : ''}. يُخزَّن
+        الملف باسم عشوائي، وتُرفض الأسماء التي تحتوي على شرطة مائلة أو لا تنتهي
+        بـ ‎.pdf.
+      </Arabic>
       {offerable.length === 0 ? (
-        <p>
-          No offering you currently teach or support can accept a new material.
-        </p>
+        <p>None of your courses can accept a new material.</p>
       ) : (
         <form onSubmit={uploadDraft}>
           <fieldset disabled={busy}>
-            <legend>Upload for an offering you teach or support</legend>
+            <legend>Upload for a course you teach</legend>
             <label htmlFor="material-offering">Offering</label>
             <select
               id="material-offering"
@@ -469,8 +452,8 @@ export function MaterialsWorkflow() {
               aria-describedby="material-file-help"
             />
             <p id="material-file-help">
-              Exactly one PDF, at most 20&nbsp;MiB. Nothing is executed,
-              converted or extracted.
+              One PDF, at most 20&nbsp;MiB. Aegis never runs, converts or
+              unpacks the file.
             </p>
             <button type="submit">Upload and create draft</button>
           </fieldset>
@@ -505,10 +488,7 @@ export function MaterialsWorkflow() {
                   <p>Failure reason: {upload.failureReason}</p>
                 )}
                 {upload.status !== 'CLEAN' && (
-                  <p>
-                    This receipt can never be published and no download is
-                    offered for it.
-                  </p>
+                  <p>This file can never be published or downloaded.</p>
                 )}
               </article>
             </li>

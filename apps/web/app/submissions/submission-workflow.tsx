@@ -112,10 +112,10 @@ interface SubmissionLimits {
  * rejected is never selected, and an error fails closed.
  */
 const scanLabels: Record<ScanState, string> = {
-  PENDING: 'Pending scan — not usable yet',
-  CLEAN: 'Clean — usable when it is the latest timely clean attempt',
-  REJECTED: 'Rejected by the scanner — never selected, never downloadable',
-  ERROR: 'Scan error — failed closed until a retry reaches a clean verdict',
+  PENDING: 'Waiting for the virus scan, not usable yet',
+  CLEAN: 'Clean, counts if it is your latest clean on-time attempt',
+  REJECTED: 'Rejected by the scanner, never marked or downloadable',
+  ERROR: 'Scan error, blocked until a new scan finds it clean',
 };
 
 function mebibytes(bytes: number) {
@@ -153,8 +153,8 @@ function AttemptHistory({ attempts }: { attempts: AttemptRow[] }) {
             <p>{attempt.originalFilename}</p>
           ) : (
             <p>
-              {attempt.originalFilename} — late, so it cannot be selected even
-              if its scan becomes clean.
+              {attempt.originalFilename} , late, so it cannot be marked even if
+              its scan is clean.
             </p>
           )}
           {attempt.available && attempt.scanState === 'CLEAN' && (
@@ -183,28 +183,27 @@ function Selection({ row }: { row: Assessment }) {
       <p>
         {row.eligibleAttemptId
           ? `Selected for assessment: attempt ${row.eligibleAttemptNumber}.`
-          : 'No timely clean attempt is selected yet.'}
+          : 'No clean on-time attempt yet.'}
       </p>
       {row.aLaterAttemptIsNotEligible && (
         <p>
-          A later attempt exists that is not usable, so the earlier clean
-          attempt is still the selected one. A later pending, rejected or
-          errored attempt never erases or downgrades it.
+          A later attempt is pending or failed its scan, so the earlier clean
+          attempt still counts.
         </p>
       )}
       {row.lateAttempts > 0 && (
         <p>
           {row.lateAttempts} attempt{row.lateAttempts === 1 ? '' : 's'} arrived
-          after the effective deadline and cannot be selected. A rejection never
-          creates an extension.
+          after the deadline and cannot be marked. A rejected file does not give
+          you extra time.
         </p>
       )}
       {row.publicationHeld && (
         <p>
-          Publication is held: attempt{' '}
+          Results are on hold: attempt{' '}
           {row.heldBy.map((held) => held.attemptNumber).join(', ')} arrived on
-          time but its scan has not resolved. A result is published only after
-          the effective deadline and after every relevant timely scan resolves.
+          time but its scan has not finished. Results are published only after
+          the deadline and after every on-time scan finishes.
         </p>
       )}
     </>
@@ -265,7 +264,7 @@ export function SubmissionWorkflow() {
           setFeedback({
             kind: 'error',
             message:
-              'Submission history unavailable. Sign in with MFA and a current enrollment or marking grant in this offering, then refresh. Nothing is assumed until the backend answers.',
+              'Submissions unavailable. You need to take or mark the course. Sign in, then refresh.',
           });
       })
       .finally(() => {
@@ -337,7 +336,7 @@ export function SubmissionWorkflow() {
               : 'the new attempt';
           setFeedback({
             kind: 'success',
-            message: `Attempt ${number} received by the server and quarantined. It stays pending until the real ClamAV scan decides, it is not usable for assessment before a clean verdict, and it is not downloadable before then. The receipt time is the server's, not your clock.`,
+            message: `Attempt ${number} received by the server and quarantined. It waits for the virus scan, and nobody can mark or download it until the scan finds it clean. The receipt time comes from the server, not your clock.`,
           });
           return;
         }
@@ -345,8 +344,8 @@ export function SubmissionWorkflow() {
           kind: 'error',
           message:
             status === 413
-              ? 'Refused: the upload exceeds the documented 20 MiB file bound or the multipart envelope.'
-              : 'Submission refused. Authority, enrollment, the offering state or the file format may not permit this attempt, and no success is assumed.',
+              ? 'Refused. The file is larger than 20 MiB.'
+              : 'Submission refused. You are not enrolled, the course is closed, or the file is not a PDF.',
         });
       })
       .catch(() => {
@@ -354,7 +353,7 @@ export function SubmissionWorkflow() {
         setFeedback({
           kind: 'error',
           message:
-            'Submission failed before a receipt was confirmed. Refresh before retrying; no attempt is assumed stored.',
+            'Submission failed before the server confirmed it. Refresh the page to see whether it arrived before you try again.',
         });
       })
       .finally(() => {
@@ -366,7 +365,7 @@ export function SubmissionWorkflow() {
   return (
     <div aria-busy={busy || loading}>
       <AccountFeedback feedback={feedback} />
-      {loading && <p role="status">Loading current submission state…</p>}
+      {loading && <p role="status">Loading submissions…</p>}
       <button
         type="button"
         disabled={busy || loading}
@@ -378,17 +377,17 @@ export function SubmissionWorkflow() {
             .catch(() =>
               setFeedback({
                 kind: 'error',
-                message: 'Refresh failed. Sign in with MFA and try again.',
+                message: 'Refresh failed. Sign in, then try again.',
               }),
             )
             .finally(() => setLoading(false));
         }}
       >
-        Refresh attempts and scan states
+        Refresh attempts
       </button>
       {!mine && !marking && !loading && (
         <p>
-          <Link href="/sign-in">Sign in with MFA</Link>
+          <Link href="/sign-in">Sign in</Link>
         </p>
       )}
 
@@ -396,14 +395,14 @@ export function SubmissionWorkflow() {
         <>
           <h2>My assignments and attempts</h2>
           <p>{mine.scanRequirement}</p>
-          {!mine.items.length && <p>No assignment is currently open to you.</p>}
+          {!mine.items.length && <p>You have no open assignments.</p>}
           <ul aria-label="My assignments and attempts">
             {mine.items.map((row) => (
               <li key={row.id}>
                 <article aria-label={`Assignment ${row.title}`}>
                   <h3>{row.title}</h3>
                   <p>
-                    {offeringLabel(row)} — {row.termCode}
+                    {offeringLabel(row)} · {row.termCode}
                   </p>
                   <p>
                     <strong>Effective deadline:</strong>{' '}
@@ -417,13 +416,13 @@ export function SubmissionWorkflow() {
                       This is your individually extended deadline. The
                       assignment deadline was{' '}
                       <time dateTime={row.dueAt}>{row.dueDisplay}</time>. A
-                      rejected upload never changes it.
+                      rejected upload does not change it.
                     </p>
                   ) : (
                     <p>
-                      This is the assignment deadline, shown in the time zone
-                      named above. Only the server&apos;s receipt time of a
-                      completed upload decides timeliness.
+                      This is the assignment deadline, in the time zone shown.
+                      An upload is on time if the server receives all of it
+                      before then.
                     </p>
                   )}
                   <p>
@@ -452,8 +451,9 @@ export function SubmissionWorkflow() {
                         {limits
                           ? `, at most ${mebibytes(limits.maxPdfBytes)}`
                           : ', at most 20 MiB'}
-                        . A new attempt never deletes an earlier one: the latest
-                        timely clean attempt is the one assessment uses.
+                        . A new attempt never deletes an earlier one. Your
+                        latest clean on-time attempt is the one that gets
+                        marked.
                       </p>
                       <button type="submit">Upload and queue a scan</button>
                     </fieldset>
@@ -467,37 +467,34 @@ export function SubmissionWorkflow() {
 
       {marking && !marking.manageable && (
         <p>
-          No offering is inspectable from your current authority. Staff
-          inspection needs the exact marking grant and a live teaching duty in
-          the same delivery.
+          You have no courses to inspect. You need a marking role and a teaching
+          duty in the course.
         </p>
       )}
 
       {marking?.manageable && (
         <>
-          <h2>Attempts you may inspect</h2>
+          <h2>Student attempts</h2>
           <p>{marking.inspectionRequirement}</p>
-          {!marking.items.length && (
-            <p>No assignment with attempts in a delivery you may inspect.</p>
-          )}
+          {!marking.items.length && <p>No attempts in your courses yet.</p>}
           <ul aria-label="Inspected assignments">
             {marking.items.map((row) => (
               <li key={row.id}>
                 <article aria-label={`Inspect ${row.title}`}>
                   <h3>{row.title}</h3>
                   <p>
-                    {offeringLabel(row)} — {row.termCode}
+                    {offeringLabel(row)} · {row.termCode}
                   </p>
                   <p>
                     <strong>Deadline:</strong>{' '}
                     <time dateTime={row.dueAt}>{row.dueDisplay}</time> (
-                    {row.dueTimeZone}) · <strong>Eligibility version:</strong>{' '}
+                    {row.dueTimeZone}) · <strong>Eligibility revision:</strong>{' '}
                     {row.eligibilityVersion}
                   </p>
                   <p>
                     {row.publicationHeld
-                      ? 'Publication of a result is held until the listed timely attempts resolve their scan.'
-                      : 'No timely attempt is still scanning, so publication is not held by a pending scan.'}
+                      ? 'Results are on hold until the scans of these on-time attempts finish.'
+                      : 'No on-time attempt is still being scanned.'}
                   </p>
                   {!row.students.length && (
                     <p>No attempt received on this assignment.</p>

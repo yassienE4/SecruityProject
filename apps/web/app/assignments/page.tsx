@@ -1,37 +1,50 @@
+import type { Metadata } from 'next';
 import { AccountShell } from '../account-shell';
+import { Arabic } from '../language';
 import { AssignmentWorkflow } from './assignment-workflow';
+
+export const metadata: Metadata = { title: 'Assignments · Aegis LMS' };
 
 export default function AssignmentsPage() {
   return (
-    <AccountShell title="Assignments and individual extensions">
-      <p>
-        Synthetic fixtures only. Teachers set up, read and edit one assignment
-        of one term-specific offering, and record a constrained deadline
-        extension for one named student. The Nest API is the only authority:
-        every change is checked against the exact offering, the live teaching
-        duty and the exact grant, validated against a bounded schema, and
-        written with a mandatory audit record in the same transaction.
-      </p>
-      <p lang="ar" dir="rtl">
-        بيانات اصطناعية فقط. يضبط المدرّسون مهمة دراسية واحدة لعرض دراسي محدد
-        ويقرؤونها ويعدّلونها، ويسجّلون تمديدًا محدودًا لموعد التسليم لطالب معيّن
-        بالاسم. الخادم هو المرجع الوحيد للصلاحيات: يُفحص كل تغيير مقابل العرض
-        ومهمة التدريس وصلاحية محددة، ويُتحقق من صحته وحدوده، ويُسجَّل تدقيق
-        إلزامي في المعاملة نفسها.
-      </p>
-      <p>
-        A deadline is stored as a UTC instant with an explicit IANA time zone
-        for display, so it is never read as server-local time. A
-        student-specific extension replaces only that student&apos;s effective
-        deadline; it never moves the deadline of the whole offering. Students
-        see only their own assignments and their own effective deadline.
-      </p>
-      <p>
-        Before the first published result, the maximum score and the deadline
-        may still be corrected. Once a result exists they are frozen: an
-        ordinary edit cannot reinterpret a published mark, and only a later
-        approved amendment flow may change it.
-      </p>
+    <AccountShell
+      title="Assignments"
+      intro={
+        <>
+          <p>
+            See your assignments and your deadline for each. Teaching staff
+            create and edit assignments and give one student an extension.
+          </p>
+          <Arabic>
+            اطّلع على مهامك وموعد تسليم كل منها. ينشئ المدرّسون المهام
+            ويعدّلونها ويمنحون طالبًا واحدًا تمديدًا.
+          </Arabic>
+        </>
+      }
+      about={
+        <>
+          <p>
+            Each deadline is shown in the time zone of its course. An extension
+            changes the deadline for that one student only. Students see only
+            their own assignments and deadlines.
+          </p>
+          <p>
+            Staff can correct the maximum score and the deadline until the first
+            result is published. After that both are fixed, and only an approved
+            correction can change a published mark.
+          </p>
+          <p>
+            The server checks your teaching duty for the course on every change
+            and records each change in the audit log.
+          </p>
+          <Arabic>
+            يظهر كل موعد بالمنطقة الزمنية للمقرر، والتمديد يغيّر موعد طالب واحد
+            فقط. يمكن تصحيح الدرجة القصوى والموعد حتى نشر أول نتيجة، وبعدها
+            يُثبَّتان.
+          </Arabic>
+        </>
+      }
+    >
       <AssignmentWorkflow />
     </AccountShell>
   );

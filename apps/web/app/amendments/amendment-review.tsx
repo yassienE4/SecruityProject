@@ -96,7 +96,7 @@ export function AmendmentReviewWorkflow() {
           setFeedback({
             kind: 'error',
             message:
-              'Corrections unavailable. Sign in with MFA and current amendment authority, then refresh. Nothing is assumed until the backend answers.',
+              'Corrections unavailable. You need permission to request or decide corrections. Sign in, then refresh.',
           });
       })
       .finally(() => {
@@ -122,14 +122,14 @@ export function AmendmentReviewWorkflow() {
         kind: 'success',
         message:
           decision === 'APPROVE'
-            ? 'Correction approved. The proposed attempt, score and feedback were appended as the next immutable published revision, the frozen denominator is unchanged, and the audit record committed with it.'
-            : 'Correction rejected. Nothing was published: the student’s published mark is unchanged and the request stays as the reasoned record of the rejection.',
+            ? 'Correction approved. Aegis published the proposed attempt, score and feedback as the next revision. The maximum score is unchanged, and the audit log recorded the decision.'
+            : "Correction rejected. Nothing was published. The student's mark is unchanged, and the request stays on record with its reason.",
       });
     } catch {
       setFeedback({
         kind: 'error',
         message:
-          'Decision rejected. Your authority, the independence rule, the expiry, the posted version or the revision this request corrects may have changed, or your MFA sign-in may be more than five minutes old: deciding a correction needs a recent sign-in. Sign in again or refresh before retrying; no success is assumed.',
+          'Decision refused. The request changed, expired or was decided, your permission changed, or you are not independent of it. Deciding a correction also needs a sign-in less than 5 minutes old. Refresh the page or sign in again, then try again.',
       });
       await load().catch(() => undefined);
     } finally {
@@ -141,7 +141,7 @@ export function AmendmentReviewWorkflow() {
   return (
     <div aria-busy={busy || loading}>
       <AccountFeedback feedback={feedback} />
-      {loading && <p role="status">Loading current correction requests…</p>}
+      {loading && <p role="status">Loading correction requests…</p>}
       <button
         type="button"
         disabled={busy || loading}
@@ -152,7 +152,7 @@ export function AmendmentReviewWorkflow() {
             .catch(() =>
               setFeedback({
                 kind: 'error',
-                message: 'Refresh failed. Sign in with MFA and try again.',
+                message: 'Refresh failed. Sign in, then try again.',
               }),
             )
             .finally(() => setLoading(false));
@@ -163,25 +163,23 @@ export function AmendmentReviewWorkflow() {
       {!listing && !loading && (
         <>
           <p>
-            No correction request is readable from your current authority. A
-            request is readable by the person who made it and by a person who
-            currently holds the approval action with a live teaching duty in the
-            same delivery.
+            You have no correction requests to read. You can read a request if
+            you made it, or if you can approve corrections and teach the course.
           </p>
           <p>
-            <Link href="/sign-in">Sign in with MFA</Link>
+            <Link href="/sign-in">Sign in</Link>
           </p>
         </>
       )}
 
       {listing && (
         <>
-          <h2>Correction requests you may read</h2>
+          <h2>Correction requests</h2>
           <p>{listing.requirement}</p>
           {listing.pendingReview && (
             <p role="status">
-              At least one pending request is yours to decide. Each decision
-              applies to exactly the version shown.
+              At least one request is waiting for your decision. Each decision
+              applies to the exact revision shown.
             </p>
           )}
           {!listing.items.length && <p>No correction request to read.</p>}
@@ -197,21 +195,21 @@ export function AmendmentReviewWorkflow() {
                     >
                       <fieldset disabled={!hydrated || busy}>
                         <legend>
-                          Decide this exact request at version {item.version}
+                          Decide this request at revision {item.version}
                         </legend>
                         <button
                           type="button"
                           disabled={!item.canApprove}
                           onClick={() => decide(item, 'APPROVE')}
                         >
-                          Approve exact request
+                          Approve request
                         </button>
                         <button
                           type="button"
                           disabled={!item.canReject}
                           onClick={() => decide(item, 'REJECT')}
                         >
-                          Reject exact request
+                          Reject request
                         </button>
                       </fieldset>
                     </AmendmentBlockers>
@@ -221,10 +219,7 @@ export function AmendmentReviewWorkflow() {
             ))}
           </ul>
           {listing.truncated && (
-            <p>
-              More requests exist than are shown here. Narrow the listing rather
-              than assuming the rest.
-            </p>
+            <p>There are more requests than this page shows.</p>
           )}
         </>
       )}

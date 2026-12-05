@@ -186,7 +186,7 @@ test('assisted recovery stays restricted until fresh MFA and privileged recovery
     );
     // Ordinary recovery is approved at recording and enters the restricted state.
     await expect(
-      page.getByRole('heading', { name: 'APPROVED — ordinary', exact: true }),
+      page.getByRole('heading', { name: 'APPROVED · ordinary', exact: true }),
     ).toBeVisible();
 
     // The recovering user's existing browser session is already dead.
@@ -268,7 +268,7 @@ test('assisted recovery stays restricted until fresh MFA and privileged recovery
     );
     await page
       .getByRole('button', {
-        name: 'Refresh current authority and recovery queue',
+        name: 'Refresh recovery requests',
       })
       .click();
     await recordRecovery(page, privileged.email, 'IN_PERSON', 'IN_PERSON_DESK');
@@ -276,7 +276,7 @@ test('assisted recovery stays restricted until fresh MFA and privileged recovery
     // that decision rather than being released by the officer who recorded it.
     await expect(
       page.getByRole('heading', {
-        name: 'PENDING_APPROVAL — privileged',
+        name: 'PENDING_APPROVAL · privileged',
         exact: true,
       }),
     ).toBeVisible();
@@ -301,7 +301,7 @@ test('assisted recovery stays restricted until fresh MFA and privileged recovery
     );
     await page
       .getByRole('button', {
-        name: 'Refresh current authority and recovery queue',
+        name: 'Refresh recovery requests',
       })
       .click();
     const ownCard = page.getByRole('article', {
@@ -309,9 +309,7 @@ test('assisted recovery stays restricted until fresh MFA and privileged recovery
       exact: true,
     });
     await expect(ownCard).toBeVisible();
-    await ownCard
-      .getByRole('button', { name: 'Approve exact recovery' })
-      .click();
+    await ownCard.getByRole('button', { name: 'Approve recovery' }).click();
     await expect(
       page.getByText('Request unavailable or rejected.', { exact: false }),
     ).toBeVisible();
@@ -341,10 +339,10 @@ test('assisted recovery stays restricted until fresh MFA and privileged recovery
       exact: true,
     });
     await expect(card).toBeVisible();
-    await card.getByRole('button', { name: 'Approve exact recovery' }).click();
+    await card.getByRole('button', { name: 'Approve recovery' }).click();
     await expect(
       reviewerPage.getByRole('heading', {
-        name: 'APPROVED — privileged',
+        name: 'APPROVED · privileged',
         exact: true,
       }),
     ).toBeVisible();

@@ -98,9 +98,8 @@ export function AmendmentBlockers({
       )}
       {independenceBlockers.length > 0 && (
         <p>
-          A correction must be decided by a person who is neither the requester
-          nor the student. Another account of the same person is not
-          independent.
+          A person who is neither the requester nor the student must decide a
+          correction. A second account of the same person does not count.
         </p>
       )}
       {children}

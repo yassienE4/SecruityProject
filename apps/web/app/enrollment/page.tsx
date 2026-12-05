@@ -1,29 +1,44 @@
+import type { Metadata } from 'next';
 import { AccountShell } from '../account-shell';
+import { Arabic } from '../language';
 import { EnrollmentWorkflow } from './enrollment-workflow';
+
+export const metadata: Metadata = { title: 'Enrollment · Aegis LMS' };
 
 export default function EnrollmentPage() {
   return (
-    <AccountShell title="Enrollment and teaching assignments">
-      <p>
-        Synthetic fixtures only. This page enrolls and withdraws students and
-        assigns or revokes teaching duties on one term-specific offering. The
-        Nest API is the only authority: every change is checked against the
-        exact delegated scope and lifecycle state, validated, bounded and
-        written with a mandatory audit record in the same transaction. Students
-        can never enroll themselves and instructors can never change enrollment.
-      </p>
-      <p lang="ar" dir="rtl">
-        بيانات اصطناعية فقط. تتيح هذه الصفحة تسجيل الطلبة وسحبهم وإسناد مهام
-        التدريس أو إلغاءها في عرض دراسي محدد. الخادم هو المرجع الوحيد للصلاحيات:
-        يُفحص كل تغيير ضمن النطاق المفوَّض بدقة وحسب حالة العرض، ويُسجَّل تدقيق
-        إلزامي في المعاملة نفسها. لا يمكن للطالب تسجيل نفسه ولا للمدرّس تغيير
-        التسجيل.
-      </p>
-      <p>
-        Membership changes take effect on the next protected request, without
-        signing in again. Withdrawal and revocation keep the historical record
-        instead of deleting it.
-      </p>
+    <AccountShell
+      title="Enrollment"
+      intro={
+        <>
+          <p>
+            Enroll students in a course offering, withdraw them, and assign or
+            remove teaching staff.
+          </p>
+          <Arabic>
+            سجّل الطلاب في عرض مقرر أو اسحبهم، وأسند مهام التدريس أو ألغها.
+          </Arabic>
+        </>
+      }
+      about={
+        <>
+          <p>
+            Students cannot enroll themselves, and instructors cannot change
+            enrollment. The server checks your delegated scope on every change
+            and records each change in the audit log.
+          </p>
+          <p>
+            A change applies on the person's next request. They do not need to
+            sign in again. Withdrawing a student or removing a teacher keeps the
+            history.
+          </p>
+          <Arabic>
+            لا يستطيع الطالب تسجيل نفسه ولا المدرّس تغيير التسجيل. يسري التغيير
+            في الطلب التالي للشخص، ويبقى السجل التاريخي محفوظًا.
+          </Arabic>
+        </>
+      }
+    >
       <EnrollmentWorkflow />
     </AccountShell>
   );

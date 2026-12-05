@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { AccountFeedback, type Feedback } from '../account-feedback';
 import { accountRequest } from '../account-request';
 import { useHydrated } from '../use-hydrated';
+import { Arabic } from '../language';
 
 type Announcement = {
   id: string;
@@ -104,7 +105,7 @@ export function AnnouncementWorkflow() {
         setFeedback({
           kind: 'error',
           message:
-            'Announcements unavailable. Sign in with MFA and a current enrollment or teaching duty for the offering, then refresh. Nothing is shown when authorization cannot be established.',
+            'Announcements unavailable. You need to take or teach the course. Sign in, then refresh.',
         });
       })
       .finally(() => {
@@ -128,7 +129,7 @@ export function AnnouncementWorkflow() {
       setFeedback({
         kind: 'error',
         message:
-          'Change rejected. Your current authority, membership, offering state or version may have changed, or the attempt was not permitted. Refresh before retrying; no success is assumed.',
+          'Change rejected. Your permission, the course or the announcement changed, or you cannot make this change. Refresh the page, then try again.',
       });
     } finally {
       submitting.current = false;
@@ -147,7 +148,7 @@ export function AnnouncementWorkflow() {
         body: String(fields.get('body')),
       })) as { id: string };
       setSelectedId(created.id);
-    }, 'Draft created. It is not visible to readers until you publish it.');
+    }, 'Draft created. Readers see it only after you publish it.');
   }
 
   function publish(announcement: Announcement) {
@@ -156,7 +157,7 @@ export function AnnouncementWorkflow() {
         accountRequest(`/api/announcements/${announcement.id}/publish`, {
           expectedVersion: String(announcement.version),
         }),
-      `Published “${announcement.title}” to currently eligible readers.`,
+      `Published “${announcement.title}” to the course.`,
     );
   }
 
@@ -166,7 +167,7 @@ export function AnnouncementWorkflow() {
         accountRequest(`/api/announcements/${announcement.id}/retire`, {
           expectedVersion: String(announcement.version),
         }),
-      `Retired “${announcement.title}”. The text and its audit history are retained; it is only withdrawn from readers.`,
+      `Retired “${announcement.title}”. Readers can no longer see it. The text and its audit history stay.`,
     );
   }
 
@@ -175,9 +176,7 @@ export function AnnouncementWorkflow() {
   return (
     <div aria-busy={busy || loading}>
       <AccountFeedback feedback={feedback} />
-      {loading && (
-        <p role="status">Loading your current announcement access…</p>
-      )}
+      {loading && <p role="status">Loading announcements…</p>}
       <button
         type="button"
         disabled={busy || loading}
@@ -187,19 +186,17 @@ export function AnnouncementWorkflow() {
       </button>
       {denied && !loading && (
         <p>
-          Announcement access could not be established.{' '}
-          <Link href="/sign-in">Sign in with MFA</Link>
+          Announcements unavailable. <Link href="/sign-in">Sign in</Link>
         </p>
       )}
 
       <h2>Your announcements</h2>
       <p>
-        Published announcements of offerings you are currently a member of. A
-        withdrawn enrollment or ended teaching duty removes them here on the
-        next request.
+        Published announcements for the courses you take or teach. If you leave
+        a course, its announcements disappear on your next request.
       </p>
       {page && !page.items.length && (
-        <p>No announcement is currently published for your offerings.</p>
+        <p>Your courses have no published announcements yet.</p>
       )}
       {page && page.items.length > 0 && (
         <ul aria-label="Published announcements">
@@ -233,30 +230,21 @@ export function AnnouncementWorkflow() {
           ))}
         </ul>
       )}
-      {page?.next && (
-        <p>
-          More announcements are published than fit on this page. Use the API
-          cursor to continue; the cursor never widens your scope.
-        </p>
-      )}
+      {page?.next && <p>There are more announcements than this page shows.</p>}
 
       <h2>Author announcements</h2>
       <p>
-        Only staff with a current announcement action in this offering and a
-        live teaching or content duty can author here. Plain text only, at most
-        200 characters of title and 4,000 of body. Archived offerings are
-        read-only for new announcements.
+        Staff who teach or create content for a course can write its
+        announcements. Use plain text, up to 200 characters for the title and
+        4,000 for the text. Archived courses accept no new announcements.
       </p>
-      <p lang="ar" dir="rtl">
-        يمكن للموظفين الذين يملكون صلاحية الإعلان في هذا العرض ولديهم مهمة
-        تعليمية أو محتوى سارية فقط الكتابة هنا. نص عادي فقط: عنوان حتى ٢٠٠ حرف
-        ونص حتى ٤٠٠٠ حرف. العروض المؤرشفة للقراءة فقط ولا تقبل إعلانات جديدة.
-      </p>
+      <Arabic>
+        يستطيع الموظفون الذين يدرّسون المقرر أو يعدّون محتواه كتابة إعلاناته.
+        استخدم نصًا عاديًا، حتى ٢٠٠ حرف للعنوان و٤٠٠٠ حرف للنص. المقررات
+        المؤرشفة لا تقبل إعلانات جديدة.
+      </Arabic>
       {managed && !managed.items.length && (
-        <p>
-          You have no current announcement authority in any offering you teach
-          or support.
-        </p>
+        <p>You cannot write announcements in any course.</p>
       )}
       {managed && managed.items.length > 0 && (
         <ul aria-label="Announcements you can author">
@@ -266,7 +254,7 @@ export function AnnouncementWorkflow() {
                 aria-label={`Managed announcement ${announcement.title}`}
               >
                 <h3>
-                  {announcement.title} — {announcement.status}
+                  {announcement.title} · {announcement.status}
                 </h3>
                 <p>{announcement.body}</p>
                 {announcement.status === 'DRAFT' && (
@@ -288,7 +276,7 @@ export function AnnouncementWorkflow() {
                   </button>
                 )}
                 {announcement.status === 'RETIRED' && (
-                  <p>Retired. The text and its audit history are retained.</p>
+                  <p>Retired. The text and its audit history stay.</p>
                 )}
               </article>
             </li>
@@ -296,10 +284,7 @@ export function AnnouncementWorkflow() {
         </ul>
       )}
       {managed && managed.items.length === 0 && (
-        <p>
-          The offering identifier below must come from an offering you can
-          currently author in.
-        </p>
+        <p>Choose a course you can write announcements for.</p>
       )}
       <form method="post" onSubmit={submitDraft}>
         <fieldset disabled={!hydrated || busy}>
@@ -312,7 +297,7 @@ export function AnnouncementWorkflow() {
             aria-describedby="announcement-offering-help"
             defaultValue=""
           >
-            <option value="">Choose an offering you can author in</option>
+            <option value="">Choose a course</option>
             {offerable.map((current) => (
               <option key={current.id} value={current.id}>
                 {current.courseCode} {current.sectionCode}
@@ -321,8 +306,8 @@ export function AnnouncementWorkflow() {
           </select>
           <p id="announcement-offering-help">
             {offerable.length
-              ? 'Only offerings you currently teach or support, and that are not archived, are offered here.'
-              : 'No offering you currently teach or support can accept a new announcement.'}
+              ? 'The list shows only courses you teach that are not archived.'
+              : 'None of your courses can accept a new announcement.'}
           </p>
           <label htmlFor="announcement-title">Title</label>
           <input
@@ -343,8 +328,8 @@ export function AnnouncementWorkflow() {
             aria-describedby="announcement-body-help"
           />
           <p id="announcement-body-help">
-            Plain text only, at most 4,000 characters. Angle brackets and other
-            symbols are stored and displayed literally, never as markup.
+            Plain text, at most 4,000 characters. Angle brackets and other
+            symbols appear exactly as you type them.
           </p>
           <button type="submit">Create draft</button>
         </fieldset>

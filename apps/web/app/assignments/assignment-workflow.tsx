@@ -212,7 +212,7 @@ export function AssignmentWorkflow() {
           setFeedback({
             kind: 'error',
             message:
-              'Assignment data unavailable. Sign in with MFA and a current assignment grant in this offering, then refresh.',
+              'Assignments unavailable. You need permission to manage assignments in this course. Sign in, then refresh.',
           });
       })
       .finally(() => {
@@ -239,7 +239,7 @@ export function AssignmentWorkflow() {
       setFeedback({
         kind: 'error',
         message:
-          'Change rejected. Your authority, the offering state, the published state or the expected version may have changed, or the value may be outside its allowed range. Refresh before retrying; no success is assumed.',
+          'Change rejected. Your permission, the course, the publication state or the assignment changed, or a value is out of range. Refresh the page, then try again.',
       });
       await load().catch(() => undefined);
     } finally {
@@ -265,7 +265,7 @@ export function AssignmentWorkflow() {
       setFeedback({
         kind: 'error',
         message:
-          'Enter a deadline and a real IANA time zone such as Europe/Berlin. A fixed offset or an abbreviation is not accepted.',
+          'Enter a deadline and a time zone name such as Europe/Berlin. Offsets such as +02:00 and abbreviations such as CET are not accepted.',
       });
       return;
     }
@@ -279,7 +279,7 @@ export function AssignmentWorkflow() {
           dueTimeZone: due.dueTimeZone,
           maxScore: String(fields.get('maxScore')),
         }),
-      'Assignment created with its audit record in the same transaction.',
+      'Assignment created.',
     );
   }
 
@@ -293,7 +293,7 @@ export function AssignmentWorkflow() {
       setFeedback({
         kind: 'error',
         message:
-          'Enter a deadline and a real IANA time zone such as Europe/Berlin. A fixed offset or an abbreviation is not accepted.',
+          'Enter a deadline and a time zone name such as Europe/Berlin. Offsets such as +02:00 and abbreviations such as CET are not accepted.',
       });
       return;
     }
@@ -307,7 +307,7 @@ export function AssignmentWorkflow() {
           maxScore: String(fields.get('maxScore')),
           expectedVersion: String(row.version),
         }),
-      'Assignment updated. Eligibility-affecting changes advance the shared version so stale drafts are visibly stale.',
+      'Assignment updated. If the change affects which attempts count, existing grade drafts are marked stale.',
     );
   }
 
@@ -321,7 +321,7 @@ export function AssignmentWorkflow() {
       setFeedback({
         kind: 'error',
         message:
-          'Enter a new deadline and a real IANA time zone such as Europe/Berlin.',
+          'Enter a new deadline and a time zone name such as Europe/Berlin.',
       });
       return;
     }
@@ -346,7 +346,7 @@ export function AssignmentWorkflow() {
       setFeedback({
         kind: 'error',
         message:
-          'Enter a new deadline and a real IANA time zone such as Europe/Berlin.',
+          'Enter a new deadline and a time zone name such as Europe/Berlin.',
       });
       return;
     }
@@ -360,7 +360,7 @@ export function AssignmentWorkflow() {
             expectedVersion: String(row.version),
           },
         ),
-      'Extension updated. A concurrent edit of the same record is refused rather than overwritten.',
+      'Extension updated. If someone else edited it at the same time, Aegis refuses the second save instead of overwriting.',
     );
   }
 
@@ -385,22 +385,19 @@ export function AssignmentWorkflow() {
   return (
     <div aria-busy={busy || loading}>
       <AccountFeedback feedback={feedback} />
-      {loading && <p role="status">Loading current assignment authority…</p>}
+      {loading && <p role="status">Loading assignments…</p>}
       <button
         type="button"
         disabled={busy || loading}
         onClick={() =>
-          void act(
-            () => Promise.resolve(),
-            'Current assignment state refreshed.',
-          )
+          void act(() => Promise.resolve(), 'Assignments refreshed.')
         }
       >
-        Refresh current assignments
+        Refresh assignments
       </button>
       {!mine && !managed && !loading && (
         <p>
-          <Link href="/sign-in">Sign in with MFA</Link>
+          <Link href="/sign-in">Sign in</Link>
         </p>
       )}
 
@@ -408,10 +405,9 @@ export function AssignmentWorkflow() {
         <>
           <h2>My assignments</h2>
           <p>
-            Only assignments of offerings you are currently enrolled in appear
-            here, each with your own effective deadline and the maximum score.
-            Another student&apos;s extension never appears and never moves your
-            deadline.
+            These are the assignments for the courses you take, with your own
+            deadline and the maximum score. Another student's extension never
+            changes your deadline.
           </p>
           {!mine.items.length && <p>No assignments for you.</p>}
           <ul aria-label="My assignments">
@@ -420,7 +416,7 @@ export function AssignmentWorkflow() {
                 <article aria-label={`Assignment ${row.title}`}>
                   <h3>{row.title}</h3>
                   <p>
-                    {row.courseCode} {row.sectionCode} — {row.termCode}
+                    {row.courseCode} {row.sectionCode} · {row.termCode}
                   </p>
                   <p>
                     <strong>Due:</strong>{' '}
@@ -459,19 +455,17 @@ export function AssignmentWorkflow() {
 
       {managed && !managed.manageable && (
         <p>
-          No offering is manageable from your current authority. Assignment
-          setup, editing and per-student extensions need the exact assignment
-          grant and a live teaching duty in the same delivery.
+          You have no courses where you can manage assignments. You need an
+          assignment role and a teaching duty in the course.
         </p>
       )}
 
       {managed?.manageable && (
         <>
-          <h2>Assignments you may manage</h2>
+          <h2>Assignments you manage</h2>
           <p>
-            These are the offerings where you currently hold a live teaching
-            duty and the exact assignment grant. An offering-scoped grant never
-            widens to a sibling offering.
+            These are the courses where you teach and hold an assignment role. A
+            role for one course offering does not cover another.
           </p>
           {managed.offerings.length > 0 && (
             <>
@@ -483,17 +477,16 @@ export function AssignmentWorkflow() {
                 disabled={busy}
                 aria-describedby="assignment-offering-help"
               >
-                <option value="">All manageable offerings</option>
+                <option value="">All your courses</option>
                 {managed.offerings.map((ref) => (
                   <option key={ref.id} value={ref.id}>
-                    {ref.courseCode} {ref.sectionCode} — {ref.termCode} —{' '}
+                    {ref.courseCode} {ref.sectionCode} · {ref.termCode} ·{' '}
                     {ref.status}
                   </option>
                 ))}
               </select>
               <p id="assignment-offering-help">
-                Choosing one offering narrows the list and the extension form to
-                that exact delivery.
+                Pick a course to show only its assignments and students.
               </p>
             </>
           )}
@@ -505,7 +498,7 @@ export function AssignmentWorkflow() {
                   <article aria-label={`Managed assignment ${row.title}`}>
                     <h3>{row.title}</h3>
                     <p>
-                      {row.courseCode} {row.sectionCode} — {row.termCode}
+                      {row.courseCode} {row.sectionCode} · {row.termCode}
                     </p>
                     <p>
                       <strong>Due:</strong>{' '}
@@ -522,8 +515,8 @@ export function AssignmentWorkflow() {
                     </p>
                     <p>
                       {row.resultsPublished
-                        ? 'A result has been published: the maximum score and the ordinary deadline are frozen. Only the title and instructions may still be corrected.'
-                        : 'No result has been published yet. The maximum score and the deadline may still be corrected.'}
+                        ? 'A result has been published, so the maximum score and the deadline are fixed. You can still correct the title and instructions.'
+                        : 'No result has been published yet. You can still correct the maximum score and the deadline.'}
                     </p>
                     <button
                       type="button"
@@ -549,13 +542,13 @@ export function AssignmentWorkflow() {
                     </button>
                     <h4>Individual extensions</h4>
                     {!row.extensions.length && (
-                      <p>No student-specific extension on this assignment.</p>
+                      <p>No student has an extension on this assignment.</p>
                     )}
                     <ul aria-label={`Extensions for ${row.title}`}>
                       {row.extensions.map((extension) => (
                         <li key={extension.id}>
                           <p>
-                            {extension.displayName ?? 'Enrolled student'} —{' '}
+                            {extension.displayName ?? 'Enrolled student'} ·{' '}
                             <time dateTime={extension.newDueAt}>
                               {extension.newDueDisplay}
                             </time>
@@ -596,7 +589,7 @@ export function AssignmentWorkflow() {
                   defaultValue={editing.title}
                 />
                 <label htmlFor="assignment-edit-instructions">
-                  Instructions (plain text)
+                  Instructions, plain text
                 </label>
                 <textarea
                   id="assignment-edit-instructions"
@@ -605,7 +598,7 @@ export function AssignmentWorkflow() {
                   defaultValue={editing.instructions}
                 />
                 <label htmlFor="assignment-edit-due">
-                  Deadline, wall clock in the zone below
+                  Deadline, in the time zone below
                 </label>
                 <input
                   id="assignment-edit-due"
@@ -620,7 +613,7 @@ export function AssignmentWorkflow() {
                   aria-describedby="assignment-edit-due-help"
                 />
                 <label htmlFor="assignment-edit-zone">
-                  IANA time zone for display
+                  Time zone, such as Europe/Berlin
                 </label>
                 <input
                   id="assignment-edit-zone"
@@ -632,8 +625,8 @@ export function AssignmentWorkflow() {
                   aria-describedby="assignment-edit-due-help"
                 />
                 <p id="assignment-edit-due-help">
-                  The instant is stored in UTC; this zone is only how it is
-                  shown. A fixed offset such as +02:00 is refused.
+                  Aegis stores the deadline in UTC and shows it in this time
+                  zone. Offsets such as +02:00 are refused.
                 </p>
                 <label htmlFor="assignment-edit-score">Maximum score</label>
                 <input
@@ -649,8 +642,8 @@ export function AssignmentWorkflow() {
                   aria-describedby="assignment-edit-score-help"
                 />
                 <p id="assignment-edit-score-help">
-                  A whole number between 1 and 10000. It is frozen after the
-                  first publication.
+                  A whole number from 1 to 10000. It is fixed once the first
+                  result is published.
                 </p>
                 <button type="submit">Save assignment</button>{' '}
                 <button type="button" onClick={() => setEditing(null)}>
@@ -665,10 +658,9 @@ export function AssignmentWorkflow() {
               <fieldset disabled={busy}>
                 <legend>Record one student&apos;s extension</legend>
                 <p>
-                  Only a student currently enrolled in {extensionFor.courseCode}{' '}
-                  {extensionFor.sectionCode} can be chosen. The new deadline
-                  must fall after the assignment deadline and within one year of
-                  it.
+                  Only students enrolled in {extensionFor.courseCode}{' '}
+                  {extensionFor.sectionCode} appear here. The new deadline must
+                  be after the assignment deadline and within one year of it.
                 </p>
                 <label htmlFor="assignment-extension-student">Student</label>
                 <select
@@ -688,11 +680,10 @@ export function AssignmentWorkflow() {
                   ))}
                 </select>
                 <p id="assignment-extension-student-help">
-                  The list contains only live enrollments of this exact
-                  offering.
+                  The list shows only students enrolled in this course.
                 </p>
                 <label htmlFor="assignment-extension-due">
-                  New deadline, wall clock in the zone below
+                  New deadline, in the time zone below
                 </label>
                 <input
                   id="assignment-extension-due"
@@ -701,7 +692,7 @@ export function AssignmentWorkflow() {
                   required
                 />
                 <label htmlFor="assignment-extension-zone">
-                  IANA time zone for display
+                  Time zone, such as Europe/Berlin
                 </label>
                 <input
                   id="assignment-extension-zone"
@@ -734,7 +725,7 @@ export function AssignmentWorkflow() {
                   {editingExtension.displayName ?? 'the enrolled student'}
                 </legend>
                 <label htmlFor="assignment-extension-edit-due">
-                  New deadline, wall clock in the zone below
+                  New deadline, in the time zone below
                 </label>
                 <input
                   id="assignment-extension-edit-due"
@@ -747,7 +738,7 @@ export function AssignmentWorkflow() {
                   )}
                 />
                 <label htmlFor="assignment-extension-edit-zone">
-                  IANA time zone for display
+                  Time zone, such as Europe/Berlin
                 </label>
                 <input
                   id="assignment-extension-edit-zone"
@@ -786,7 +777,7 @@ export function AssignmentWorkflow() {
                 >
                   {managed.offerings.map((ref) => (
                     <option key={ref.id} value={ref.id}>
-                      {ref.courseCode} {ref.sectionCode} — {ref.termCode}
+                      {ref.courseCode} {ref.sectionCode} · {ref.termCode}
                     </option>
                   ))}
                 </select>
@@ -799,7 +790,7 @@ export function AssignmentWorkflow() {
                   maxLength={200}
                 />
                 <label htmlFor="assignment-create-instructions">
-                  Instructions (plain text)
+                  Instructions, plain text
                 </label>
                 <textarea
                   id="assignment-create-instructions"
@@ -807,7 +798,7 @@ export function AssignmentWorkflow() {
                   maxLength={8000}
                 />
                 <label htmlFor="assignment-create-due">
-                  Deadline, wall clock in the zone below
+                  Deadline, in the time zone below
                 </label>
                 <input
                   id="assignment-create-due"
@@ -816,7 +807,7 @@ export function AssignmentWorkflow() {
                   required
                 />
                 <label htmlFor="assignment-create-zone">
-                  IANA time zone for display
+                  Time zone, such as Europe/Berlin
                 </label>
                 <input
                   id="assignment-create-zone"
@@ -840,9 +831,8 @@ export function AssignmentWorkflow() {
                   aria-describedby="assignment-create-help"
                 />
                 <p id="assignment-create-help">
-                  The deadline is stored as a UTC instant with this zone for
-                  display, so it cannot be mistaken for server-local time. The
-                  maximum score is a whole number from 1 to 10000.
+                  Aegis stores the deadline in UTC and shows it in this time
+                  zone. The maximum score is a whole number from 1 to 10000.
                 </p>
                 <button type="submit">Create assignment</button>
               </fieldset>

@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { AccountFeedback, type Feedback } from '../account-feedback';
 import { accountRequest } from '../account-request';
 import { useHydrated } from '../use-hydrated';
+import { Arabic } from '../language';
 
 type Outcome = 'ACCESS' | 'ERASURE' | 'RESTRICTION';
 
@@ -61,17 +62,17 @@ const kinds: [Outcome, string, string][] = [
   [
     'ACCESS',
     'Access',
-    'Records that the request was answered by disclosure. Nothing is copied into this workflow and no new access is granted.',
+    'Records that the person received their data. This page copies no data and grants no access.',
   ],
   [
     'ERASURE',
     'Erasure',
-    'Closes access only: sessions, factors, recovery codes and outstanding links end. The account, the person and every retained academic, revision and audit row stay.',
+    "Closes access. Sessions, authenticators, recovery codes and open links end, and the person's free-text feedback becomes unreadable. The account and the academic and audit records stay.",
   ],
   [
     'RESTRICTION',
     'Restriction',
-    'Stops further processing for the stated purpose while retained history stays in place; it is not a deletion.',
+    'Stops further use of the data for the stated purpose. Nothing is deleted.',
   ],
 ];
 
@@ -99,7 +100,7 @@ const periodLabels: Record<string, string> = {
   'access-log': 'Access log',
   'audit-event': 'Audit events',
   'evaluator-profile': 'Evaluator profile after final discussion',
-  transient: 'Transient delivery material',
+  transient: 'Temporary email secrets',
 };
 
 function instant(value: string) {
@@ -156,7 +157,7 @@ export function PrivacyWorkflow() {
         setFeedback({
           kind: 'error',
           message:
-            'Privacy access unavailable. Sign in with MFA and a current privacy duty, then refresh. Nothing is shown when authorization cannot be established.',
+            'Privacy requests unavailable. You need a privacy role. Sign in, then refresh.',
         });
       })
       .finally(() => {
@@ -184,7 +185,7 @@ export function PrivacyWorkflow() {
       setFeedback({
         kind: 'error',
         message:
-          'Request unavailable or rejected. Your authority, the independence rule, the account state, the handling window or the version may have changed. Refresh before retrying; no success is assumed.',
+          'Request unavailable or rejected. Your permission, the account or the request changed, the deadline passed, or you are not independent of it. Refresh the page, then try again.',
       });
     } finally {
       submitting.current = false;
@@ -204,7 +205,7 @@ export function PrivacyWorkflow() {
         channel: String(fields.get('channel')),
       });
       form.reset();
-    }, 'Request recorded as pending review. It changes nothing about the account until a different authorised person records a decision.');
+    }, 'Request recorded as pending review. Nothing changes on the account until a different authorised person decides it.');
   }
 
   function decide(item: PrivacyItem, decision: 'APPROVE' | 'REJECT') {
@@ -216,8 +217,8 @@ export function PrivacyWorkflow() {
           expectedStatus: 'PENDING_REVIEW',
         }),
       decision === 'APPROVE'
-        ? 'Approval recorded with the fixed outcome for this kind. Completion is a separate, recorded step.'
-        : 'Rejection recorded. The subject’s access and every retained row are unchanged.',
+        ? 'Approval recorded with the fixed outcome for this kind of request. Completing it is a separate step.'
+        : "Rejection recorded. The person's access and records are unchanged.",
     );
   }
 
@@ -228,8 +229,8 @@ export function PrivacyWorkflow() {
           expectedVersion: String(item.version),
         }),
       item.kind === 'ERASURE'
-        ? 'Completed. Access to the account is closed; the person, the account row and every retained academic, revision and audit row remain.'
-        : 'Completed. The approved outcome is recorded; retained history is unchanged.',
+        ? 'Completed. Access to the account is closed. The person, the account and the academic and audit records stay.'
+        : 'Completed. Aegis recorded the approved outcome. Kept records are unchanged.',
     );
   }
 
@@ -245,7 +246,7 @@ export function PrivacyWorkflow() {
         ).toISOString(),
       });
       form.reset();
-    }, 'Final discussion instant recorded. The retention clock starts from that instant and cannot be re-dated.');
+    }, 'Final discussion time recorded. The retention period starts from that time, and nobody can change it.');
   }
 
   function submitExtension(event: FormEvent<HTMLFormElement>) {
@@ -261,7 +262,7 @@ export function PrivacyWorkflow() {
         reason: String(fields.get('reason')),
       });
       form.reset();
-    }, 'Individual extension recorded. It moves one profile’s removal instant; the global period is unchanged.');
+    }, 'Extension recorded. It changes the removal date of this one profile. The general period is unchanged.');
   }
 
   function runRetention() {
@@ -273,8 +274,8 @@ export function PrivacyWorkflow() {
         setFeedback({
           kind: 'success',
           message: summary.noop
-            ? 'The bounded sweep found nothing to reclaim. A second run over the same window is observably a no-op.'
-            : `Bounded sweep completed: ${summary.profilesClosed} profile access closures, ${summary.accessLog} access-log rows, ${summary.auditEvents} audit rows, ${summary.actionTokens} expired tokens and ${summary.deliverySecrets} transient secrets reclaimed. No academic history was touched.`,
+            ? 'The sweep found nothing to remove. Running it again changes nothing.'
+            : `Retention sweep completed. It closed ${summary.profilesClosed} expired profiles and removed ${summary.accessLog} access-log rows, ${summary.auditEvents} audit rows, ${summary.actionTokens} expired links and ${summary.deliverySecrets} temporary email secrets. Academic records were not touched.`,
         });
       },
       // The summary above is the message for this operation; `act` must not
@@ -289,17 +290,17 @@ export function PrivacyWorkflow() {
   return (
     <div aria-busy={busy || loading}>
       <AccountFeedback feedback={feedback} />
-      {loading && <p role="status">Loading your current privacy authority…</p>}
+      {loading && <p role="status">Loading privacy requests…</p>}
       <button
         type="button"
         disabled={busy || loading}
         onClick={() => void act(() => Promise.resolve(), 'Refreshed.')}
       >
-        Refresh requests and retention status
+        Refresh requests
       </button>
       {!queue && !loading && (
         <p>
-          <Link href="/sign-in">Sign in with MFA</Link>
+          <Link href="/sign-in">Sign in</Link>
         </p>
       )}
 
@@ -307,10 +308,10 @@ export function PrivacyWorkflow() {
         <>
           <h2>Record a verified rights request</h2>
           <p>
-            Only the kind, how the person was recognised and through which
-            pre-established channel. Do not enter a note, a case narrative or an
-            identity document; the server rejects any extra field, and there is
-            no column that could hold one.
+            Record only the kind of request, how you recognised the person and
+            the channel you used. Do not enter notes, case details or identity
+            documents. The form has no field for them, and the server refuses
+            extra fields.
           </p>
           <form
             method="post"
@@ -329,8 +330,8 @@ export function PrivacyWorkflow() {
                 aria-describedby="privacy-email-help"
               />
               <p id="privacy-email-help">
-                Unknown accounts answer the same generic denial, so the form
-                cannot enumerate accounts.
+                An unknown email gets the same refusal as any other problem, so
+                the form does not reveal which accounts exist.
               </p>
               <label htmlFor="privacy-kind">Requested right</label>
               <select
@@ -347,8 +348,7 @@ export function PrivacyWorkflow() {
                 ))}
               </select>
               <p id="privacy-kind-help">
-                Each kind has exactly one outcome; the outcome is derived by the
-                server and cannot be chosen here.
+                Each kind of request has one fixed outcome. The server sets it.
               </p>
               <label htmlFor="privacy-method">
                 How the person was recognised
@@ -378,20 +378,17 @@ export function PrivacyWorkflow() {
             </fieldset>
           </form>
           {!queue.canRecord && (
-            <p>
-              Your current duty can review requests but cannot record new ones.
-            </p>
+            <p>You can review requests but not record new ones.</p>
           )}
 
           <h2>Request queue</h2>
           <p>
-            A visible button is not proof of eligibility: Nest re-reads your
-            exact grant, the subject and recorder identities and the version in
-            the committing transaction. A disclosure-only request may be decided
-            by the officer who recorded it; erasure and restriction need a
-            reviewer who is neither the subject nor the recorder.
+            The server checks your permission again when you click. The officer
+            who recorded an access request may decide it. Erasure and
+            restriction need a reviewer who is neither the person nor the
+            officer who recorded it.
           </p>
-          {!queue.items.length && <p>No visible privacy requests.</p>}
+          {!queue.items.length && <p>No privacy requests to show.</p>}
           {queue.items.map((item) => (
             <article
               key={item.id}
@@ -399,7 +396,7 @@ export function PrivacyWorkflow() {
               aria-label={`Privacy request ${item.id}`}
             >
               <h3>
-                {item.kind} — {item.status}
+                {item.kind} · {item.status}
                 {item.outcome ? ` (${item.outcome})` : ''}
               </h3>
               <dl>
@@ -433,9 +430,9 @@ export function PrivacyWorkflow() {
                   <legend>Decide this request</legend>
                   {mustChangeReviewer(item) && (
                     <p>
-                      This kind ends or restricts processing, so it needs a
-                      reviewer who is neither the subject nor the recording
-                      officer. A decision by either is refused.
+                      This request ends or restricts use of the data, so a
+                      reviewer who is neither the person nor the recording
+                      officer must decide it.
                     </p>
                   )}
                   {(['APPROVE', 'REJECT'] as const).map((decision) => (
@@ -471,7 +468,7 @@ export function PrivacyWorkflow() {
                   {item.completedAt
                     ? `Completed ${instant(item.completedAt)} (UTC). `
                     : ''}
-                  Retained academic, revision and audit history is unchanged.
+                  Academic and audit records are unchanged.
                 </p>
               )}
             </article>
@@ -481,18 +478,18 @@ export function PrivacyWorkflow() {
 
       {retention && (
         <>
-          <h2>Retention configuration and evidence</h2>
+          <h2>Retention</h2>
           <p>
-            These are the configured periods, each bounded by an approved
-            ceiling. Shortening is allowed; lengthening is refused by the
-            database. A profile record is only removed after the recorded final
-            discussion, or later if an individual extension exists.
+            These are the retention periods. Each has an approved upper limit.
+            You can shorten a period, but the database refuses to lengthen one.
+            Aegis removes an evaluator profile only after its recorded final
+            discussion, or later if the profile has an extension.
           </p>
-          <p lang="ar" dir="rtl">
-            هذه هي المدد المضبوطة، وكل منها محدود بحد أعلى معتمد. يُسمح بالتقصير
-            وترفض قاعدة البيانات الإطالة. ولا يُزال سجل الملف إلا بعد المناقشة
-            النهائية المسجّلة، أو لاحقاً عند وجود تمديد فردي.
-          </p>
+          <Arabic>
+            هذه مدد الاحتفاظ، ولكل منها حد أعلى معتمد. يمكن تقصير المدة وترفض
+            قاعدة البيانات إطالتها. لا يُزال ملف المُقيِّم إلا بعد المناقشة
+            النهائية المسجّلة، أو لاحقًا إذا كان له تمديد.
+          </Arabic>
           <dl>
             {Object.entries(retention.periods).map(([name, days]) => (
               <div key={name}>
@@ -512,19 +509,17 @@ export function PrivacyWorkflow() {
 
           <h3>Recent reconciliation records</h3>
           <p>
-            One minimised row per decided profile or per sweep batch that
-            reclaimed rows: a kind, a count, a period name and an instant. It is
-            the hand-off for later backup/export/restore reconciliation; it does
-            not claim that any backup was verified.
+            One short row for each closed profile or each sweep that removed
+            rows, with a kind, a count, a period and a time. Restores use these
+            rows to remove the same data again. They do not prove that any
+            backup was checked.
           </p>
-          {!retention.evidence.length && (
-            <p>No retention or closure evidence recorded yet.</p>
-          )}
+          {!retention.evidence.length && <p>No retention records yet.</p>}
           {retention.evidence.length > 0 && (
             <ul aria-label="Retention reconciliation records">
               {retention.evidence.map((row) => (
                 <li key={row.id}>
-                  {row.kind} — {row.affected} affected
+                  {row.kind} · {row.affected} affected
                   {row.period ? ` (${row.period})` : ''} at{' '}
                   <time dateTime={row.occurredAt}>
                     {instant(row.occurredAt)}
@@ -535,18 +530,14 @@ export function PrivacyWorkflow() {
             </ul>
           )}
           {retention.nextCursor && (
-            <p>
-              More evidence exists than fits on this page. The cursor continues
-              the same bounded window; it never widens scope.
-            </p>
+            <p>There are more records than this page shows.</p>
           )}
 
           <h2>Evaluator profile lifecycle</h2>
           <p>
-            The clock starts from the recorded final assessed discussion, never
-            from sign-up or from looking at the row. The instant is immutable
-            once set; keeping a profile longer needs an explicit, individually
-            bounded extension with a recorded reason.
+            The retention period starts at the recorded final assessed
+            discussion. Once set, nobody can change that time. To keep a profile
+            longer, record an extension with a reason.
           </p>
           <form
             method="post"
@@ -601,8 +592,8 @@ export function PrivacyWorkflow() {
                 aria-describedby="extension-until-help"
               />
               <p id="extension-until-help">
-                A single decision is bounded to about nine months and must be in
-                the future. It never changes the global period.
+                One extension can last up to about 9 months and must end in the
+                future. It does not change the general period.
               </p>
               <label htmlFor="extension-reason">Recorded reason</label>
               <select id="extension-reason" name="reason" required>
@@ -619,25 +610,23 @@ export function PrivacyWorkflow() {
             </fieldset>
           </form>
 
-          <h3>Run the bounded sweep now</h3>
+          <h3>Run the retention sweep now</h3>
           <p>
-            The same sweep the worker runs on its own timer, bounded to 200 rows
-            per category. It is idempotent and safe to run twice: the second run
-            over the same window reclaims nothing and reports a no-op. An
-            operator-triggered run does not create a persistent external
-            schedule.
+            This runs the same clean-up the server runs on its own timer, up to
+            200 rows per category. Running it twice is safe. The second run
+            removes nothing.
           </p>
           <button
             type="button"
             disabled={busy || !retention.canOperate}
             onClick={runRetention}
           >
-            Run bounded retention sweep
+            Run retention sweep
           </button>
           {!retention.canOperate && (
             <p>
-              Your current duty can read retention status but cannot operate the
-              sweep or record an extension.
+              You can read the retention status but cannot run the sweep or
+              record an extension.
             </p>
           )}
         </>

@@ -141,11 +141,9 @@ test('distinct synthetic browser actors request, independently approve, deny and
         .toISOString()
         .slice(0, 16);
       await page.getByLabel('Request expiry (your local time)').fill(local);
-      await page
-        .getByRole('button', { name: 'Submit immutable request' })
-        .click();
+      await page.getByRole('button', { name: 'Submit request' }).click();
       await expect(
-        page.getByText('Immutable request recorded.', { exact: false }),
+        page.getByText('Request recorded.', { exact: false }),
       ).toBeVisible();
       const requests = await (
         await context.request.get('/api/privileges/requests')
@@ -161,14 +159,12 @@ test('distinct synthetic browser actors request, independently approve, deny and
       name: `Request ${first.id}`,
       exact: true,
     });
-    await requestCard
-      .getByRole('button', { name: 'Approve exact request' })
-      .click();
+    await requestCard.getByRole('button', { name: 'Approve request' }).click();
     await expect(
       page.getByText('Request unavailable or rejected.', { exact: false }),
     ).toBeVisible();
     await reviewerPage
-      .getByRole('button', { name: 'Refresh current authority and requests' })
+      .getByRole('button', { name: 'Refresh requests' })
       .click();
     const reviewCard = reviewerPage.getByRole('article', {
       name: `Request ${first.id}`,
@@ -177,12 +173,10 @@ test('distinct synthetic browser actors request, independently approve, deny and
     await expect(
       reviewCard.getByText(target.userId, { exact: true }),
     ).toBeVisible();
-    await reviewCard
-      .getByRole('button', { name: 'Approve exact request' })
-      .click();
+    await reviewCard.getByRole('button', { name: 'Approve request' }).click();
     await expect(
       reviewerPage.getByRole('heading', {
-        name: 'instructor — APPROVED',
+        name: 'instructor · APPROVED',
         exact: true,
       }),
     ).toBeVisible();
@@ -199,20 +193,18 @@ test('distinct synthetic browser actors request, independently approve, deny and
       (await observer.request.get('/api/privileges/requests')).status(),
     ).toBe(403);
 
-    await page
-      .getByRole('button', { name: 'Refresh current authority and requests' })
-      .click();
+    await page.getByRole('button', { name: 'Refresh requests' }).click();
     const second = await submitRequest('teaching_assistant');
     await reviewerPage
-      .getByRole('button', { name: 'Refresh current authority and requests' })
+      .getByRole('button', { name: 'Refresh requests' })
       .click();
     await reviewerPage
       .getByRole('article', { name: `Request ${second.id}`, exact: true })
-      .getByRole('button', { name: 'Deny exact request' })
+      .getByRole('button', { name: 'Deny request' })
       .click();
     await expect(
       reviewerPage.getByRole('heading', {
-        name: 'teaching_assistant — DENIED',
+        name: 'teaching_assistant · DENIED',
         exact: true,
       }),
     ).toBeVisible();
@@ -221,7 +213,7 @@ test('distinct synthetic browser actors request, independently approve, deny and
       [reviewerDelegation.id],
     );
     await reviewerPage
-      .getByRole('button', { name: 'Refresh current authority and requests' })
+      .getByRole('button', { name: 'Refresh requests' })
       .click();
     await expect(
       reviewerPage.getByText('Request unavailable or rejected.', {

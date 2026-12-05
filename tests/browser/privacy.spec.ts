@@ -125,7 +125,8 @@ test('privacy requests close access without deleting history, and retention ends
     await actor.goto('/privacy');
     await expect(
       actor.getByRole('heading', {
-        name: 'Privacy requests and retention',
+        name: 'Privacy requests',
+        level: 1,
         exact: true,
       }),
     ).toBeVisible();
@@ -191,7 +192,8 @@ test('privacy requests close access without deleting history, and retention ends
       await bare.goto('/privacy');
       await expect(
         bare.getByRole('heading', {
-          name: 'Privacy requests and retention',
+          name: 'Privacy requests',
+          level: 1,
           exact: true,
         }),
       ).toBeVisible();
@@ -219,7 +221,7 @@ test('privacy requests close access without deleting history, and retention ends
     ).toBeVisible();
     await expect(
       page.getByRole('heading', {
-        name: 'ERASURE — PENDING_REVIEW',
+        name: 'ERASURE · PENDING_REVIEW',
         exact: true,
       }),
     ).toBeVisible();
@@ -311,14 +313,10 @@ test('privacy requests close access without deleting history, and retention ends
     );
 
     await openPrivacy(page);
-    await page
-      .getByRole('button', { name: 'Refresh requests and retention status' })
-      .click();
-    await page
-      .getByRole('button', { name: 'Run bounded retention sweep' })
-      .click();
+    await page.getByRole('button', { name: 'Refresh requests' }).click();
+    await page.getByRole('button', { name: 'Run retention sweep' }).click();
     await expect(
-      page.getByText('Bounded sweep completed', { exact: false }),
+      page.getByText('Retention sweep completed', { exact: false }),
     ).toBeVisible();
     expect(
       (
@@ -345,15 +343,13 @@ test('privacy requests close access without deleting history, and retention ends
       ).rows[0].total,
     ).toBe(1);
     // A second press is observably a no-op.
-    await page
-      .getByRole('button', { name: 'Run bounded retention sweep' })
-      .click();
+    await page.getByRole('button', { name: 'Run retention sweep' }).click();
     await expect(
-      page.getByText('found nothing to reclaim', { exact: false }),
+      page.getByText('found nothing to remove', { exact: false }),
     ).toBeVisible();
     // And the recorded periods are shown as configuration.
     const periods = page.getByRole('heading', {
-      name: 'Retention configuration and evidence',
+      name: 'Retention',
       exact: true,
     });
     await expect(periods).toBeVisible();

@@ -3,9 +3,10 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { AccountFeedback, type Feedback } from '../../account-feedback';
 import { accountRequest, hasStatus } from '../../account-request';
+import { Arabic } from '../../language';
 
 const rejected =
-  'Request rejected. The recovery link may have expired, already been used, or been replaced. Contact your local support officer for a new verified recovery.';
+  'Request rejected. The recovery link expired, was already used or was replaced. Ask your support officer to start a new recovery.';
 
 export function RecoveryCompleteForm() {
   const token = useRef('');
@@ -54,7 +55,7 @@ export function RecoveryCompleteForm() {
       setFeedback({
         kind: 'success',
         message:
-          'Password changed. The account stays restricted until a fresh authenticator is enrolled and verified. You are not signed in and learning access remains unavailable.',
+          'Password changed. Your account stays restricted until you set up a new authenticator app. You are not signed in yet, and you cannot use courses until you finish.',
       });
     } catch {
       setFeedback({ kind: 'error', message: rejected });
@@ -69,17 +70,17 @@ export function RecoveryCompleteForm() {
     <>
       <h2>Choose a new password</h2>
       <p id="recovery-password-help">
-        Use a unique password from your password manager: 15–128 Unicode
-        characters, up to 512 UTF-8 bytes. Spaces and pasting are supported.
-        Your recovery link expires and can be used only once; a concurrent use
-        fails. Your previous sessions, authenticator and recovery codes were
-        already revoked. Keep this page open until you finish.
+        Use a unique password from your password manager. It must be 15 to 128
+        characters long. You can use spaces and paste it in. Your recovery link
+        works once and then expires. Aegis has already signed out your old
+        sessions and cancelled your old authenticator and recovery codes. Keep
+        this page open until you finish.
       </p>
-      <p lang="ar" dir="rtl">
+      <Arabic>
         اختر كلمة مرور جديدة وفريدة. تم بالفعل إنهاء جلساتك السابقة وجهاز
         المصادقة وأكواد الاستعادة. يبقى الحساب مقيّداً حتى تسجيل جهاز مصادقة
         جديد والتحقق منه. الرابط يُستخدم مرة واحدة وينتهي.
-      </p>
+      </Arabic>
       {!complete && (
         <form
           method="post"
@@ -108,7 +109,7 @@ export function RecoveryCompleteForm() {
         </form>
       )}
       <AccountFeedback feedback={feedback} />
-      {complete && <a href="/mfa">Continue to fresh MFA enrollment</a>}
+      {complete && <a href="/mfa">Continue to set up your authenticator</a>}
     </>
   );
 }

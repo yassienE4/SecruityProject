@@ -123,7 +123,7 @@ test('an instructor drafts and signs off a mark while a teaching assistant may o
     });
     await expect(article).toBeVisible();
     await expect(article).toContainText(
-      /Clean — usable when it is the latest timely clean attempt|Rejected by the scanner|Scan error/,
+      /Clean, counts if it is your latest clean on-time attempt|Rejected by the scanner|Scan error/,
       { timeout: 240000 },
     );
     return article;
@@ -265,11 +265,9 @@ test('an instructor drafts and signs off a mark while a teaching assistant may o
     // and un-manageable view: no marking surface, no draft.
     await page.goto('/grades');
     await expect(
-      page.getByRole('heading', { name: 'Grade drafts and feedback' }),
+      page.getByRole('heading', { name: 'Grade drafts', level: 1 }),
     ).toBeVisible();
-    await expect(
-      page.getByText(/No delivery is gradable from your current authority/),
-    ).toBeVisible();
+    await expect(page.getByText(/You have no courses to mark/)).toBeVisible();
     await expect(
       page.getByRole('list', { name: 'Gradable assignments' }),
     ).toHaveCount(0);
@@ -301,12 +299,10 @@ test('an instructor drafts and signs off a mark while a teaching assistant may o
     // stored.
     const feedbackText = '<b>bold</b></div><u>under</u> & "quoted" evidence';
     await article.getByLabel('Score (0 to 100)').fill('72');
-    await article
-      .getByLabel('Feedback (plain text, shown as written)')
-      .fill(feedbackText);
+    await article.getByLabel('Feedback, shown as written').fill(feedbackText);
     await article.getByRole('button', { name: 'Save draft' }).click();
     await expect(
-      instructorPage.getByText(/Draft saved against the current eligibility/),
+      instructorPage.getByText(/Draft saved for the selected attempt/),
     ).toBeVisible();
     await expect(article).toContainText(
       'Bound to the current eligibility revision and maximum score.',
@@ -359,10 +355,10 @@ test('an instructor drafts and signs off a mark while a teaching assistant may o
     await expect(signOff).toBeEnabled();
     await signOff.click();
     await expect(
-      instructorPage.getByText(/Draft signed off over this exact content/),
+      instructorPage.getByText(/Draft signed off as shown/),
     ).toBeVisible();
     await expect(article).toContainText(
-      'You signed it off. Any later change to the mark, the feedback or the binding withdraws that sign-off.',
+      'You signed it off. Changing the mark, the feedback or the attempt withdraws your sign-off.',
     );
 
     // Editing the mark is a content change, so the sign-off is withdrawn rather
@@ -371,7 +367,7 @@ test('an instructor drafts and signs off a mark while a teaching assistant may o
     await article.getByLabel('Score (0 to 100)').fill('80');
     await article.getByRole('button', { name: 'Save draft' }).click();
     await expect(
-      instructorPage.getByText(/Draft updated against the current revision/),
+      instructorPage.getByText(/Draft updated for the selected attempt/),
     ).toBeVisible();
     await expect(article).toContainText('Draft score: 80 of 100');
     await expect(article).toContainText('It has not been signed off.');
@@ -389,7 +385,7 @@ test('an instructor drafts and signs off a mark while a teaching assistant may o
       assistantArticle.getByRole('button', { name: 'Sign off this draft' }),
     ).toBeDisabled();
     await expect(assistantArticle).toContainText(
-      'A teaching assistant may draft but never sign off.',
+      'Teaching assistants can write drafts but not sign them off.',
     );
     // ...and the refusal is Nest's, not a hidden button: the exact identifier is
     // refused over HTTP.
@@ -434,7 +430,7 @@ test('an instructor drafts and signs off a mark while a teaching assistant may o
       .getByRole('list', { name: 'Gradable assignments' })
       .getByRole('article', { name: `Mark ${title}`, exact: true });
     await expect(staleArticle).toContainText(
-      'The eligibility revision changed after this draft was saved, so the attempt selection must be rechecked.',
+      'The selected attempt changed after this draft was saved. Recheck which attempt the draft marks.',
     );
     await expect(
       staleArticle.getByRole('button', { name: 'Sign off this draft' }),
@@ -446,7 +442,7 @@ test('an instructor drafts and signs off a mark while a teaching assistant may o
     await staleArticle.getByLabel('Score (0 to 100)').fill('80');
     await staleArticle.getByRole('button', { name: 'Save draft' }).click();
     await expect(
-      instructorPage.getByText(/Draft updated against the current revision/),
+      instructorPage.getByText(/Draft updated for the selected attempt/),
     ).toBeVisible();
     const revalidated = instructorPage
       .getByRole('list', { name: 'Gradable assignments' })
@@ -491,9 +487,7 @@ test('an instructor drafts and signs off a mark while a teaching assistant may o
     // The graded student still sees nothing: no draft, no marking surface, and no
     // draft identifier anywhere in the grading payload.
     await page.goto('/grades');
-    await expect(
-      page.getByText(/No delivery is gradable from your current authority/),
-    ).toBeVisible();
+    await expect(page.getByText(/You have no courses to mark/)).toBeVisible();
     const studentMarking = await context.request.get('/api/grades/assignments');
     expect(studentMarking.status()).toBe(200);
     const studentBody = await studentMarking.json();

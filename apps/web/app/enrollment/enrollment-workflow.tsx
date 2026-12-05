@@ -120,7 +120,7 @@ export function EnrollmentWorkflow() {
           setFeedback({
             kind: 'error',
             message:
-              'Membership data unavailable. Sign in with MFA and current delegated membership authority, then refresh.',
+              'Enrollment unavailable. You need an enrollment role. Sign in, then refresh.',
           });
       })
       .finally(() => {
@@ -143,7 +143,7 @@ export function EnrollmentWorkflow() {
       setFeedback({
         kind: 'error',
         message:
-          'Change rejected. Authority, offering state or version may have changed, the person may hold no reviewed role for that duty, or the target may not be administrable here. Refresh before retrying; no success is assumed.',
+          'Change rejected. Your permission or the course changed, the person lacks the staff role for that duty, or you cannot manage that person here. Refresh the page, then try again.',
       });
       // A rejected change may have been rejected because the roster is stale.
       await loadRoster(selected).catch(() => setRoster(null));
@@ -172,7 +172,7 @@ export function EnrollmentWorkflow() {
         accountRequest(`/api/memberships/offerings/${selected}/enrollments`, {
           email: String(fields.get('email')).trim(),
         }),
-      'Student enrolled with its membership authority and an audit record in one transaction.',
+      'Student enrolled.',
     );
   }
 
@@ -185,7 +185,7 @@ export function EnrollmentWorkflow() {
           email: String(fields.get('email')).trim(),
           duty: String(fields.get('duty')),
         }),
-      'Teaching duty assigned. The person must already hold the reviewed staff role for it.',
+      'Teaching duty assigned.',
     );
   }
 
@@ -196,7 +196,7 @@ export function EnrollmentWorkflow() {
           `/api/memberships/offerings/${selected}/enrollments/${row.id}/withdraw`,
           { expectedVersion: String(row.version) },
         ),
-      'Enrollment withdrawn. Access ends on the next request and the history is retained.',
+      "Enrollment withdrawn. Access ends on the student's next request, and the history stays.",
     );
   }
 
@@ -207,7 +207,7 @@ export function EnrollmentWorkflow() {
           `/api/memberships/offerings/${selected}/teaching/${row.id}/revoke`,
           { expectedVersion: String(row.version) },
         ),
-      'Teaching duty revoked. Access ends on the next request and the history is retained.',
+      "Teaching duty revoked. Access ends on the person's next request, and the history stays.",
     );
   }
 
@@ -216,22 +216,19 @@ export function EnrollmentWorkflow() {
   return (
     <div aria-busy={busy || loading}>
       <AccountFeedback feedback={feedback} />
-      {loading && <p role="status">Loading current membership authority…</p>}
+      {loading && <p role="status">Loading enrollment…</p>}
       <button
         type="button"
         disabled={busy || loading}
         onClick={() =>
-          void act(
-            () => Promise.resolve(),
-            'Current membership and offering state refreshed.',
-          )
+          void act(() => Promise.resolve(), 'Enrollment refreshed.')
         }
       >
-        Refresh current memberships
+        Refresh enrollment
       </button>
       {!view && !loading && (
         <p>
-          <Link href="/sign-in">Sign in with MFA</Link>
+          <Link href="/sign-in">Sign in</Link>
         </p>
       )}
 
@@ -239,15 +236,16 @@ export function EnrollmentWorkflow() {
         <>
           <h2>My memberships</h2>
           <p>
-            Only your own memberships appear here. There is no account directory
-            and no way to ask this page whether an address has an account.
+            Only your own enrollments and teaching duties appear here. This page
+            has no account directory and does not reveal whether an address has
+            an account.
           </p>
           <h3>As a student</h3>
           {!view.enrollments.length && <p>No enrollments recorded for you.</p>}
           <ul aria-label="My enrollments">
             {view.enrollments.map((row) => (
               <li key={row.id}>
-                {row.courseCode} {row.sectionCode} — {row.termCode} —{' '}
+                {row.courseCode} {row.sectionCode} · {row.termCode} ·{' '}
                 {row.status}
                 {row.withdrawnAt ? ' (withdrawn)' : ''}
               </li>
@@ -258,17 +256,15 @@ export function EnrollmentWorkflow() {
           <ul aria-label="My teaching duties">
             {view.teaching.map((row) => (
               <li key={row.id}>
-                {row.courseCode} {row.sectionCode} — {row.duty} —{' '}
+                {row.courseCode} {row.sectionCode} · {row.duty} ·{' '}
                 {row.revokedAt ? 'revoked' : 'assigned'}
               </li>
             ))}
           </ul>
 
-          <h2>Offerings you may administer</h2>
+          <h2>Courses you manage</h2>
           {!view.manageable.length && (
-            <p>
-              No offering is administrable from your current delegated scope.
-            </p>
+            <p>You cannot manage enrollment in any course.</p>
           )}
           {view.manageable.length > 0 && (
             <>
@@ -284,14 +280,14 @@ export function EnrollmentWorkflow() {
               >
                 {view.manageable.map((ref) => (
                   <option key={ref.id} value={ref.id}>
-                    {ref.courseCode} {ref.sectionCode} — {ref.termCode} —{' '}
+                    {ref.courseCode} {ref.sectionCode} · {ref.termCode} ·{' '}
                     {ref.status}
                   </option>
                 ))}
               </select>
               <p id="membership-offering-help">
-                Every offering is authorized individually. An offering-scoped
-                grant never widens to a sibling offering.
+                Each course offering needs its own permission. A role for one
+                offering does not cover another.
               </p>
               <label htmlFor="membership-filter">Show</label>
               <select
@@ -322,21 +318,20 @@ export function EnrollmentWorkflow() {
               </p>
               {roster.truncated && (
                 <p>
-                  This roster reached the bounded page size, so more rows may
-                  exist than are shown.
+                  This list reached its size limit, so it may not show everyone.
                 </p>
               )}
 
               <h3>Enrolled students</h3>
               {!roster.enrollments.length && (
-                <p>No enrollment rows for this offering.</p>
+                <p>No students are enrolled in this course.</p>
               )}
               <ul aria-label="Enrollment roster">
                 {roster.enrollments.map((row) => (
                   <li key={row.id}>
                     <article aria-label={`Enrollment ${row.id}`}>
                       <p>
-                        {row.displayName} — {row.state}
+                        {row.displayName} · {row.state}
                       </p>
                       {row.state === 'ENROLLED' && (
                         <button
@@ -354,7 +349,7 @@ export function EnrollmentWorkflow() {
 
               <form onSubmit={submitEnrollment}>
                 <fieldset disabled={busy || !current}>
-                  <legend>Enroll a student by exact address</legend>
+                  <legend>Enroll a student by email address</legend>
                   <label htmlFor="membership-enroll-email">
                     Student account email
                   </label>
@@ -368,9 +363,8 @@ export function EnrollmentWorkflow() {
                     aria-describedby="membership-enroll-help"
                   />
                   <p id="membership-enroll-help">
-                    The exact full address only. There is no search, prefix or
-                    wildcard lookup, and an unknown address is refused the same
-                    way as an unauthorized one.
+                    Enter the full email address. There is no search. An unknown
+                    address gets the same refusal as one you cannot manage.
                   </p>
                   <button type="submit">Enroll student</button>
                 </fieldset>
@@ -378,14 +372,14 @@ export function EnrollmentWorkflow() {
 
               <h3>Teaching duties</h3>
               {!roster.teaching.length && (
-                <p>No teaching assignments for this offering.</p>
+                <p>No staff are assigned to this course.</p>
               )}
               <ul aria-label="Teaching roster">
                 {roster.teaching.map((row) => (
                   <li key={row.id}>
                     <article aria-label={`Teaching assignment ${row.id}`}>
                       <p>
-                        {row.displayName} — {row.duty} — {row.state}
+                        {row.displayName} · {row.duty} · {row.state}
                       </p>
                       {row.state === 'ASSIGNED' && (
                         <button
@@ -403,7 +397,7 @@ export function EnrollmentWorkflow() {
 
               <form onSubmit={submitTeaching}>
                 <fieldset disabled={busy || !current}>
-                  <legend>Assign a teaching duty by exact address</legend>
+                  <legend>Assign a teaching duty by email address</legend>
                   <label htmlFor="membership-teaching-email">
                     Staff account email
                   </label>
@@ -430,9 +424,8 @@ export function EnrollmentWorkflow() {
                     ))}
                   </select>
                   <p id="membership-teaching-help">
-                    A duty never grants the staff role. The person must already
-                    hold the reviewed role covering this offering, or the
-                    request is refused.
+                    A teaching duty does not give anyone a staff role. The
+                    person must already hold the right role for this course.
                   </p>
                   <button type="submit">Assign teaching duty</button>
                 </fieldset>

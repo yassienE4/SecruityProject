@@ -76,7 +76,7 @@ export function RecoveryWorkflow() {
           setFeedback({
             kind: 'error',
             message:
-              'Access unavailable. Sign in with MFA and current support or security authority, then refresh.',
+              'Access unavailable. You need a support or security role. Sign in, then refresh.',
           });
       })
       .finally(() => {
@@ -100,7 +100,7 @@ export function RecoveryWorkflow() {
       setFeedback({
         kind: 'error',
         message:
-          'Request unavailable or rejected. Authority, independence, account state, expiry or version may have changed. Refresh before trying again; no success is assumed.',
+          'Request unavailable or rejected. Your permission, the account or the request changed, it expired, or you are not independent of it. Refresh the page, then try again.',
       });
     } finally {
       submitting.current = false;
@@ -109,10 +109,7 @@ export function RecoveryWorkflow() {
   }
 
   function refresh() {
-    void act(
-      () => Promise.resolve(),
-      'Current authority and recovery queue refreshed.',
-    );
+    void act(() => Promise.resolve(), 'Recovery requests refreshed.');
   }
 
   function submitRecovery(event: FormEvent<HTMLFormElement>) {
@@ -126,7 +123,7 @@ export function RecoveryWorkflow() {
         channel: String(fields.get('channel')),
       });
       form.reset();
-    }, 'Known-person verification recorded. Ordinary recovery is now restricted until a fresh password and fresh MFA complete; privileged recovery needs an independent approver.');
+    }, 'Known-person verification recorded. An ordinary account stays restricted until the person sets a new password and a new authenticator. An account with extra privileges also needs approval from a second person.');
   }
 
   function submitLifecycle(
@@ -145,29 +142,29 @@ export function RecoveryWorkflow() {
         });
         form.reset();
       },
-      `${action === 'suspend' ? 'Suspension' : 'Closure'} recorded. Sessions, factors, codes and pending requests end immediately; retained academic history is untouched.`,
+      `${action === 'suspend' ? 'Suspension' : 'Closure'} recorded. Sessions, authenticators, recovery codes and open requests end at once. Academic records are untouched.`,
     );
   }
 
   return (
     <div aria-busy={busy || loading}>
       <AccountFeedback feedback={feedback} />
-      {loading && <p role="status">Loading the recovery queue…</p>}
+      {loading && <p role="status">Loading recovery requests…</p>}
       <button type="button" disabled={busy || loading} onClick={refresh}>
-        Refresh current authority and recovery queue
+        Refresh recovery requests
       </button>
       {!queue && !loading && (
         <p>
-          <Link href="/sign-in">Sign in with MFA</Link>
+          <Link href="/sign-in">Sign in</Link>
         </p>
       )}
       {queue && (
         <>
           <h2>Record known-person verification</h2>
           <p>
-            Describe only which pre-established channel was used and how the
-            person was recognised. Do not enter or upload identity documents,
-            case notes or free text; the server rejects any extra field.
+            Record only how you recognised the person and which existing channel
+            you used. Do not enter identity documents, case notes or other text.
+            The server refuses extra fields.
           </p>
           <form
             onSubmit={submitRecovery}
@@ -185,9 +182,9 @@ export function RecoveryWorkflow() {
                 aria-describedby="recovery-email-help"
               />
               <p id="recovery-email-help">
-                The exact account the person already uses. Unknown and closed
-                accounts answer the same generic denial so the form cannot
-                enumerate accounts.
+                The account the person already uses. An unknown or closed
+                account gets the same refusal as any other problem, so the form
+                does not reveal which accounts exist.
               </p>
               <label htmlFor="recovery-method">
                 How the person was recognised
@@ -217,8 +214,9 @@ export function RecoveryWorkflow() {
 
           <h2>Account lifecycle</h2>
           <p>
-            Suspension ends access immediately. Closure removes access only: the
-            account, its person and retained academic history stay in place.
+            Suspending an account ends access at once. Closing an account also
+            ends access. In both cases the account and its academic records
+            stay.
           </p>
           {(['suspend', 'close'] as const).map((action) => (
             <form
@@ -274,8 +272,8 @@ export function RecoveryWorkflow() {
                   ))}
                 </select>
                 <p id={`lifecycle-${action}-status-help`}>
-                  A stale expectation is rejected rather than applied, so two
-                  officers cannot silently overwrite each other.
+                  If the status changed since you loaded the page, Aegis refuses
+                  the change, so two officers cannot overwrite each other.
                 </p>
                 <button type="submit">
                   {action === 'suspend'
@@ -286,14 +284,13 @@ export function RecoveryWorkflow() {
             </form>
           ))}
 
-          <h2>Recovery queue</h2>
+          <h2>Recovery requests</h2>
           <p>
-            An available button is not proof of eligibility; Nest authorises
-            every decision and re-reads the exact grant at commit. A held
-            request means no independent authority exists and cannot be released
-            here.
+            The server checks your permission again when you click. A held
+            request is waiting for a second authorised person, and nobody can
+            release it from here.
           </p>
-          {!queue.items.length && <p>No visible recovery requests.</p>}
+          {!queue.items.length && <p>No recovery requests to show.</p>}
           {queue.items.map((item) => (
             <article
               key={item.id}
@@ -302,7 +299,7 @@ export function RecoveryWorkflow() {
             >
               <h3>
                 {item.status}
-                {item.privileged ? ' — privileged' : ' — ordinary'}
+                {item.privileged ? ' · privileged' : ' · ordinary'}
               </h3>
               <dl>
                 <dt>Request</dt>
@@ -326,7 +323,7 @@ export function RecoveryWorkflow() {
                 item.status === 'PENDING_APPROVAL' &&
                 queue.canApprove && (
                   <fieldset disabled={busy}>
-                    <legend>Decide this exact privileged recovery</legend>
+                    <legend>Decide this privileged recovery</legend>
                     {(['APPROVE', 'REJECT'] as const).map((decision) => (
                       <button
                         key={decision}
@@ -342,22 +339,22 @@ export function RecoveryWorkflow() {
                                   expectedStatus: item.status,
                                 },
                               ),
-                            `${decision === 'APPROVE' ? 'Approval' : 'Rejection'} recorded for the exact recovery request.`,
+                            `${decision === 'APPROVE' ? 'Approval' : 'Rejection'} recorded for this recovery request.`,
                           )
                         }
                       >
                         {decision === 'APPROVE'
-                          ? 'Approve exact recovery'
-                          : 'Reject exact recovery'}
+                          ? 'Approve recovery'
+                          : 'Reject recovery'}
                       </button>
                     ))}
                   </fieldset>
                 )}
               {item.status === 'HELD' && (
                 <p>
-                  Held: no independent, currently authorised approver was
-                  available. A new attempt requires real authority; there is no
-                  solo release.
+                  Held. No second authorised person was available to approve it.
+                  A new attempt needs a real second approver. One person cannot
+                  release it alone.
                 </p>
               )}
             </article>

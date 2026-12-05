@@ -156,11 +156,11 @@ type Marking = {
 /** The stale reason in the words a marker needs, never a raw code alone. */
 const staleLabels: Record<Exclude<StaleReason, null>, string> = {
   REVISION_CHANGED:
-    'The eligibility revision changed after this draft was saved, so the attempt selection must be rechecked.',
+    'The selected attempt changed after this draft was saved. Recheck which attempt the draft marks.',
   MAXIMUM_CHANGED:
-    'The maximum score changed after this draft was saved, so the score must be rechecked against the new maximum.',
+    'The maximum score changed after this draft was saved. Recheck the score against the new maximum.',
   REVISION_AND_MAXIMUM_CHANGED:
-    'Both the eligibility revision and the maximum score changed after this draft was saved, so the selection and the score must be rechecked.',
+    'The selected attempt and the maximum score both changed after this draft was saved. Recheck both.',
 };
 
 function offeringLabel(row: { courseCode: string; sectionCode: string }) {
@@ -185,21 +185,20 @@ function DraftSummary({ draft }: { draft: DraftView }) {
   return (
     <>
       <p>
-        <strong>Draft score:</strong> {draft.score} of {draft.maximumScore}{' '}
-        (bound to maximum {draft.maximumScore}) · eligibility version{' '}
-        {draft.eligibilityVersion} · draft version {draft.version}
+        <strong>Draft score:</strong> {draft.score} of {draft.maximumScore} ·
+        draft revision {draft.version}
       </p>
       <p>{draft.description}</p>
       {draft.stale && draft.staleReason && (
         <p role="status">
-          {staleLabels[draft.staleReason]} A stale draft stays visible but
-          cannot be signed off until it is explicitly rechecked.
+          {staleLabels[draft.staleReason]} Nobody can sign off this stale draft
+          until you save it again.
         </p>
       )}
       {!draft.scoreWithinCurrentMaximum && (
         <p role="alert">
-          This score is outside the assignment&apos;s current maximum, so it
-          cannot be carried over unchanged.
+          This score is above the assignment's current maximum. Enter a new
+          score.
         </p>
       )}
       <p>
@@ -208,8 +207,8 @@ function DraftSummary({ draft }: { draft: DraftView }) {
           : 'Another marker authored this draft.'}{' '}
         {draft.confirmedAt
           ? draft.confirmedByMe
-            ? 'You signed it off. Any later change to the mark, the feedback or the binding withdraws that sign-off.'
-            : 'It has a reviewer sign-off. Any later change to the mark, the feedback or the binding withdraws it.'
+            ? 'You signed it off. Changing the mark, the feedback or the attempt withdraws your sign-off.'
+            : 'An instructor signed it off. Changing the mark, the feedback or the attempt withdraws the sign-off.'
           : 'It has not been signed off.'}
       </p>
       <FeedbackText text={draft.feedback} />
@@ -247,23 +246,22 @@ function PublicationPanel({
       <h5>Publication</h5>
       {publication.publishedAt ? (
         <p role="status">
-          A result has been released for this student. The published revision is
-          immutable and the assignment&apos;s denominator is frozen.
+          This student's result is published. Nobody can edit the published
+          revision, and the assignment's maximum score is now fixed.
         </p>
       ) : (
         <>
           <p>{publication.description}</p>
           {publication.blockers.length > 0 && (
             <p role="status">
-              Release is blocked: {publication.blockers.join(', ')}. A blocked
-              release is never forced, and no result is written while any of
-              these holds.
+              Release is blocked: {publication.blockers.join(', ')}. Aegis
+              publishes nothing until every one of these is resolved.
             </p>
           )}
           {student.publicationHeld && (
             <p>
-              A relevant timely attempt is still waiting for its scan. A pending
-              scan is never skipped to release a result early.
+              An on-time attempt is still waiting for its virus scan. Aegis
+              waits for the scan before publishing.
             </p>
           )}
           <form
@@ -288,9 +286,9 @@ function PublicationPanel({
             </fieldset>
           </form>
           <p>
-            Publishing needs the reviewed instructor action, a signed-off draft
-            bound to the current revision, the passed effective deadline with no
-            unresolved scan, and an assignment whose denominator is still{' '}
+            To publish, you need an instructor role and a draft that is signed
+            off and up to date. The student's deadline must have passed, every
+            virus scan must be finished, and the maximum score must still be{' '}
             {assignment.maxScore}.
           </p>
         </>
@@ -347,10 +345,10 @@ function AmendmentPanel({
       <h5>Amendments</h5>
       <p>
         Published revision {latest.revision} stands at {latest.score} of{' '}
-        {latest.maximumScore} and cannot be edited. A correction is a new
-        request that names this exact revision, attempt, score, feedback and
-        reason, and only a different eligible person can approve it. Approving
-        appends revision {latest.revision + 1}; the denominator never changes.
+        {latest.maximumScore} and nobody can edit it. A correction is a new
+        request that names this revision, the attempt, the score, the feedback
+        and a reason. Only a different eligible person can approve it. Approving
+        adds revision {latest.revision + 1}. The maximum score stays the same.
       </p>
       {block.items.length > 0 && (
         <ul aria-label={`Recorded amendments for ${student.displayName}`}>
@@ -364,7 +362,7 @@ function AmendmentPanel({
                     independenceBlockers={item.independenceBlockers}
                   >
                     <fieldset disabled={!hydrated || busy}>
-                      <legend>Decide this exact request</legend>
+                      <legend>Decide this request</legend>
                       <button
                         type="button"
                         disabled={!item.canApprove}
@@ -372,7 +370,7 @@ function AmendmentPanel({
                           onDecide(item.id, 'APPROVE', item.version)
                         }
                       >
-                        Approve exact request
+                        Approve request
                       </button>
                       <button
                         type="button"
@@ -381,7 +379,7 @@ function AmendmentPanel({
                           onDecide(item.id, 'REJECT', item.version)
                         }
                       >
-                        Reject exact request
+                        Reject request
                       </button>
                     </fieldset>
                   </AmendmentBlockers>
@@ -393,8 +391,9 @@ function AmendmentPanel({
       )}
       {open ? (
         <p role="status">
-          An open request already exists for revision {latest.revision}. It must
-          be decided before another proposal for the same revision is accepted.
+          An open request already exists for revision {latest.revision}. Someone
+          must decide it before anyone can propose another correction to the
+          same revision.
         </p>
       ) : block.canRequest && block.gradeId ? (
         <form method="post" onSubmit={onRequest}>
@@ -418,7 +417,7 @@ function AmendmentPanel({
               defaultValue={latest.score}
             />
             <label htmlFor={`amend-feedback-${student.personId}`}>
-              Proposed feedback (plain text, shown exactly as written)
+              Proposed feedback, shown exactly as written
             </label>
             <textarea
               id={`amend-feedback-${student.personId}`}
@@ -428,7 +427,7 @@ function AmendmentPanel({
               defaultValue={latest.feedback}
             />
             <label htmlFor={`amend-reason-${student.personId}`}>
-              Reason for the correction (at least ten characters)
+              Reason for the correction, at least 10 characters
             </label>
             <textarea
               id={`amend-reason-${student.personId}`}
@@ -442,9 +441,9 @@ function AmendmentPanel({
         </form>
       ) : (
         <p>
-          Proposing a correction needs the reviewed request action with a live
-          teaching duty in this delivery and no enrollment of your own in it. A
-          teaching assistant holds neither the request nor the approval action.
+          To propose a correction, you need permission to request corrections
+          and a teaching duty in this course, and you must not be enrolled in
+          it. Teaching assistants can neither request nor approve corrections.
         </p>
       )}
     </section>
@@ -490,7 +489,7 @@ export function GradeWorkflow() {
           setFeedback({
             kind: 'error',
             message:
-              'Grading data unavailable. Sign in with MFA and a live grade grant plus a teaching duty in this offering, then refresh. Nothing is assumed until the backend answers.',
+              'Grading unavailable. You need a marking role and a teaching duty in this course. Sign in, then refresh.',
           });
       })
       .finally(() => {
@@ -515,7 +514,7 @@ export function GradeWorkflow() {
       setFeedback({
         kind: 'error',
         message:
-          'Change rejected. Your authority, the conflict-of-interest rule, the eligibility revision, the maximum score or the draft version may have changed, or the score or feedback may be outside its allowed range. Refresh before retrying; no success is assumed.',
+          'Change rejected. Your permission, the selected attempt, the maximum score or the draft changed, you have a conflict of interest, or the score or feedback is out of range. Refresh the page, then try again.',
       });
       await load().catch(() => undefined);
     } finally {
@@ -534,7 +533,7 @@ export function GradeWorkflow() {
       setFeedback({
         kind: 'error',
         message:
-          'No timely clean attempt is selected, so there is nothing assessment may bind to yet.',
+          'This student has no clean on-time attempt yet, so there is nothing to mark.',
       });
       return;
     }
@@ -552,7 +551,7 @@ export function GradeWorkflow() {
           expectedEligibilityVersion: assignment.eligibilityVersion,
           expectedMaximumScore: assignment.maxScore,
         }),
-      'Draft saved against the current eligibility revision and maximum score, with its audit record in the same transaction.',
+      'Draft saved for the selected attempt and the current maximum score.',
     );
   }
 
@@ -577,7 +576,7 @@ export function GradeWorkflow() {
           expectedMaximumScore: assignment.maxScore,
           expectedVersion: draft.version,
         }),
-      'Draft updated against the current revision and maximum. A reviewer sign-off, if any, is withdrawn because the content or the binding changed.',
+      'Draft updated for the selected attempt and the current maximum. Any sign-off is withdrawn because the draft changed.',
     );
   }
 
@@ -589,7 +588,7 @@ export function GradeWorkflow() {
           expectedMaximumScore: assignment.maxScore,
           expectedVersion: draft.version,
         }),
-      'Draft signed off over this exact content and binding. This is not publication: releasing a result is a separate, later step.',
+      'Draft signed off as shown. The student cannot see it yet. Publishing is a separate step.',
     );
   }
 
@@ -610,7 +609,7 @@ export function GradeWorkflow() {
           expectedMaximumScore: assignment.maxScore,
           expectedVersion: draft.version,
         }),
-      'Result released to that one student. The denominator is now frozen, ordinary grading for this assignment is closed, and the published revision is immutable.',
+      "Result released to that one student. The assignment's maximum score is now fixed, and nobody can edit the published revision.",
     );
   }
 
@@ -642,7 +641,7 @@ export function GradeWorkflow() {
           proposedFeedback: String(fields.get('feedback') ?? ''),
           reason: String(fields.get('reason') ?? ''),
         }),
-      'Correction proposed against exactly the published revision you read. It changes nothing by itself: a different eligible person must decide it, and the proposal cannot be edited.',
+      'Correction proposed for the published revision shown. Nothing changes until a different eligible person approves it. You cannot edit the proposal.',
     );
   }
 
@@ -658,15 +657,15 @@ export function GradeWorkflow() {
           expectedVersion: version,
         }),
       decision === 'APPROVE'
-        ? 'Correction approved. The proposed attempt, score and feedback were appended as the next immutable published revision, the frozen denominator is unchanged, and the audit record committed with it.'
-        : 'Correction rejected. Nothing was published: the student’s published mark is unchanged and the request stays as the reasoned record of the rejection.',
+        ? 'Correction approved. Aegis published the proposed attempt, score and feedback as the next revision. The maximum score is unchanged, and the audit log recorded the decision.'
+        : "Correction rejected. Nothing was published. The student's mark is unchanged, and the request stays on record with its reason.",
     );
   }
 
   return (
     <div aria-busy={busy || loading}>
       <AccountFeedback feedback={feedback} />
-      {loading && <p role="status">Loading current grading state…</p>}
+      {loading && <p role="status">Loading grading…</p>}
       <button
         type="button"
         disabled={busy || loading}
@@ -677,34 +676,33 @@ export function GradeWorkflow() {
             .catch(() =>
               setFeedback({
                 kind: 'error',
-                message: 'Refresh failed. Sign in with MFA and try again.',
+                message: 'Refresh failed. Sign in, then try again.',
               }),
             )
             .finally(() => setLoading(false));
         }}
       >
-        Refresh drafts and eligibility
+        Refresh drafts
       </button>
       {!marking && !loading && (
         <p>
-          <Link href="/sign-in">Sign in with MFA</Link>
+          <Link href="/sign-in">Sign in</Link>
         </p>
       )}
 
       {marking && !marking.manageable && (
         <p>
-          No delivery is gradable from your current authority. Drafting needs
-          the exact grade grant, a live teaching duty in the same offering, and
-          no enrollment of your own in it. A student never sees a draft here.
+          You have no courses to mark. Marking needs a marking role and a
+          teaching duty in the course, and you must not be enrolled in it.
         </p>
       )}
 
       {marking?.manageable && (
         <>
-          <h2>Assignments you may mark</h2>
+          <h2>Assignments to mark</h2>
           <p>{marking.draftingRequirement}</p>
           {!marking.items.length && (
-            <p>No assignment in a delivery you may mark.</p>
+            <p>Your courses have no assignments to mark.</p>
           )}
           <ul aria-label="Gradable assignments">
             {marking.items.map((assignment) => (
@@ -712,22 +710,22 @@ export function GradeWorkflow() {
                 <article aria-label={`Mark ${assignment.title}`}>
                   <h3>{assignment.title}</h3>
                   <p>
-                    {offeringLabel(assignment)} — {assignment.termCode}
+                    {offeringLabel(assignment)} · {assignment.termCode}
                   </p>
                   <p>
                     <strong>Maximum score:</strong> {assignment.maxScore} ·{' '}
-                    <strong>Eligibility version:</strong>{' '}
+                    <strong>Eligibility revision:</strong>{' '}
                     {assignment.eligibilityVersion}
                   </p>
                   {assignment.resultsPublished && (
                     <p role="status">
-                      A result has been published for this assignment, so its
-                      maximum score and deadline are frozen. Grading stays open
-                      for students who have no published result yet.
+                      A result for this assignment is published, so its maximum
+                      score and deadline are fixed. You can still mark students
+                      who have no published result.
                     </p>
                   )}
                   {!assignment.students.length && (
-                    <p>No enrolled student has a gradable attempt yet.</p>
+                    <p>No student has an attempt to mark yet.</p>
                   )}
                   <ul aria-label={`Students on ${assignment.title}`}>
                     {assignment.students.map((student) => {
@@ -751,20 +749,20 @@ export function GradeWorkflow() {
                           <p>
                             {student.eligibleAttemptId
                               ? `Selected for assessment: attempt ${student.eligibleAttemptNumber}.`
-                              : 'No timely clean attempt is selected, so no draft can bind.'}
+                              : 'No clean on-time attempt yet, so you cannot start a draft.'}
                           </p>
                           {student.aLaterAttemptIsNotEligible && (
                             <p>
-                              A later attempt exists that is not usable; it
-                              never replaces the earlier selected clean attempt.
+                              A later attempt failed its scan or is still
+                              pending. It does not replace the selected clean
+                              attempt.
                             </p>
                           )}
                           {student.lateAttempts > 0 && (
                             <p>
                               {student.lateAttempts} attempt
                               {student.lateAttempts === 1 ? '' : 's'} arrived
-                              after the effective deadline and cannot be
-                              selected.
+                              after the deadline and cannot be marked.
                             </p>
                           )}
 
@@ -790,14 +788,15 @@ export function GradeWorkflow() {
                                     {draft.attemptId !==
                                       student.eligibleAttemptId && (
                                       <p role="status">
-                                        Saving this stale draft re-binds it to
-                                        the attempt that is selected now
+                                        Saving this stale draft moves it to the
+                                        attempt selected now
                                         {student.eligibleAttemptNumber
                                           ? ` (attempt ${student.eligibleAttemptNumber})`
                                           : ''}
                                         , not to attempt{' '}
-                                        {draft.attemptNumber ?? 'unknown'}. It
-                                        is never re-bound silently.
+                                        {draft.attemptNumber ?? 'unknown'}.
+                                        Aegis never moves a draft without your
+                                        save.
                                       </p>
                                     )}
                                     <label htmlFor={`score-${draft.id}`}>
@@ -814,7 +813,7 @@ export function GradeWorkflow() {
                                       defaultValue={draft.score}
                                     />
                                     <label htmlFor={`feedback-${draft.id}`}>
-                                      Feedback (plain text)
+                                      Feedback, shown as plain text
                                     </label>
                                     <textarea
                                       id={`feedback-${draft.id}`}
@@ -866,10 +865,10 @@ export function GradeWorkflow() {
                               </p>
                               {!draft.canConfirm && (
                                 <p>
-                                  Sign-off is unavailable: it needs the reviewed
-                                  instructor action and a draft that is bound to
-                                  the current revision and maximum. A teaching
-                                  assistant may draft but never sign off.
+                                  You cannot sign off this draft. Sign-off needs
+                                  an instructor role and a draft that is up to
+                                  date. Teaching assistants can write drafts but
+                                  not sign them off.
                                 </p>
                               )}
                               <PublicationPanel
@@ -932,7 +931,7 @@ export function GradeWorkflow() {
                                     <label
                                       htmlFor={`new-feedback-${student.personId}`}
                                     >
-                                      Feedback (plain text, shown as written)
+                                      Feedback, shown as written
                                     </label>
                                     <textarea
                                       id={`new-feedback-${student.personId}`}

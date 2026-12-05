@@ -107,7 +107,7 @@ export function CatalogWorkflow() {
           setFeedback({
             kind: 'error',
             message:
-              'Catalog unavailable. Sign in with MFA and current delegated catalog authority, then refresh.',
+              'Catalog unavailable. You need a catalog role. Sign in, then refresh.',
           });
       })
       .finally(() => {
@@ -131,7 +131,7 @@ export function CatalogWorkflow() {
       setFeedback({
         kind: 'error',
         message:
-          'Change rejected. Authority, scope, lifecycle state or version may have changed, or the archived record is read-only. Refresh before retrying; no success is assumed.',
+          'Change rejected. Your permission, the scope or the record changed, or the record is archived. Refresh the page, then try again.',
       });
     } finally {
       submitting.current = false;
@@ -150,7 +150,7 @@ export function CatalogWorkflow() {
           code: String(fields.get('code')),
           name: String(fields.get('name')),
         }),
-      'Organization created with its authorization projection and an audit record.',
+      'Organization unit created.',
     );
   }
 
@@ -184,7 +184,7 @@ export function CatalogWorkflow() {
           endsAt: endsAt.toISOString(),
           timeZone: String(fields.get('timeZone')),
         }),
-      'Term created as planned. Stored as UTC; rendered in the declared zone.',
+      "Term created as planned. Its times are shown in the term's time zone.",
     );
   }
 
@@ -224,7 +224,7 @@ export function CatalogWorkflow() {
           termId: String(fields.get('termId')),
           sectionCode: String(fields.get('sectionCode')),
         }),
-      'Offering created as a draft. Repeats of the same course need a new section and term.',
+      'Offering created as a draft. To run the same course again, create a new section or term.',
     );
   }
 
@@ -257,36 +257,31 @@ export function CatalogWorkflow() {
   return (
     <div aria-busy={busy || loading}>
       <AccountFeedback feedback={feedback} />
-      {loading && <p role="status">Loading current catalog authority…</p>}
+      {loading && <p role="status">Loading the catalog…</p>}
       <button
         type="button"
         disabled={busy || loading}
-        onClick={() =>
-          void act(
-            () => Promise.resolve(),
-            'Current catalog and lifecycle state refreshed.',
-          )
-        }
+        onClick={() => void act(() => Promise.resolve(), 'Catalog refreshed.')}
       >
-        Refresh current catalog
+        Refresh catalog
       </button>
       {!catalog && !loading && (
         <p>
-          <Link href="/sign-in">Sign in with MFA</Link>
+          <Link href="/sign-in">Sign in</Link>
         </p>
       )}
       {catalog && (
         <>
           <h2>Organizations</h2>
           <p>
-            Each node is an immutable identity. A move fails closed while any
-            live delegation, scope or offering still points at either side.
+            You cannot change a unit's code. Aegis refuses to move a unit while
+            any role, scope or offering still depends on it.
           </p>
           {!catalog.organizations.length && <p>No visible organizations.</p>}
           <ul aria-label="Visible organizations">
             {catalog.organizations.map((organization) => (
               <li key={organization.id}>
-                {organization.kind} {organization.code} — {organization.name}
+                {organization.kind} {organization.code} · {organization.name}
               </li>
             ))}
           </ul>
@@ -316,8 +311,8 @@ export function CatalogWorkflow() {
                 aria-describedby="catalog-org-code-help"
               />
               <p id="catalog-org-code-help">
-                Upper-case letters, digits and hyphens only. The code is part of
-                the immutable identity.
+                Capital letters, digits and hyphens only. You cannot change the
+                code later.
               </p>
               <label htmlFor="catalog-org-name">Unit name</label>
               <input
@@ -372,8 +367,8 @@ export function CatalogWorkflow() {
 
           <h2>Academic terms</h2>
           <p>
-            Terms store UTC instants and render in the declared IANA zone. A
-            term starts planned, becomes active and then closes permanently.
+            A term starts as planned, becomes active and then closes for good.
+            Its times are shown in the term's time zone.
           </p>
           {!catalog.terms.length && <p>No visible terms.</p>}
           <ul aria-label="Academic terms">
@@ -381,7 +376,7 @@ export function CatalogWorkflow() {
               <li key={term.id}>
                 <article aria-label={`Term ${term.code}`}>
                   <h3>
-                    {term.code} — {term.status}
+                    {term.code} · {term.status}
                   </h3>
                   <p>
                     <time dateTime={term.startsAt}>
@@ -451,7 +446,7 @@ export function CatalogWorkflow() {
                 required
               />
               <label htmlFor="catalog-term-zone">
-                Display time zone (IANA)
+                Time zone, such as Europe/Berlin
               </label>
               <input
                 id="catalog-term-zone"
@@ -461,9 +456,9 @@ export function CatalogWorkflow() {
                 aria-describedby="catalog-term-zone-help"
               />
               <p id="catalog-term-zone-help">
-                An explicit IANA name such as Europe/Berlin. It is immutable
-                after creation and is the only zone used to render the term
-                window.
+                A time zone name such as Europe/Berlin. You cannot change it
+                after you create the term. Aegis shows the term's dates in this
+                zone.
               </p>
               <button type="submit">Create term</button>
             </fieldset>
@@ -471,14 +466,15 @@ export function CatalogWorkflow() {
 
           <h2>Catalog courses</h2>
           <p>
-            A course is catalog identity, not a delivery. It belongs to one
-            department and cannot leave it while offerings exist.
+            A course is the catalog entry. Each run of it is an offering. A
+            course belongs to one department and cannot move while it has
+            offerings.
           </p>
           {!catalog.courses.length && <p>No visible courses.</p>}
           <ul aria-label="Catalog courses">
             {catalog.courses.map((course) => (
               <li key={course.id}>
-                {course.code} — {course.title}
+                {course.code} · {course.title}
                 {course.active ? '' : ' (inactive)'}
               </li>
             ))}
@@ -495,7 +491,7 @@ export function CatalogWorkflow() {
                 <option value="">Choose a department</option>
                 {departments.map((department) => (
                   <option key={department.id} value={department.id}>
-                    {department.code} — {department.name}
+                    {department.code} · {department.name}
                   </option>
                 ))}
               </select>
@@ -526,9 +522,9 @@ export function CatalogWorkflow() {
 
           <h2>Term-specific offerings</h2>
           <p>
-            An offering is one delivery in one term. A repeat is a separate
-            offering and never replaces an earlier result. New offerings start
-            as drafts and only move forward one reviewed step at a time.
+            An offering is one run of a course in one term. Running the course
+            again creates a new offering and keeps earlier results. A new
+            offering starts as a draft and moves forward one step at a time.
           </p>
           {!catalog.offerings.length && <p>No visible offerings.</p>}
           <ul aria-label="Offering lifecycle">
@@ -538,7 +534,7 @@ export function CatalogWorkflow() {
                 <li key={offering.id}>
                   <article aria-label={`Offering ${offering.id}`}>
                     <h3>
-                      {offering.courseCode} {offering.sectionCode} —{' '}
+                      {offering.courseCode} {offering.sectionCode} ·{' '}
                       {offering.status}
                     </h3>
                     <p>
@@ -571,7 +567,7 @@ export function CatalogWorkflow() {
                 <option value="">Choose an active course</option>
                 {activeCourses.map((course) => (
                   <option key={course.id} value={course.id}>
-                    {course.code} — {course.title}
+                    {course.code} · {course.title}
                   </option>
                 ))}
               </select>
@@ -580,7 +576,7 @@ export function CatalogWorkflow() {
                 <option value="">Choose an active term</option>
                 {openTerms.map((term) => (
                   <option key={term.id} value={term.id}>
-                    {term.code} — {term.name}
+                    {term.code} · {term.name}
                   </option>
                 ))}
               </select>
@@ -593,17 +589,14 @@ export function CatalogWorkflow() {
                 aria-describedby="catalog-offering-section-help"
               />
               <p id="catalog-offering-section-help">
-                Unique within the course and term. It is fixed once the offering
-                opens.
+                Must be unique within the course and term. You cannot change it
+                once the offering opens.
               </p>
               <button type="submit">Create draft offering</button>
             </fieldset>
           </form>
           {faculties.length === 0 && (
-            <p>
-              No faculty is visible, so no department can be created from this
-              delegated scope.
-            </p>
+            <p>You can see no faculty, so you cannot create a department.</p>
           )}
         </>
       )}

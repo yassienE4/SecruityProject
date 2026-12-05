@@ -16,7 +16,7 @@ type Passkey = {
 };
 
 const stale =
-  'Refused. Your sign-in is more than five minutes old, or your session ended. Sign out, sign in again with MFA, then retry.';
+  'Refused. You signed in more than 5 minutes ago, or your session ended. Sign out, sign in again, then try again.';
 
 export function PasskeyManager() {
   const hydrated = useHydrated();
@@ -38,7 +38,7 @@ export function PasskeyManager() {
       setItems(null);
       setFeedback({
         kind: 'error',
-        message: 'Passkeys unavailable. Sign in with MFA first.',
+        message: 'Passkeys unavailable. Sign in first.',
       });
     }
   }, []);
@@ -63,7 +63,7 @@ export function PasskeyManager() {
         message:
           error instanceof AccountRequestError && error.status === 403
             ? stale
-            : 'Passkey not added. The browser was cancelled, the key is already registered, or the name is not allowed.',
+            : 'Passkey not added. You cancelled the browser prompt, the key is already added, or the name has characters that are not allowed.',
       });
     } finally {
       setBusy(false);

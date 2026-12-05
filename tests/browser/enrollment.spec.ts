@@ -207,7 +207,8 @@ test('a delegated registrar enrolls and withdraws a student through the real Nex
     await page.goto('/enrollment');
     await expect(
       page.getByRole('heading', {
-        name: 'Enrollment and teaching assignments',
+        name: 'Enrollment',
+        level: 1,
         exact: true,
       }),
     ).toBeVisible();
@@ -227,19 +228,17 @@ test('a delegated registrar enrolls and withdraws a student through the real Nex
       .fill('absent-account@example.invalid');
     await page.getByRole('button', { name: 'Enroll student' }).click();
     await expect(
-      page.getByText('Change rejected. Authority, offering state', {
+      page.getByText('Change rejected. Your permission or the course changed', {
         exact: false,
       }),
     ).toBeVisible();
     await expect(
-      page.getByText('No enrollment rows for this offering.'),
+      page.getByText('No students are enrolled in this course.'),
     ).toBeVisible();
 
     await page.getByLabel('Student account email').fill(participant.email);
     await page.getByRole('button', { name: 'Enroll student' }).click();
-    await expect(
-      page.getByText('Student enrolled with its membership authority'),
-    ).toBeVisible();
+    await expect(page.getByText('Student enrolled.')).toBeVisible();
     await expect(
       page.getByRole('list', { name: 'Enrollment roster' }),
     ).toContainText('Synthetic Browser Student');
@@ -252,7 +251,7 @@ test('a delegated registrar enrolls and withdraws a student through the real Nex
       studentPage.getByRole('list', { name: 'My enrollments' }),
     ).toContainText(courseCode);
     await expect(
-      studentPage.getByText('No offering is administrable from your current'),
+      studentPage.getByText('You cannot manage enrollment in any course'),
     ).toBeVisible();
     expect((await post(student, `/api/memberships`, {})).status()).toBe(405);
     expect(
@@ -295,7 +294,7 @@ test('a delegated registrar enrolls and withdraws a student through the real Nex
       .getByRole('button', { name: 'Withdraw Synthetic Browser Student' })
       .click();
     await expect(
-      page.getByText('Enrollment withdrawn. Access ends on the next request'),
+      page.getByText('Enrollment withdrawn. Access ends on the student'),
     ).toBeVisible();
     await expect(
       page.getByRole('list', { name: 'Enrollment roster' }),
@@ -339,9 +338,7 @@ test('a delegated registrar enrolls and withdraws a student through the real Nex
     ).toBe(403);
     await page.reload();
     await expect(
-      page.getByText(
-        'No offering is administrable from your current delegated scope.',
-      ),
+      page.getByText('You cannot manage enrollment in any course.'),
     ).toBeVisible();
   } finally {
     await pool.end();
@@ -489,12 +486,12 @@ test('a delegated registrar cannot grant a teaching title but can staff a review
     await page.getByLabel('Duty').selectOption('INSTRUCTOR');
     await page.getByRole('button', { name: 'Assign teaching duty' }).click();
     await expect(
-      page.getByText('Change rejected. Authority, offering state', {
+      page.getByText('Change rejected. Your permission or the course changed', {
         exact: false,
       }),
     ).toBeVisible();
     await expect(
-      page.getByText('No teaching assignments for this offering.'),
+      page.getByText('No staff are assigned to this course.'),
     ).toBeVisible();
 
     // A teaching duty is what makes the reviewed role's grant reachable on this
@@ -528,11 +525,7 @@ test('a delegated registrar cannot grant a teaching title but can staff a review
 
     await page.getByLabel('Staff account email').fill(instructor.email);
     await page.getByRole('button', { name: 'Assign teaching duty' }).click();
-    await expect(
-      page.getByText(
-        'Teaching duty assigned. The person must already hold the reviewed staff role',
-      ),
-    ).toBeVisible();
+    await expect(page.getByText('Teaching duty assigned.')).toBeVisible();
     await expect(
       page.getByRole('list', { name: 'Teaching roster' }),
     ).toContainText('INSTRUCTOR');
@@ -550,7 +543,7 @@ test('a delegated registrar cannot grant a teaching title but can staff a review
       .getByRole('button', { name: 'Revoke Synthetic Browser Instructor' })
       .click();
     await expect(
-      page.getByText('Teaching duty revoked. Access ends on the next request'),
+      page.getByText('Teaching duty revoked. Access ends on the person'),
     ).toBeVisible();
     expect(
       (

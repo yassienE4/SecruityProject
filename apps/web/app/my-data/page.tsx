@@ -1,39 +1,52 @@
+import type { Metadata } from 'next';
 import { AccountShell } from '../account-shell';
+import { Arabic } from '../language';
 import { DataExport } from './data-export';
+
+export const metadata: Metadata = { title: 'Your data · Aegis LMS' };
 
 export const dynamic = 'force-dynamic';
 
 export default function MyDataPage() {
   return (
-    <AccountShell title="Your personal data">
-      <p>
-        Synthetic fixtures only. You can download a copy of the personal data
-        Aegis holds about you (GDPR right of access and data portability) as a
-        machine-readable JSON file: your account, roles, enrollments,
-        submissions, published results with feedback, privacy requests and the
-        last 90 days of your own account activity.
-      </p>
-      <p>
-        Because the file contains everything at once, it can only be downloaded
-        within five minutes of signing in. If your sign-in is older, sign out
-        and sign in again first. Every export is recorded in the audit trail.
-      </p>
-      <p>
-        Unreleased grade drafts, other people and security secrets are never
-        included. To ask for erasure or restriction, contact the privacy office:
-        those requests are reviewed by an administrator because academic records
-        have retention duties.
-      </p>
-      <p lang="ar" dir="rtl">
-        يمكنك تنزيل نسخة من بياناتك الشخصية بصيغة JSON خلال خمس دقائق من تسجيل
-        الدخول. يُسجَّل كل تنزيل في سجل التدقيق.
-      </p>
+    <AccountShell
+      title="Your data"
+      intro={
+        <>
+          <p>
+            Download a copy of the personal data Aegis holds about you as a JSON
+            file. It includes your account, roles, enrollments, submissions,
+            published results with feedback, privacy requests and the last 90
+            days of your account activity.
+          </p>
+          <Arabic>
+            نزّل نسخة من بياناتك الشخصية لدى Aegis بصيغة JSON، وتشمل حسابك
+            وأدوارك وتسجيلاتك وتسليماتك ونتائجك المنشورة وطلبات الخصوصية ونشاط
+            آخر ٩٠ يومًا.
+          </Arabic>
+        </>
+      }
+      about={
+        <>
+          <p>
+            The file holds everything at once, so you can download it only
+            within 5 minutes of signing in. If you signed in earlier, sign out
+            and sign in again. The audit log records every download.
+          </p>
+          <p>
+            The file never includes unpublished grade drafts, other people's
+            data or security secrets. To ask for erasure or restriction, contact
+            the privacy office. An administrator reviews those requests, because
+            the university must keep some academic records.
+          </p>
+          <Arabic>
+            لا يمكن التنزيل إلا خلال ٥ دقائق من تسجيل الدخول، ويُسجَّل كل تنزيل.
+            لطلب المحو أو التقييد تواصل مع مكتب الخصوصية.
+          </Arabic>
+        </>
+      }
+    >
       <DataExport />
-      <p>
-        <a href="/api/grades/transcript?format=pdf" download>
-          Download your transcript (PDF)
-        </a>
-      </p>
     </AccountShell>
   );
 }
