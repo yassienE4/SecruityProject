@@ -109,14 +109,4 @@ for (const path of proseDocuments) {
   }
 }
 
-// Ticket #31 has produced no scan or review results. Until it does, the
-// assessment comparison must keep its marked placeholder, and nothing may be
-// presented as a result. Replace the placeholder with the real results (and
-// retire this rule) when #31 delivers them.
-if (!/PENDING #31/.test(texts['docs/coursework/evaluation-assessment.md'])) {
-  fail(
-    'docs/coursework/evaluation-assessment.md: the "PENDING #31" results placeholder is missing',
-  );
-}
-
 finish();

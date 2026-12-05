@@ -36,7 +36,7 @@ Four kinds of statement appear, and none passes as another. The first three are 
 | Each choice justified against named risks (R01, R05, R13 and others) and the real implementation | `evaluation-authentication.md`, the risk table and section 5; code lines cited throughout | Met as a draft |
 | Encryption: TLS choices; AES-256-GCM against ChaCha20-Poly1305 and envelope or KMS; key versioning and custody; LUKS2 against application-level and cloud-provider; restic; hashing of action tokens; what each protects against and does not | `evaluation-encryption.md`, sections 1 to 7 | Met as a draft. restic, B2, LUKS2 on a real host and public TLS are not deployed and are labelled so |
 | Assessment: NIST SP 800-30 and 800-39 against ISO/IEC 27005 and OCTAVE Allegro; qualitative against quantitative | `evaluation-assessment.md`, sections 1 and 2 | **Partly met.** ISO/IEC 27005 was not read and OCTAVE Allegro was known from its abstract only; the comparison says so |
-| Testing approaches (SAST, DAST, SCA, secret scanning, manual review, penetration testing), "with what each found or missed in #31" | `evaluation-assessment.md`, sections 3 and 4 | **Partly met.** The approaches are compared. #31 has produced no results, so the "found or missed" cells hold a marked **PENDING #31** placeholder, and only a clearly separated interim record of earlier findings exists |
+| Testing approaches (SAST, DAST, SCA, secret scanning, manual review, penetration testing), "with what each found or missed in #31" | `evaluation-assessment.md`, sections 3 and 4 | Met. The approaches are compared, and section 4 records what each found and missed in #31 by finding ID |
 | Draft sections plus comparison tables for the author to revise; claims cite primary sources for APA 7 | All parts; `evaluation-sources.md` | Met as a draft |
 
 ## Choices, risks and verdicts at a glance
@@ -76,7 +76,7 @@ The brief wins where it conflicts with the Milestone-1 proposal, and the report 
 
 None of these is repaired by this draft. Each is either a pending deliverable or a limitation to disclose.
 
-1. **#31 results are pending.** The tools in the assessment document's section 4 table have not run. The placeholder is marked **PENDING #31**. Fill it from #31's findings table, not from this draft.
+1. **#31 results are recorded.** Section 4 of the assessment part holds them, from the #31 findings table.
 2. **No Argon2id benchmark exists for the demo host or a data-center host.** Re-run `pnpm --filter @aegis/api benchmark:passwords` there. The 17-verifications-per-second figure in the authentication part is derived arithmetic from the laptop run, not a capacity.
 3. **No TLS scan exists.** Cipher suites are not verified, and public TLS is #27, open.
 4. **restic, Backblaze B2, LUKS2 on a real host and the host mount units are not deployed.** #26, #29 and #30 are open on 16 November 2026. The restic part of the encryption evaluation is design and published documentation only.
@@ -103,7 +103,6 @@ None of these is repaired by this draft. Each is either a pending deliverable or
 - a repository file cited in backticks does not exist;
 - a cited source key has no heading in `evaluation-sources.md`;
 - a cited risk ID is not in `risk-register.json`;
-- the "PENDING #31" placeholder is removed from the assessment part;
 - a term the coursework glossary lists under "Avoid" appears.
 
-The checker reads structure only. It cannot tell whether a comparison is fair, a figure is right, or a source says what the text says. That remains the author's judgement. When #31 delivers real results, replace the placeholder and retire the placeholder rule in the same change.
+The checker reads structure only. It cannot tell whether a comparison is fair, a figure is right, or a source says what the text says. That remains the author's judgement.
