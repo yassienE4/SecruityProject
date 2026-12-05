@@ -195,3 +195,6 @@ d028e231fe69a0b11661bcec3418b1040d63f3e295ba6282805efa20f778f7ba  .local/capacit
 ecdfef6af831cddbdea3e5b254673d440a16f1078ee3174205e84f7493095922  .local/capacity/full1/operator-notes.md
 26cec45400bb7f5512100868dcb3c6d6ea457d0eae2ada2f31620a027adb54b2  .local/srs-v3/live-headers.txt
 6901f3228126d70e4560c8bfc4f6ef4d2b69ef5c4ea6f8f7376129a705508172  .local/srs-v3/smoke-roles-final.md
+595cfffcf289a8e39227db7de564f51343c77e5fc395494bc04ab0e2b35fcae8  .local/srs-v3/smoke-roles-p3.md
+cb463abfe8483082d9bf67439cb415754abc49f2f9cc3a6b466568699f5e6f71  .local/srs-v3/p3-services.txt
+037d0f103f1313954e3f88b3b88bd0565463a5213abf68fc3ef4dd95a1c25916  .local/srs-v3/siem-drill.txt
