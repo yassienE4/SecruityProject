@@ -9,7 +9,7 @@
 // checks what that role can and cannot reach. Prints a Markdown table of
 // expected versus actual HTTP statuses; exits 1 on any mismatch. Account e-mails
 // and identifiers are never printed: rows are labelled by role only.
-import { createHmac } from 'node:crypto';
+import { createHash, createHmac } from 'node:crypto';
 import { totp } from '../infra/capacity/totp.mjs';
 
 const origin = process.argv[2];
@@ -88,6 +88,7 @@ const plan = {
     allow('/api/grades/results'),
     allow('/api/grades/transcript?format=csv'),
     allow('/api/account/data-export'),
+    allow('/api/account/passkeys', (body) => Array.isArray(body.items)),
     allow('/api/memberships', nonEmpty('enrollments')),
     deny('/api/security/dashboard'),
     deny('/api/catalog'),
@@ -133,7 +134,12 @@ const plan = {
 // The first two generated accounts are the signed bootstrap authorities, which
 // hold several university-wide roles at once; per-role checks use ordinary
 // holders. Their own row checks the university-scope dashboard instead.
-plan['bootstrap security authority'] = [allow('/api/security/dashboard')];
+plan['bootstrap security authority'] = [
+  allow(
+    '/api/security/dashboard',
+    (body) => typeof body.detections?.open?.high === 'number',
+  ),
+];
 const ordinary = accounts.slice(2);
 
 const rows = [];
@@ -181,6 +187,37 @@ for (const [role, checks] of Object.entries(plan)) {
     rows.push(
       `| ${role} | \`GET ${path}\` | ${expected} | ${response.status}${note} | ${ok ? 'ok' : 'FAIL'} |`,
     );
+  }
+  if (role === 'student') {
+    // SRS M04-02: the signed transcript verifies for someone with no account;
+    // one changed byte does not.
+    const pdf = Buffer.from(
+      await (
+        await client.request('/api/grades/transcript?format=pdf')
+      ).arrayBuffer(),
+    );
+    const anonymous = new Client();
+    const verify = async (bytes) =>
+      (
+        await anonymous.request('/api/transcripts/verify', {
+          method: 'POST',
+          body: { digest: createHash('sha256').update(bytes).digest('hex') },
+        })
+      ).json();
+    const edited = Buffer.from(pdf);
+    edited[200] ^= 1;
+    const genuine = await verify(pdf);
+    const tampered = await verify(edited);
+    for (const [label, result, expected] of [
+      ['signed transcript PDF verifies anonymously', genuine.valid, true],
+      ['edited copy of the PDF is refused', tampered.valid, false],
+    ]) {
+      const ok = result === expected;
+      if (!ok) failures += 1;
+      rows.push(
+        `| ${role} | ${label} | valid=${expected} | valid=${result} | ${ok ? 'ok' : 'FAIL'} |`,
+      );
+    }
   }
   await client.request('/api/auth/logout', { method: 'POST' });
 }
