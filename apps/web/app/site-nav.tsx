@@ -3,11 +3,12 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useState } from 'react';
-import { navigation } from './navigation';
+import { useVisibleNavigation } from './nav-access';
 
 export function SiteNav() {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
+  const navigation = useVisibleNavigation();
   return (
     <nav aria-label="Sections" className="site-nav" data-open={open}>
       <button

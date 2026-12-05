@@ -52,6 +52,10 @@ import {
 import { TranscriptVerificationController } from './transcript-verification.controller';
 import { PasskeyController } from './passkey.controller';
 import { PasskeyService } from './passkey.service';
+import {
+  NavigationController,
+  NavigationService,
+} from './navigation.controller';
 import { TranscriptVerificationService } from './transcript-verification.service';
 import { SecurityDashboardService } from './security-dashboard.service';
 
@@ -62,6 +66,7 @@ import { SecurityDashboardService } from './security-dashboard.service';
     SecurityAlertController,
     TranscriptVerificationController,
     PasskeyController,
+    NavigationController,
     HealthController,
     LocalProbeController,
     InvitationController,
@@ -88,6 +93,7 @@ import { SecurityDashboardService } from './security-dashboard.service';
   providers: [
     TranscriptVerificationService,
     PasskeyService,
+    NavigationService,
     AccountDataService,
     SecurityDashboardService,
     DatabaseService,

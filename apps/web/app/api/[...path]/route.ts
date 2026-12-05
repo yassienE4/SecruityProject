@@ -21,6 +21,7 @@ const routes = new Map([
   ['/api/auth/passkey', 'POST'],
   ['/api/account/passkeys', 'GET, POST'],
   ['/api/account/passkeys/options', 'POST'],
+  ['/api/account/navigation', 'GET'],
   ['/api/activation', 'POST'],
   ['/api/invitations', 'POST'],
   ['/api/invitations/operator', 'POST'],
