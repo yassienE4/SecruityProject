@@ -330,7 +330,7 @@ test('an authorized teacher reports and exports through the real edge, a counted
     await reportPage.goto('/reports');
     await expect(
       reportPage.getByRole('heading', {
-        name: 'Deliveries you may report on',
+        name: 'Courses you can report on',
       }),
     ).toBeVisible();
     await expect(
@@ -495,9 +495,7 @@ test('an authorized teacher reports and exports through the real edge, a counted
     await expect(counted).toContainText(
       'Counts here describe groups and are not claimed to be anonymous.',
     );
-    await expect(counted).toContainText(
-      'This is a disclosure threshold, not anonymisation.',
-    );
+    await expect(counted).toContainText('It does not make the data anonymous.');
     // No export form exists for this session: counting is not exporting.
     await expect(
       managerPage.getByRole('region', { name: 'Export' }),
@@ -526,7 +524,7 @@ test('an authorized teacher reports and exports through the real edge, a counted
     ).toBeVisible();
     await expect(
       supportPage.getByRole('heading', {
-        name: 'Deliveries you may report on',
+        name: 'Courses you can report on',
       }),
     ).toHaveCount(0);
     for (const path of [

@@ -349,7 +349,7 @@ test('an instructor releases one confirmed result and only that student reads it
     // is now marked published and its denominator frozen, but that student has no
     // result, so their grading stays open (#44, F11).
     await expect(article).toContainText(
-      'Grading stays open for students who have no published result yet.',
+      'You can still mark students who have no published result.',
     );
     const otherRow = studentRow
       .locator('li', { hasText: 'Synthetic Unreleased Student' })

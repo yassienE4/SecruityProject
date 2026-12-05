@@ -304,7 +304,7 @@ test('a student submits a PDF through the real Next to Nest path while an instru
     await instructorPage.goto('/submissions');
     await expect(
       instructorPage.getByRole('heading', {
-        name: 'Attempts you may inspect',
+        name: 'Student attempts',
         exact: true,
       }),
     ).toBeVisible();
@@ -318,7 +318,7 @@ test('a student submits a PDF through the real Next to Nest path while an instru
       'Selected for assessment: attempt 1.',
     );
     await expect(inspected).toContainText(
-      'No timely attempt is still scanning, so publication is not held by a pending scan.',
+      'No on-time attempt is still being scanned.',
     );
     // The inspection view names the settled attempt and offers the bytes only
     // through the separate private-file route. The link itself grants nothing:

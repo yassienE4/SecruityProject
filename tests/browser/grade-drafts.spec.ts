@@ -358,7 +358,7 @@ test('an instructor drafts and signs off a mark while a teaching assistant may o
       instructorPage.getByText(/Draft signed off as shown/),
     ).toBeVisible();
     await expect(article).toContainText(
-      'You signed it off. Any later change to the mark, the feedback or the binding withdraws that sign-off.',
+      'You signed it off. Changing the mark, the feedback or the attempt withdraws your sign-off.',
     );
 
     // Editing the mark is a content change, so the sign-off is withdrawn rather
@@ -385,7 +385,7 @@ test('an instructor drafts and signs off a mark while a teaching assistant may o
       assistantArticle.getByRole('button', { name: 'Sign off this draft' }),
     ).toBeDisabled();
     await expect(assistantArticle).toContainText(
-      'A teaching assistant may draft but never sign off.',
+      'Teaching assistants can write drafts but not sign them off.',
     );
     // ...and the refusal is Nest's, not a hidden button: the exact identifier is
     // refused over HTTP.
