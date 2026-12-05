@@ -59,6 +59,12 @@ unknown key versions fail closed.
       "version": 1,
       "id": "record-2026-12-a",
       "material": "<64 hex>"
+    },
+    {
+      "purpose": "signing",
+      "version": 1,
+      "id": "signing-2026-12-a",
+      "material": "<64 hex>"
     }
   ]
 }
@@ -66,10 +72,14 @@ unknown key versions fail closed.
 
 Rules:
 
-- Six purposes are separate: TOTP, session signing, invitation-mail, backup,
-  audit-checkpoint and record (column-level encryption of grade feedback and
-  correction reasons, SRS M07-02; `aegis keyring-add-record` appends it to an
-  existing keyring). Reusing one secret for two purposes is rejected outright.
+- Seven purposes are separate: TOTP, session signing, invitation-mail, backup,
+  audit-checkpoint, record and signing. `record` encrypts grade feedback and
+  correction reasons (SRS M07-02) and wraps the per-student data keys used for
+  crypto-shredding (SRS M07-05). `signing` is the Ed25519 seed that signs
+  transcripts (SRS M04-02); its public half is published, older versions stay
+  so earlier transcripts still verify. `aegis keyring-add record|signing`
+  appends either to an existing keyring. Reusing one secret for two purposes is
+  rejected outright.
 - `version` is a positive integer. `id` is a stable operator label
   (`^[a-z0-9][a-z0-9._-]{0,63}$`) recorded beside each TOTP seed so rotation is
   auditable without storing key material.

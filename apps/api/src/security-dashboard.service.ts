@@ -81,7 +81,7 @@ export class SecurityDashboardService {
         { hour: Date; total: bigint }[]
       >`SELECT date_trunc('hour', created_at) AS hour, count(*) AS total
         FROM audit_event
-        WHERE action IN ('auth.password', 'auth.factor', 'auth.step-up')
+        WHERE action IN ('auth.password', 'auth.factor', 'auth.step-up', 'auth.passkey')
         AND outcome = 'denied'
         AND created_at > statement_timestamp() - interval '24 hours'
         GROUP BY 1 ORDER BY 1`;
@@ -141,10 +141,10 @@ export class SecurityDashboardService {
         windowHours: 24,
         authentication: {
           failedSignIns: await count(
-            Prisma.sql`SELECT count(*) AS total FROM audit_event WHERE action IN ('auth.password', 'auth.factor', 'auth.step-up') AND outcome = 'denied' AND ${window}`,
+            Prisma.sql`SELECT count(*) AS total FROM audit_event WHERE action IN ('auth.password', 'auth.factor', 'auth.step-up', 'auth.passkey') AND outcome = 'denied' AND ${window}`,
           ),
           successfulSignIns: await count(
-            Prisma.sql`SELECT count(*) AS total FROM audit_event WHERE action IN ('auth.totp', 'auth.recovery-code') AND outcome = 'authenticated' AND ${window}`,
+            Prisma.sql`SELECT count(*) AS total FROM audit_event WHERE action IN ('auth.totp', 'auth.recovery-code', 'auth.passkey') AND outcome = 'authenticated' AND ${window}`,
           ),
           failedSignInsByHour: failedSignInsByHour.map((row) => ({
             hour: row.hour,

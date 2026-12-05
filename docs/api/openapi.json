@@ -77,6 +77,215 @@
         ]
       }
     },
+    "/api/account/passkeys": {
+      "get": {
+        "tags": [
+          "account"
+        ],
+        "operationId": "getApiAccountPasskeys",
+        "description": "Handler: apps/api/src/passkey.controller.ts:30.",
+        "responses": {
+          "200": {
+            "description": "Success (GET)."
+          },
+          "201": {
+            "description": "Success (POST)."
+          },
+          "400": {
+            "$ref": "#/components/responses/Rejected"
+          },
+          "403": {
+            "$ref": "#/components/responses/Rejected"
+          },
+          "409": {
+            "$ref": "#/components/responses/Rejected"
+          },
+          "429": {
+            "$ref": "#/components/responses/Rejected"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "account"
+        ],
+        "operationId": "postApiAccountPasskeys",
+        "description": "Handler: apps/api/src/passkey.controller.ts:45.",
+        "parameters": [
+          {
+            "name": "x-csrf-token",
+            "in": "header",
+            "required": true,
+            "description": "Session-bound CSRF token from GET /api/auth/csrf. The Origin header must also equal the deployment origin.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "Strict schema: unknown fields are refused with 400."
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success (GET)."
+          },
+          "201": {
+            "description": "Success (POST)."
+          },
+          "400": {
+            "$ref": "#/components/responses/Rejected"
+          },
+          "403": {
+            "$ref": "#/components/responses/Rejected"
+          },
+          "409": {
+            "$ref": "#/components/responses/Rejected"
+          },
+          "429": {
+            "$ref": "#/components/responses/Rejected"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/account/passkeys/{id}/revoke": {
+      "post": {
+        "tags": [
+          "account"
+        ],
+        "operationId": "postApiAccountPasskeysIdRevoke",
+        "description": "Handler: apps/api/src/passkey.controller.ts:63.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "x-csrf-token",
+            "in": "header",
+            "required": true,
+            "description": "Session-bound CSRF token from GET /api/auth/csrf. The Origin header must also equal the deployment origin.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "Strict schema: unknown fields are refused with 400."
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success (GET)."
+          },
+          "201": {
+            "description": "Success (POST)."
+          },
+          "400": {
+            "$ref": "#/components/responses/Rejected"
+          },
+          "403": {
+            "$ref": "#/components/responses/Rejected"
+          },
+          "409": {
+            "$ref": "#/components/responses/Rejected"
+          },
+          "429": {
+            "$ref": "#/components/responses/Rejected"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/account/passkeys/options": {
+      "post": {
+        "tags": [
+          "account"
+        ],
+        "operationId": "postApiAccountPasskeysOptions",
+        "description": "Handler: apps/api/src/passkey.controller.ts:35.",
+        "parameters": [
+          {
+            "name": "x-csrf-token",
+            "in": "header",
+            "required": true,
+            "description": "Session-bound CSRF token from GET /api/auth/csrf. The Origin header must also equal the deployment origin.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "Strict schema: unknown fields are refused with 400."
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success (GET)."
+          },
+          "201": {
+            "description": "Success (POST)."
+          },
+          "400": {
+            "$ref": "#/components/responses/Rejected"
+          },
+          "403": {
+            "$ref": "#/components/responses/Rejected"
+          },
+          "409": {
+            "$ref": "#/components/responses/Rejected"
+          },
+          "429": {
+            "$ref": "#/components/responses/Rejected"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/accounts/lifecycle/close": {
       "post": {
         "tags": [
@@ -1290,7 +1499,7 @@
           "auth"
         ],
         "operationId": "getApiAuthCsrf",
-        "description": "Handler: apps/api/src/auth.controller.ts:29.",
+        "description": "Handler: apps/api/src/auth.controller.ts:36.",
         "responses": {
           "200": {
             "description": "Success (GET)."
@@ -1320,7 +1529,7 @@
           "auth"
         ],
         "operationId": "postApiAuthEnrollment",
-        "description": "Handler: apps/api/src/auth.controller.ts:75.",
+        "description": "Handler: apps/api/src/auth.controller.ts:82.",
         "parameters": [
           {
             "name": "x-csrf-token",
@@ -1372,7 +1581,7 @@
           "auth"
         ],
         "operationId": "postApiAuthFactor",
-        "description": "Handler: apps/api/src/auth.controller.ts:83.",
+        "description": "Handler: apps/api/src/auth.controller.ts:90.",
         "parameters": [
           {
             "name": "x-csrf-token",
@@ -1424,7 +1633,7 @@
           "auth"
         ],
         "operationId": "postApiAuthFreshness",
-        "description": "Handler: apps/api/src/auth.controller.ts:39.",
+        "description": "Handler: apps/api/src/auth.controller.ts:46.",
         "parameters": [
           {
             "name": "x-csrf-token",
@@ -1476,7 +1685,111 @@
           "auth"
         ],
         "operationId": "postApiAuthLogout",
-        "description": "Handler: apps/api/src/auth.controller.ts:153.",
+        "description": "Handler: apps/api/src/auth.controller.ts:205.",
+        "parameters": [
+          {
+            "name": "x-csrf-token",
+            "in": "header",
+            "required": true,
+            "description": "Session-bound CSRF token from GET /api/auth/csrf. The Origin header must also equal the deployment origin.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "Strict schema: unknown fields are refused with 400."
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success (GET)."
+          },
+          "201": {
+            "description": "Success (POST)."
+          },
+          "400": {
+            "$ref": "#/components/responses/Rejected"
+          },
+          "403": {
+            "$ref": "#/components/responses/Rejected"
+          },
+          "409": {
+            "$ref": "#/components/responses/Rejected"
+          },
+          "429": {
+            "$ref": "#/components/responses/Rejected"
+          }
+        },
+        "security": []
+      }
+    },
+    "/api/auth/passkey": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "operationId": "postApiAuthPasskey",
+        "description": "Handler: apps/api/src/auth.controller.ts:133.",
+        "parameters": [
+          {
+            "name": "x-csrf-token",
+            "in": "header",
+            "required": true,
+            "description": "Session-bound CSRF token from GET /api/auth/csrf. The Origin header must also equal the deployment origin.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "Strict schema: unknown fields are refused with 400."
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success (GET)."
+          },
+          "201": {
+            "description": "Success (POST)."
+          },
+          "400": {
+            "$ref": "#/components/responses/Rejected"
+          },
+          "403": {
+            "$ref": "#/components/responses/Rejected"
+          },
+          "409": {
+            "$ref": "#/components/responses/Rejected"
+          },
+          "429": {
+            "$ref": "#/components/responses/Rejected"
+          }
+        },
+        "security": []
+      }
+    },
+    "/api/auth/passkey/options": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "operationId": "postApiAuthPasskeyOptions",
+        "description": "Handler: apps/api/src/auth.controller.ts:120.",
         "parameters": [
           {
             "name": "x-csrf-token",
@@ -1528,7 +1841,7 @@
           "auth"
         ],
         "operationId": "postApiAuthPassword",
-        "description": "Handler: apps/api/src/auth.controller.ts:51.",
+        "description": "Handler: apps/api/src/auth.controller.ts:58.",
         "parameters": [
           {
             "name": "x-csrf-token",
@@ -1580,7 +1893,7 @@
           "auth"
         ],
         "operationId": "getApiAuthSession",
-        "description": "Handler: apps/api/src/auth.controller.ts:108.",
+        "description": "Handler: apps/api/src/auth.controller.ts:160.",
         "responses": {
           "200": {
             "description": "Success (GET)."
@@ -1610,7 +1923,7 @@
           "auth"
         ],
         "operationId": "getApiAuthSessionPolicy",
-        "description": "Handler: apps/api/src/auth.controller.ts:34.",
+        "description": "Handler: apps/api/src/auth.controller.ts:41.",
         "responses": {
           "200": {
             "description": "Success (GET)."
@@ -1640,7 +1953,7 @@
           "auth"
         ],
         "operationId": "postApiAuthStepUp",
-        "description": "Handler: apps/api/src/auth.controller.ts:130.",
+        "description": "Handler: apps/api/src/auth.controller.ts:182.",
         "parameters": [
           {
             "name": "x-csrf-token",
@@ -2988,7 +3301,7 @@
           "learning"
         ],
         "operationId": "getApiLearning",
-        "description": "Handler: apps/api/src/auth.controller.ts:174.",
+        "description": "Handler: apps/api/src/auth.controller.ts:226.",
         "responses": {
           "200": {
             "description": "Success (GET)."

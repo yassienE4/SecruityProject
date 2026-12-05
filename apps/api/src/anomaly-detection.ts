@@ -53,7 +53,7 @@ export const detectionRules: readonly DetectionRule[] = [
     subject: 'system',
     windowMinutes: 10,
     threshold: 20,
-    where: `action IN ('auth.password', 'auth.factor', 'auth.step-up') AND outcome = 'denied'`,
+    where: `action IN ('auth.password', 'auth.factor', 'auth.step-up', 'auth.passkey') AND outcome = 'denied'`,
   },
   {
     rule: 'auth.throttle-engaged',

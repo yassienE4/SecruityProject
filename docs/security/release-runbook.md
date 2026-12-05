@@ -22,6 +22,9 @@ Run from the owner's Mac; `contabo` is the SSH alias.
 | Restore on a clean host | `sudo aegis restore` (steps in the section below) |
 | Audit export now / lag / verify | `ssh contabo sudo aegis audit-export run` / `... status` / `... verify` |
 | Host checks now | `ssh contabo sudo aegis monitor` |
+| Prepare the SIEM stack once (SRS M10-03) | `ssh contabo sudo aegis observability-init` |
+| Open the SIEM console | `ssh -L 3000:10.77.0.1:3000 contabo`, then <http://127.0.0.1:3000> as `aegis-soc` (password: `GRAFANA_ADMIN_PASSWORD` in `/srv/aegis-data/secrets/release.env`) |
+| Add a key purpose to an old keyring | `ssh contabo sudo aegis keyring-add record` or `... keyring-add signing` |
 
 Activation is the manual release approval. Migrations only move forward, so a
 rollback target must be compatible with the current schema.
@@ -263,6 +266,36 @@ r=/opt/aegis/releases/$(cat /opt/aegis/current)/infra/host
 sudo install -m 0644 $r/aegis-audit-export.{service,timer} $r/aegis-monitor.{service,timer} /etc/systemd/system/
 sudo systemctl daemon-reload && sudo systemctl enable --now aegis-audit-export.timer aegis-monitor.timer
 ```
+
+## SIEM: detections, Loki and Grafana (SRS M10-03)
+
+**Detections.** The worker runs nine rules over `audit_event` every minute
+(`apps/api/src/anomaly-detection.ts`) and writes `security_alert` rows. A row is
+unique per rule, subject and time bucket; later runs only raise its count. New
+alerts are audited (`security.alert.raised`). A security officer or platform
+administrator with university-scope `security.events.read` reviews and
+acknowledges them on `/security`; acknowledgement is final and audited. Neither the
+worker nor the API can delete an alert.
+
+**Log store.** Every 15 seconds the worker forwards new audit rows (action,
+outcome, ids, time only) and new or grown alerts to Loki on the internal `observe`
+network. Alloy, running as the edge's unprivileged uid with no Docker socket, tails
+the edge's JSON access log (`/srv/aegis-data/caddy/logs`), so WAF and rate-limit
+refusals are searchable too. Loki keeps 30 days on the LUKS2 volume.
+
+**Console and alerting.** Grafana is published only on the WireGuard address,
+like Mailpit; reach it over the VPN or the SSH tunnel in the table above. It
+provisions the *Aegis security events* dashboard and two alert rules: any
+high-severity detection, and more than 50 edge refusals in five minutes. Alerts go
+to `security-officer@aegis.invalid` in the synthetic Mailpit inbox, never to a
+real address.
+
+**Limits.** This is a single-host, best-effort SIEM for the demonstration. The
+rules see only what the application audits (no per-address view of failed
+passwords; that is left to the edge log). If Loki is down the forwarder retries
+and the database stays authoritative. Grafana has internet egress through the
+`ops` network it needs for the published port; update checks and telemetry are
+switched off.
 
 ## Lockout recovery
 

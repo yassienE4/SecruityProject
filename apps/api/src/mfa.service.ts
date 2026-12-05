@@ -19,6 +19,17 @@ import { readKeyring } from './keyring';
 import type { Prisma } from './generated/prisma/client';
 import { absoluteTimeout, sessionTiming } from './session-policy';
 import { bindingVerdict, sessionContext } from './device-binding';
+import {
+  generateAuthenticationOptions,
+  verifyAuthenticationResponse,
+  type AuthenticationResponseJSON,
+  type AuthenticatorTransportFuture,
+} from '@simplewebauthn/server';
+import {
+  ceremonyLifetime,
+  relyingParty,
+  type WebAuthnCeremony,
+} from './webauthn';
 
 export type PendingMfa = {
   userId: string;
@@ -347,25 +358,264 @@ export class MfaService {
           data: { status: 'ACTIVE' },
         });
       }
-      const context = sessionContext(account.id, userAgent, address);
-      const grants = await transaction.$queryRaw<
-        { authenticated_until: Date }[]
-      >`UPDATE mfa_challenge SET consumed_at = clock_timestamp(), last_activity_at = clock_timestamp(), authenticated_until = clock_timestamp() + ${absoluteTimeout} * interval '1 millisecond', device_digest = ${context.device}, network_digest = ${context.network} WHERE id = ${pending.challengeId}::uuid RETURNING authenticated_until`;
-      await this.audit(
-        transaction,
-        method === 'recovery' ? 'auth.recovery-code' : 'auth.totp',
-        'authenticated',
-        account.id,
-      );
       return {
-        authenticated: {
-          userId: account.id,
-          authVersion: account.auth_version,
-          challengeId: pending.challengeId,
-          until: grants[0]!.authenticated_until.getTime(),
-        },
+        authenticated: await this.complete(
+          transaction,
+          account,
+          pending,
+          method === 'recovery' ? 'auth.recovery-code' : 'auth.totp',
+          address,
+          userAgent,
+        ),
         recoveryCodes,
       };
+    });
+    if (!result) throw new ForbiddenException();
+    return result;
+  }
+
+  /**
+   * Turn a proven pending challenge into an authenticated session bound to
+   * this client (SRS M06-05). Shared by every second factor.
+   */
+  private async complete(
+    transaction: Transaction,
+    account: Account,
+    pending: PendingMfa,
+    action: string,
+    address: string,
+    userAgent?: string,
+  ): Promise<AuthenticatedMfa> {
+    const context = sessionContext(account.id, userAgent, address);
+    const grants = await transaction.$queryRaw<
+      { authenticated_until: Date }[]
+    >`UPDATE mfa_challenge SET consumed_at = clock_timestamp(), last_activity_at = clock_timestamp(), authenticated_until = clock_timestamp() + ${absoluteTimeout} * interval '1 millisecond', device_digest = ${context.device}, network_digest = ${context.network} WHERE id = ${pending.challengeId}::uuid RETURNING authenticated_until`;
+    await this.audit(transaction, action, 'authenticated', account.id);
+    return {
+      userId: account.id,
+      authVersion: account.auth_version,
+      challengeId: pending.challengeId,
+      until: grants[0]!.authenticated_until.getTime(),
+    };
+  }
+
+  /**
+   * SRS M01-07: the passkeys that may prove this account's second factor. Only
+   * live credentials registered after the current TOTP enrollment count, so a
+   * passkey from before a recovery or reset can never return (the database
+   * also revokes them when the factor is deleted).
+   */
+  private async passkeys(transaction: Transaction, userId: string) {
+    return transaction.$queryRaw<
+      {
+        id: string;
+        credentialId: string;
+        publicKey: Buffer;
+        signCount: bigint;
+        transports: string[];
+      }[]
+    >`SELECT credential.id, credential.credential_id AS "credentialId",
+        credential.public_key AS "publicKey", credential.sign_count AS "signCount",
+        credential.transports
+      FROM webauthn_credential credential
+      JOIN totp_factor factor ON factor.user_id = credential.user_id
+      WHERE credential.user_id = ${userId}::uuid AND credential.revoked_at IS NULL
+      AND factor.verified_at IS NOT NULL
+      AND credential.created_at >= factor.verified_at
+      ORDER BY credential.created_at
+      FOR UPDATE OF credential`;
+  }
+
+  /** The step-up state of a live session, or undefined if none is pending. */
+  private async stepUpState(
+    transaction: Transaction,
+    authenticated: AuthenticatedMfa,
+    userAgent: string | undefined,
+    address: string,
+  ) {
+    const rows = await transaction.$queryRaw<
+      { device_digest: string | null; step_up_required_at: Date | null }[]
+    >`SELECT device_digest, step_up_required_at FROM mfa_challenge
+      WHERE id = ${authenticated.challengeId}::uuid AND user_id = ${authenticated.userId}::uuid
+      AND consumed_at IS NOT NULL AND revoked_at IS NULL FOR UPDATE`;
+    const row = rows[0];
+    const current = sessionContext(authenticated.userId, userAgent, address);
+    if (
+      !row?.step_up_required_at ||
+      !row.device_digest ||
+      row.device_digest !== current.device
+    )
+      return undefined;
+    return current;
+  }
+
+  /**
+   * Begin a passkey ceremony: at sign-in for a password-verified pending
+   * challenge, or at step-up for a session suspended by a network change.
+   */
+  async passkeyOptions(
+    pending: PendingMfa | undefined,
+    authenticated: AuthenticatedMfa | undefined,
+    userAgent: string | undefined,
+    address: string,
+  ): Promise<{ ceremony: WebAuthnCeremony; options: unknown }> {
+    await this.invitations.throttle('factor-address', address, 30);
+    const stepUp =
+      authenticated &&
+      (await this.sessionPolicy(authenticated)).status === 'authenticated';
+    const found = await this.database.$transaction(async (transaction) => {
+      let userId: string | undefined;
+      let purpose: WebAuthnCeremony['purpose'] = 'sign-in';
+      if (stepUp && authenticated) {
+        if (
+          await this.stepUpState(transaction, authenticated, userAgent, address)
+        ) {
+          userId = authenticated.userId;
+          purpose = 'step-up';
+        }
+      } else {
+        const account = await this.pending(transaction, pending);
+        if (account && pending?.purpose === 'MFA_CHALLENGE')
+          userId = account.id;
+      }
+      const credentials = userId
+        ? await this.passkeys(transaction, userId)
+        : [];
+      if (!userId || !credentials.length) {
+        await this.audit(transaction, 'auth.passkey', 'denied', userId);
+        return undefined;
+      }
+      return { userId, purpose, credentials };
+    });
+    if (!found) throw new ForbiddenException();
+    const { rpID } = relyingParty();
+    const options = await generateAuthenticationOptions({
+      rpID,
+      userVerification: 'required',
+      timeout: ceremonyLifetime,
+      allowCredentials: found.credentials.map((credential) => ({
+        id: credential.credentialId,
+        transports: credential.transports as AuthenticatorTransportFuture[],
+      })),
+    });
+    return {
+      ceremony: {
+        purpose: found.purpose,
+        userId: found.userId,
+        challenge: options.challenge,
+        expiresAt: Date.now() + ceremonyLifetime,
+      },
+      options,
+    };
+  }
+
+  /**
+   * Finish a passkey ceremony. The ceremony was removed from the session by
+   * the caller before this runs, so a challenge is never usable twice.
+   */
+  async passkeyVerify(
+    ceremony: WebAuthnCeremony | undefined,
+    pending: PendingMfa | undefined,
+    authenticated: AuthenticatedMfa | undefined,
+    response: AuthenticationResponseJSON | undefined,
+    userAgent: string | undefined,
+    address: string,
+  ): Promise<AuthenticatedMfa> {
+    await this.invitations.throttle('factor-address', address, 30);
+    const accountAllowed = await this.invitations.attempt(
+      'factor-account',
+      ceremony?.userId ?? 'anonymous',
+      10,
+    );
+    const action =
+      ceremony?.purpose === 'step-up' ? 'auth.step-up' : 'auth.passkey';
+    if (
+      !accountAllowed ||
+      !ceremony ||
+      !response ||
+      ceremony.purpose === 'register' ||
+      ceremony.expiresAt <= Date.now()
+    )
+      return this.deny(action);
+    const stepUp = ceremony.purpose === 'step-up';
+    if (
+      stepUp &&
+      (!authenticated ||
+        authenticated.userId !== ceremony.userId ||
+        (await this.sessionPolicy(authenticated)).status !== 'authenticated')
+    )
+      return this.deny(action);
+    const result = await this.database.$transaction(async (transaction) => {
+      const refuse = async () => {
+        await this.audit(transaction, action, 'denied', ceremony.userId);
+        return undefined;
+      };
+      let account: Account | undefined;
+      let current: ReturnType<typeof sessionContext> | undefined;
+      if (stepUp) {
+        current = await this.stepUpState(
+          transaction,
+          authenticated!,
+          userAgent,
+          address,
+        );
+        if (!current) return refuse();
+      } else {
+        account = await this.pending(transaction, pending);
+        if (
+          !account ||
+          pending?.purpose !== 'MFA_CHALLENGE' ||
+          account.id !== ceremony.userId
+        )
+          return refuse();
+      }
+      const credential = (
+        await this.passkeys(transaction, ceremony.userId)
+      ).find((entry) => entry.credentialId === response.id);
+      if (!credential) return refuse();
+      const { origin, rpID } = relyingParty();
+      let verification;
+      try {
+        verification = await verifyAuthenticationResponse({
+          response,
+          expectedChallenge: ceremony.challenge,
+          expectedOrigin: origin,
+          expectedRPID: rpID,
+          requireUserVerification: true,
+          credential: {
+            id: credential.credentialId,
+            publicKey: new Uint8Array(credential.publicKey),
+            counter: Number(credential.signCount),
+          },
+        });
+      } catch {
+        // A signature, origin, RP, challenge or counter failure. A counter that
+        // did not move forward suggests a cloned authenticator.
+        return refuse();
+      }
+      if (!verification.verified) return refuse();
+      await transaction.$executeRaw`UPDATE webauthn_credential
+        SET sign_count = ${verification.authenticationInfo.newCounter},
+          last_used_at = clock_timestamp()
+        WHERE id = ${credential.id}::uuid`;
+      if (stepUp) {
+        await transaction.$executeRaw`UPDATE mfa_challenge SET network_digest = ${current!.network}, step_up_required_at = NULL, last_activity_at = clock_timestamp() WHERE id = ${authenticated!.challengeId}::uuid`;
+        await this.audit(
+          transaction,
+          'auth.step-up',
+          'verified',
+          ceremony.userId,
+        );
+        return authenticated!;
+      }
+      return this.complete(
+        transaction,
+        account!,
+        pending!,
+        'auth.passkey',
+        address,
+        userAgent,
+      );
     });
     if (!result) throw new ForbiddenException();
     return result;

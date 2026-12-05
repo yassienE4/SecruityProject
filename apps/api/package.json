@@ -22,6 +22,7 @@
     "@opentelemetry/api": "1.9.1",
     "@prisma/adapter-pg": "7.10.1",
     "@prisma/client": "7.10.1",
+    "@simplewebauthn/server": "13.3.3",
     "argon2": "0.45.1",
     "busboy": "1.6.0",
     "clamdjs": "1.0.2",
