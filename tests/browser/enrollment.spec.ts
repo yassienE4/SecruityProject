@@ -259,7 +259,7 @@ test('a delegated registrar enrolls and withdraws a student through the real Nex
       name: 'Sections',
     });
     await expect(
-      studentNav.getByRole('link', { name: 'Materials', exact: true }),
+      studentNav.getByRole('link', { name: 'Passkeys', exact: true }),
     ).toBeVisible();
     for (const hidden of ['Enrollment', 'Catalog', 'Grade drafts', 'Reports'])
       await expect(
