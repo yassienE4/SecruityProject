@@ -20,6 +20,8 @@ import {
   notificationQueue,
 } from './notification';
 import { createRetentionHandler } from './retention';
+import { createDetectionHandler } from './anomaly-detection';
+import { createForwardHandler, lokiPusher } from './siem-forwarder';
 
 export const queueName = 'foundation.probe';
 const payloadSchema = z.object({ personId: z.uuid() }).strict();
@@ -69,6 +71,8 @@ export async function createQueueWorker() {
   let janitor: ReturnType<typeof setInterval> | undefined;
   let notificationSweep: ReturnType<typeof setInterval> | undefined;
   let retentionSweep: ReturnType<typeof setInterval> | undefined;
+  let detection: ReturnType<typeof setInterval> | undefined;
+  let forwarding: ReturnType<typeof setInterval> | undefined;
   try {
     await boss.start();
     await boss.work<{ personId: string }>(
@@ -128,7 +132,24 @@ export async function createQueueWorker() {
     );
     retentionSweep.unref?.();
     void retentionSweepHandler();
+    // SRS M10-03: detection rules once a minute, and forwarding to the SIEM
+    // every 15 seconds when a Loki endpoint is configured. Both on the
+    // worker's own timers, like the sweeps above.
+    const detect = createDetectionHandler(pool);
+    detection = setInterval(() => void detect(), 60 * 1000);
+    detection.unref?.();
+    void detect();
+    if (environment.AEGIS_LOKI_PUSH_URL) {
+      const forward = createForwardHandler(
+        pool,
+        lokiPusher(environment.AEGIS_LOKI_PUSH_URL),
+      );
+      forwarding = setInterval(() => void forward(), 15 * 1000);
+      forwarding.unref?.();
+    }
   } catch (error) {
+    if (detection) clearInterval(detection);
+    if (forwarding) clearInterval(forwarding);
     if (janitor) clearInterval(janitor);
     if (notificationSweep) clearInterval(notificationSweep);
     if (retentionSweep) clearInterval(retentionSweep);
@@ -224,6 +245,8 @@ export async function createQueueWorker() {
     async close() {
       stopping = true;
       clearInterval(interval);
+      if (detection) clearInterval(detection);
+      if (forwarding) clearInterval(forwarding);
       if (janitor) clearInterval(janitor);
       if (notificationSweep) clearInterval(notificationSweep);
       if (retentionSweep) clearInterval(retentionSweep);

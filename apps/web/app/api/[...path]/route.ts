@@ -319,6 +319,9 @@ async function proxy(request: Request) {
     )
       ? 'POST'
       : undefined) ??
+    (/^\/api\/security\/alerts\/[0-9a-f-]{36}\/acknowledge$/.test(url.pathname)
+      ? 'POST'
+      : undefined) ??
     (/^\/api\/reports\/aggregate\/[0-9a-f-]{36}$/.test(url.pathname)
       ? 'GET'
       : undefined) ??

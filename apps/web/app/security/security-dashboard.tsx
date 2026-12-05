@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { accountRequest } from '../account-request';
 
 type Count = { count: number };
 type Dashboard = {
@@ -26,6 +27,21 @@ type Dashboard = {
     gradesAwaitingApproval: number;
     amendmentsPending: number;
     uploadsQuarantined: number;
+  };
+  detections: {
+    open: { high: number; medium: number; info: number };
+    recent: {
+      id: string;
+      rule: string;
+      severity: 'high' | 'medium' | 'info';
+      description: string;
+      subjectKind: string;
+      subjectId: string | null;
+      windowStart: string;
+      eventCount: number;
+      status: 'OPEN' | 'ACKNOWLEDGED';
+      lastSeenAt: string;
+    }[];
   };
   resilience: {
     lastVerifiedBackupAt: string | null;
@@ -75,6 +91,19 @@ export function SecurityDashboard() {
     void load();
   }, []);
 
+  const [acknowledging, setAcknowledging] = useState<string | null>(null);
+  async function acknowledge(id: string) {
+    setAcknowledging(id);
+    try {
+      await accountRequest(`/api/security/alerts/${id}/acknowledge`, {});
+    } catch {
+      // A refused or already-acknowledged alert is shown as it is after reload.
+    } finally {
+      setAcknowledging(null);
+      await load();
+    }
+  }
+
   if (state === 'loading') return <p role="status">Loading figures…</p>;
   if (state === 'denied')
     return (
@@ -97,6 +126,68 @@ export function SecurityDashboard() {
           Refresh
         </button>
       </p>
+      <h2>Detections</h2>
+      <dl className="stat-grid">
+        <Tile label="Open · high" value={data.detections.open.high} />
+        <Tile label="Open · medium" value={data.detections.open.medium} />
+        <Tile label="Open · info" value={data.detections.open.info} />
+      </dl>
+      {data.detections.recent.length ? (
+        <table>
+          <caption>
+            Raised by the detection rules over the audit trail (most recent
+            first). Also forwarded to the SIEM console.
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col">Severity</th>
+              <th scope="col">Rule</th>
+              <th scope="col">Subject</th>
+              <th scope="col">Events</th>
+              <th scope="col">Last seen</th>
+              <th scope="col">Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {data.detections.recent.map((row) => (
+              <tr key={row.id}>
+                <td>{row.severity}</td>
+                <td>
+                  <code>{row.rule}</code>
+                  <br />
+                  <small>{row.description}</small>
+                </td>
+                <td>
+                  {row.subjectId ? (
+                    <code>
+                      {row.subjectKind} {row.subjectId.slice(0, 8)}
+                    </code>
+                  ) : (
+                    'service-wide'
+                  )}
+                </td>
+                <td>{row.eventCount}</td>
+                <td>{when(row.lastSeenAt)}</td>
+                <td>
+                  {row.status === 'OPEN' ? (
+                    <button
+                      type="button"
+                      disabled={acknowledging !== null}
+                      onClick={() => void acknowledge(row.id)}
+                    >
+                      Acknowledge
+                    </button>
+                  ) : (
+                    'Acknowledged'
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : (
+        <p>No detections raised.</p>
+      )}
       <h2>Authentication</h2>
       <dl className="stat-grid">
         <Tile

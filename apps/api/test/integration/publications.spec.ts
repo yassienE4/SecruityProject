@@ -2282,14 +2282,77 @@ describe('grade publication through HTTP, real PostgreSQL and real ClamAV', () =
         }),
       });
       expect(view.body.sessions.active).toBeGreaterThanOrEqual(1);
-      // No identifiers: neither email addresses nor UUIDs appear anywhere.
-      expect(JSON.stringify(view.body)).not.toMatch(
+      // No identifiers outside the detections: neither email addresses nor
+      // UUIDs. A detection names an account or event id (never a name or
+      // email) because an officer must be able to act on it.
+      const { detections, ...aggregates } = view.body;
+      expect(JSON.stringify(aggregates)).not.toMatch(
         /@example\.invalid|[0-9a-f]{8}-[0-9a-f]{4}-/,
       );
+      expect(JSON.stringify(detections)).not.toMatch(/@example\.invalid/);
       for (const refused of [scoped, student, instructor, outsider])
         expect(
           (await refused.browser.get('/api/security/dashboard')).status,
         ).toBe(403);
+
+      // SRS M10-03: a raised detection is listed and acknowledged exactly once,
+      // by the officer only, and the acknowledgement is audited.
+      const alertId = randomUUID();
+      await admin.query(
+        `INSERT INTO security_alert(id, rule, severity, subject_kind, subject_id,
+           window_start, event_count)
+         VALUES ($1, 'authorization.probing', 'high', 'account', $2,
+           date_trunc('minute', clock_timestamp()), 15)`,
+        [alertId, student.userId],
+      );
+      const listed = await officer.browser.get('/api/security/dashboard');
+      expect(listed.body.detections.open.high).toBeGreaterThanOrEqual(1);
+      expect(listed.body.detections.recent).toContainEqual(
+        expect.objectContaining({
+          id: alertId,
+          rule: 'authorization.probing',
+          status: 'OPEN',
+          subjectId: student.userId,
+          description: expect.stringContaining('probing'),
+        }),
+      );
+      for (const refused of [scoped, student])
+        expect(
+          (
+            await refused.post(
+              `/api/security/alerts/${alertId}/acknowledge`,
+              {},
+            )
+          ).status,
+        ).toBe(403);
+      expect(
+        (await officer.post(`/api/security/alerts/${alertId}/acknowledge`, {}))
+          .status,
+      ).toBe(201);
+      expect(
+        (await officer.post(`/api/security/alerts/${alertId}/acknowledge`, {}))
+          .status,
+      ).toBe(409);
+      expect(
+        (await officer.post('/api/security/alerts/not-a-uuid/acknowledge', {}))
+          .status,
+      ).toBe(400);
+      const acknowledged = await admin.query(
+        'SELECT status, acknowledged_by FROM security_alert WHERE id = $1',
+        [alertId],
+      );
+      expect(acknowledged.rows[0]).toEqual({
+        status: 'ACKNOWLEDGED',
+        acknowledged_by: officer.userId,
+      });
+      expect(
+        (
+          await admin.query(
+            "SELECT count(*)::int AS total FROM audit_event WHERE action = 'security.alert.acknowledged' AND target_id = $1",
+            [alertId],
+          )
+        ).rows[0].total,
+      ).toBe(1);
     });
   });
 });

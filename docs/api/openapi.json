@@ -5413,13 +5413,78 @@
         ]
       }
     },
+    "/api/security/alerts/{id}/acknowledge": {
+      "post": {
+        "tags": [
+          "security"
+        ],
+        "operationId": "postApiSecurityAlertsIdAcknowledge",
+        "description": "Handler: apps/api/src/security-dashboard.controller.ts:36.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "x-csrf-token",
+            "in": "header",
+            "required": true,
+            "description": "Session-bound CSRF token from GET /api/auth/csrf. The Origin header must also equal the deployment origin.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "Strict schema: unknown fields are refused with 400."
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success (GET)."
+          },
+          "201": {
+            "description": "Success (POST)."
+          },
+          "400": {
+            "$ref": "#/components/responses/Rejected"
+          },
+          "403": {
+            "$ref": "#/components/responses/Rejected"
+          },
+          "409": {
+            "$ref": "#/components/responses/Rejected"
+          },
+          "429": {
+            "$ref": "#/components/responses/Rejected"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/security/dashboard": {
       "get": {
         "tags": [
           "security"
         ],
         "operationId": "getApiSecurityDashboard",
-        "description": "Handler: apps/api/src/security-dashboard.controller.ts:13.",
+        "description": "Handler: apps/api/src/security-dashboard.controller.ts:22.",
         "responses": {
           "200": {
             "description": "Success (GET)."

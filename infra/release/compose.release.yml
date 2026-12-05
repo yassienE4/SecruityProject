@@ -124,8 +124,10 @@ services:
       AEGIS_CLAMD_HOST: clamav
       AEGIS_CLAMD_PORT: '3310'
       AEGIS_CLAMD_MAX_SIGNATURE_AGE_HOURS: '48'
+      # SRS M10-03: audit events and detections are forwarded here.
+      AEGIS_LOKI_PUSH_URL: http://loki:3100/loki/api/v1/push
     volumes: *data-volumes
-    networks: [data, scan, mail]
+    networks: [data, scan, mail, observe]
     depends_on:
       postgres: { condition: service_healthy }
 
@@ -314,6 +316,110 @@ services:
     depends_on:
       postgres: { condition: service_healthy }
 
+  # SRS M10-03: security event store and console. Loki keeps 30 days of audit
+  # events, detections and edge access logs on the encrypted volume; Grafana
+  # is published only on the WireGuard address (like Mailpit) and mails alerts
+  # to the synthetic Mailpit inbox; Alloy tails the edge's access log only.
+  loki:
+    <<: *hardened
+    image: grafana/loki:3.5.7@sha256:0eaee7bf39cc83aaef46914fb58f287d4f4c4be6ec96b86c2ed55719a75e49c8
+    user: '10001:10001'
+    command: ['-config.file=/etc/loki/aegis.yaml']
+    tmpfs: ['/tmp:rw,nosuid,nodev,noexec,size=64m']
+    mem_limit: 512m
+    cpus: 1
+    volumes:
+      - type: bind
+        source: ../observability/loki.yaml
+        target: /etc/loki/aegis.yaml
+        read_only: true
+        bind: { create_host_path: false }
+      - type: bind
+        source: /srv/aegis-data/loki
+        target: /loki
+        bind: { create_host_path: false }
+    healthcheck:
+      test: ['CMD', '/usr/bin/loki', '-version']
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    networks: [observe]
+
+  grafana:
+    <<: *hardened
+    image: grafana/grafana:12.2.1@sha256:35c41e0fd0295f5d0ee5db7e780cf33506abfaf47686196f825364889dee878b
+    user: '472:472'
+    tmpfs: ['/tmp:rw,nosuid,nodev,noexec,size=64m']
+    mem_limit: 384m
+    cpus: 1
+    environment:
+      GF_SECURITY_ADMIN_USER: aegis-soc
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?}
+      GF_SECURITY_COOKIE_SECURE: 'false'
+      GF_SECURITY_COOKIE_SAMESITE: strict
+      GF_SECURITY_DISABLE_GRAVATAR: 'true'
+      GF_USERS_ALLOW_SIGN_UP: 'false'
+      GF_AUTH_ANONYMOUS_ENABLED: 'false'
+      GF_ANALYTICS_REPORTING_ENABLED: 'false'
+      GF_ANALYTICS_CHECK_FOR_UPDATES: 'false'
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: 'false'
+      GF_PLUGINS_PREINSTALL_DISABLED: 'true'
+      GF_NEWS_NEWS_FEED_ENABLED: 'false'
+      GF_SMTP_ENABLED: 'true'
+      GF_SMTP_HOST: mailpit:1025
+      GF_SMTP_FROM_ADDRESS: siem@aegis.invalid
+      GF_SMTP_FROM_NAME: Aegis SIEM (synthetic)
+      GF_PATHS_DATA: /var/lib/grafana
+      GF_PATHS_PROVISIONING: /etc/grafana/provisioning
+    volumes:
+      - type: bind
+        source: ../observability/grafana/provisioning
+        target: /etc/grafana/provisioning
+        read_only: true
+        bind: { create_host_path: false }
+      - type: bind
+        source: ../observability/grafana/dashboards
+        target: /etc/grafana/dashboards
+        read_only: true
+        bind: { create_host_path: false }
+      - type: bind
+        source: /srv/aegis-data/grafana
+        target: /var/lib/grafana
+        bind: { create_host_path: false }
+    # WireGuard address only, like Mailpit; reachable over the VPN or an SSH
+    # tunnel, never on the public interface.
+    ports: ['10.77.0.1:3000:3000']
+    networks: [observe, mail, ops]
+    depends_on: [loki]
+
+  alloy:
+    <<: *hardened
+    image: grafana/alloy:v1.11.3@sha256:8c7256f412feb9f5f48f9f6f9394dc97ca887f63dea9304f347970ecc1787669
+    user: '65534:65534'
+    command:
+      [
+        'run',
+        '--storage.path=/tmp/alloy',
+        '--disable-reporting',
+        '/etc/alloy/aegis.river',
+      ]
+    tmpfs: ['/tmp:rw,nosuid,nodev,noexec,size=64m']
+    mem_limit: 256m
+    cpus: 0.5
+    volumes:
+      - type: bind
+        source: ../observability/alloy.river
+        target: /etc/alloy/aegis.river
+        read_only: true
+        bind: { create_host_path: false }
+      - type: bind
+        source: /srv/aegis-data/caddy/logs
+        target: /logs
+        read_only: true
+        bind: { create_host_path: false }
+    networks: [observe]
+    depends_on: [loki]
+
 networks:
   public: {}
   egress: {}
@@ -327,6 +433,7 @@ networks:
   data: { internal: true }
   scan: { internal: true }
   mail: { internal: true }
+  observe: { internal: true }
 
 volumes:
   clamav-signatures:
