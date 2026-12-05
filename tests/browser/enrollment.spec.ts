@@ -253,6 +253,23 @@ test('a delegated registrar enrolls and withdraws a student through the real Nex
     await expect(
       studentPage.getByText('You cannot manage enrollment in any course'),
     ).toBeVisible();
+    // The side navigation hides what the API says this session cannot use; the
+    // page above stays reachable by URL and answers with its own refusal.
+    const studentNav = studentPage.getByRole('navigation', {
+      name: 'Sections',
+    });
+    await expect(
+      studentNav.getByRole('link', { name: 'Materials', exact: true }),
+    ).toBeVisible();
+    for (const hidden of ['Enrollment', 'Catalog', 'Grade drafts', 'Reports'])
+      await expect(
+        studentNav.getByRole('link', { name: hidden, exact: true }),
+      ).toHaveCount(0);
+    await expect(
+      page
+        .getByRole('navigation', { name: 'Sections' })
+        .getByRole('link', { name: 'Enrollment', exact: true }),
+    ).toBeVisible();
     expect((await post(student, `/api/memberships`, {})).status()).toBe(405);
     expect(
       (

@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { Arabic } from './language';
-import { navigation } from './navigation';
+import { HomeSections } from './home-sections';
 import { FoundationCheck } from './status';
 
 export default function HomePage() {
@@ -29,21 +29,7 @@ export default function HomePage() {
         </p>
       </section>
 
-      <section className="section-grid" aria-label="What you can do">
-        {navigation.map((group) => (
-          <article key={group.title} className="section-card">
-            <h2>{group.title}</h2>
-            <ul>
-              {group.links.map((link) => (
-                <li key={link.href}>
-                  <Link href={link.href}>{link.label}</Link>
-                  <span>{link.summary}</span>
-                </li>
-              ))}
-            </ul>
-          </article>
-        ))}
-      </section>
+      <HomeSections />
 
       <section className="panel" aria-labelledby="check-title">
         <div>

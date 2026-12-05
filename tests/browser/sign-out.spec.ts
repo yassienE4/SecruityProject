@@ -82,6 +82,14 @@ test('every authenticated page offers a keyboard-reachable sign out that ends th
     await expect(
       stranger.getByRole('button', { name: 'Sign out' }),
     ).toHaveCount(0);
+    // Signed out, the side navigation offers only public pages.
+    const strangerNav = stranger.getByRole('navigation', { name: 'Sections' });
+    await expect(
+      strangerNav.getByRole('link', { name: 'Verify a transcript' }),
+    ).toBeVisible();
+    await expect(
+      strangerNav.getByRole('link', { name: 'Announcements' }),
+    ).toHaveCount(0);
     await anonymous.close();
 
     for (const path of ['/', '/announcements', '/materials', '/privacy']) {

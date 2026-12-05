@@ -77,6 +77,40 @@
         ]
       }
     },
+    "/api/account/navigation": {
+      "get": {
+        "tags": [
+          "account"
+        ],
+        "operationId": "getApiAccountNavigation",
+        "description": "Handler: apps/api/src/navigation.controller.ts:44.",
+        "responses": {
+          "200": {
+            "description": "Success (GET)."
+          },
+          "201": {
+            "description": "Success (POST)."
+          },
+          "400": {
+            "$ref": "#/components/responses/Rejected"
+          },
+          "403": {
+            "$ref": "#/components/responses/Rejected"
+          },
+          "409": {
+            "$ref": "#/components/responses/Rejected"
+          },
+          "429": {
+            "$ref": "#/components/responses/Rejected"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/account/passkeys": {
       "get": {
         "tags": [
