@@ -35,12 +35,14 @@ class Client {
   cookie = '';
   async request(path, { method = 'GET', body } = {}) {
     const headers = { 'user-agent': userAgent, origin };
-    if (this.cookie) headers.cookie = this.cookie;
     if (method !== 'GET') {
+      // The token is bound to the session the CSRF call may have just created,
+      // so the cookie is attached after it.
       const csrf = await this.request('/api/auth/csrf');
       headers['x-csrf-token'] = (await csrf.json()).csrfToken;
       headers['content-type'] = 'application/json';
     }
+    if (this.cookie) headers.cookie = this.cookie;
     const response = await fetch(`${origin}${path}`, {
       method,
       headers,
@@ -109,7 +111,9 @@ const plan = {
   ],
   academic_manager: [
     allow('/api/grades/approvals'),
-    allow('/api/privileges'),
+    allow('/api/reports'),
+    // Approving privileges needs a governance delegation, not the role alone.
+    deny('/api/privileges'),
     deny('/api/security/dashboard'),
   ],
   registrar: [
@@ -126,21 +130,41 @@ const plan = {
   auditor: [allow('/api/privacy/requests'), deny('/api/security/dashboard')],
 };
 
+// The first two generated accounts are the signed bootstrap authorities, which
+// hold several university-wide roles at once; per-role checks use ordinary
+// holders. Their own row checks the university-scope dashboard instead.
+plan['bootstrap security authority'] = [allow('/api/security/dashboard')];
+const ordinary = accounts.slice(2);
+
 const rows = [];
 let failures = 0;
 for (const [role, checks] of Object.entries(plan)) {
-  const account = accounts.find((candidate) => candidate.role === role);
-  if (!account) {
+  const candidates =
+    role === 'bootstrap security authority'
+      ? [accounts[1]]
+      : ordinary.filter((candidate) => candidate.role === role).slice(0, 3);
+  if (!candidates.length) {
     rows.push(`| ${role} | (no account) | | | missing |`);
     failures += 1;
     continue;
   }
   let client;
-  try {
-    client = await signIn(account);
-    rows.push(`| ${role} | sign-in (password + TOTP) | 201 | 201 | ok |`);
-  } catch (error) {
-    rows.push(`| ${role} | sign-in | 201 | ${error.message} | FAIL |`);
+  for (const [index, account] of candidates.entries()) {
+    try {
+      client = await signIn(account);
+      rows.push(
+        `| ${role} | sign-in (password + TOTP)${index ? ` (account ${index + 1}; earlier refused)` : ''} | 201 | 201 | ok |`,
+      );
+      break;
+    } catch (error) {
+      // A deliberately suspended demo account is refused like any other; say so
+      // and try the next holder of the role.
+      rows.push(
+        `| ${role} | sign-in, account ${index + 1} | 201 | ${error.message} | refused |`,
+      );
+    }
+  }
+  if (!client) {
     failures += 1;
     continue;
   }
