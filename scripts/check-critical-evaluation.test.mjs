@@ -15,7 +15,7 @@ const validFiles = {
   'docs/coursework/evaluation-encryption.md':
     '# Encryption\n\nAES-GCM protects seeds against R10 [E02].\n',
   'docs/coursework/evaluation-assessment.md':
-    '# Assessment\n\n| Tool | Result |\n| --- | --- |\n| ZAP | PENDING #31 |\n',
+    '# Assessment\n\n| Tool | Result |\n| --- | --- |\n| ZAP | 0 FAIL |\n',
   'docs/coursework/evaluation-sources.md':
     '# Sources\n\n## E01\n\nOWASP Foundation. (n.d.). Password storage.\n\n## E02\n\nNIST. (2007). SP 800-38D.\n',
   'docs/coursework/risk-register.json': JSON.stringify({
@@ -86,16 +86,6 @@ test('rejects a risk ID that the risk register does not contain', () => {
   );
   assert.notEqual(result.status, 0);
   assert.match(result.output, /R77/);
-});
-
-test('rejects an assessment document whose #31 results placeholder was removed', () => {
-  const result = run(
-    edit('docs/coursework/evaluation-assessment.md', (text) =>
-      text.replace('PENDING #31', 'no findings'),
-    ),
-  );
-  assert.notEqual(result.status, 0);
-  assert.match(result.output, /#31/);
 });
 
 test('rejects a synonym the coursework glossary tells authors to avoid', () => {

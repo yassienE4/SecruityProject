@@ -1,0 +1,174 @@
+<!doctype html><meta charset="utf-8" />
+<style>
+  body {
+    margin: 0;
+    font:
+      13px Arial,
+      Helvetica,
+      sans-serif;
+    color: #0f2c59;
+    background: #fff;
+  }
+  .wrap {
+    width: 1100px;
+    padding: 18px;
+    box-sizing: border-box;
+  }
+  .lane {
+    display: flex;
+    align-items: center;
+    gap: 0;
+  }
+  .tb {
+    border: 2px dashed #c00000;
+    border-radius: 10px;
+    padding: 10px;
+    position: relative;
+  }
+  .tb > .lab {
+    position: absolute;
+    top: -10px;
+    left: 12px;
+    background: #fff;
+    padding: 0 6px;
+    color: #c00000;
+    font-weight: bold;
+    font-size: 11.5px;
+  }
+  .node {
+    background: #f4f8fc;
+    border: 2px solid #0066b2;
+    border-radius: 6px;
+    padding: 7px 9px;
+    width: 150px;
+  }
+  .node b {
+    display: block;
+    font-size: 13px;
+  }
+  .node small {
+    color: #334;
+    font-size: 11px;
+    line-height: 1.35;
+  }
+  .store {
+    border-radius: 0;
+    border-left: none;
+    border-right: none;
+    border-top: 3px double #0066b2;
+    border-bottom: 3px double #0066b2;
+  }
+  .ext {
+    background: #fff;
+    border: 2px solid #5a6577;
+  }
+  .arr {
+    width: 56px;
+    text-align: center;
+    font-size: 10.5px;
+    color: #5a6577;
+    line-height: 1.2;
+  }
+  .arr:before {
+    content: '';
+    display: block;
+    height: 2px;
+    background: #5a6577;
+    margin: 4px 0;
+  }
+  .col {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .legend {
+    font-size: 11.5px;
+    color: #5a6577;
+    margin-top: 12px;
+  }
+</style>
+<div class="wrap">
+  <div class="lane">
+    <div class="node ext">
+      <b>Browser</b
+      ><small>Untrusted input: forms, files, URLs, IDs in requests</small>
+    </div>
+    <div class="arr">HTTPS<br />TLS 1.2+</div>
+    <div class="tb">
+      <span class="lab">Boundary 1: internet to DMZ</span>
+      <div class="node">
+        <b>Edge</b
+        ><small
+          >WAF rules, size limits, header policy, plain HTTP refused for
+          API</small
+        >
+      </div>
+    </div>
+    <div class="arr">HTTP<br />internal</div>
+    <div class="tb">
+      <span class="lab">Boundary 2: authentication</span>
+      <div class="lane">
+        <div class="node">
+          <b>Web (Next.js)</b
+          ><small
+            >CSP nonce; forwards only allowlisted API routes; never trusts
+            client role claims</small
+          >
+        </div>
+        <div class="arr">cookie<br />+ CSRF</div>
+        <div class="node">
+          <b>API (NestJS)</b
+          ><small
+            >Session lookup, MFA guard, device binding, CSRF and origin check,
+            input schemas (zod)</small
+          >
+        </div>
+      </div>
+    </div>
+    <div class="arr">SQL<br />bound params</div>
+    <div class="tb">
+      <span class="lab">Boundary 3: data</span>
+      <div class="col">
+        <div class="node store">
+          <b>PostgreSQL</b
+          ><small
+            >Scoped authorization in every query; database guards; append-only
+            audit</small
+          >
+        </div>
+        <div class="node store">
+          <b>Private files</b
+          ><small>Quarantined until the worker's ClamAV scan passes</small>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="lane" style="margin-top: 22px; justify-content: flex-end; gap: 0">
+    <div class="node ext">
+      <b>Backblaze B2</b><small>Encrypted restic snapshots only</small>
+    </div>
+    <div class="arr">encrypted<br />upload</div>
+    <div class="tb">
+      <span class="lab">Boundary 4: off-host</span>
+      <div class="lane">
+        <div class="node">
+          <b>Worker</b
+          ><small
+            >Scans files, sends mail, exports signed audit batches every 5
+            minutes, runs detection rules</small
+          >
+        </div>
+      </div>
+    </div>
+    <div class="arr">reads<br />queue</div>
+    <div class="node store" style="width: 130px">
+      <b>Outbox table</b
+      ><small>Jobs written in the same transaction as the change</small>
+    </div>
+  </div>
+  <div class="legend">
+    Red dashed lines are trust boundaries. Every request that crosses boundary 2
+    is checked again by the API; hiding a link in the web app never grants or
+    removes access.
+  </div>
+</div>
