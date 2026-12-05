@@ -226,7 +226,9 @@ test('a department-scoped registrar administers its catalog while an unrelated a
     await page
       .getByLabel('Ends at (your local time)')
       .fill(local(new Date(Date.UTC(2028, 5, 10, 17, 0, 0))));
-    await page.getByLabel('Display time zone (IANA)').fill('Europe/Lisbon');
+    await page
+      .getByLabel('Time zone, such as Europe/Berlin')
+      .fill('Europe/Lisbon');
     await page
       .getByRole('button', { name: 'Create term', exact: true })
       .click();
@@ -325,7 +327,7 @@ test('a department-scoped registrar administers its catalog while an unrelated a
     const strangerPage = await outsider.newPage();
     await strangerPage.goto('/catalog');
     await expect(
-      strangerPage.getByText('Catalog unavailable. Sign in with MFA', {
+      strangerPage.getByText('Catalog unavailable. You need a catalog role.', {
         exact: false,
       }),
     ).toBeVisible();

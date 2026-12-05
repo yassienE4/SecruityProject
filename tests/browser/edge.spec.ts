@@ -51,9 +51,9 @@ test('the browser origin is the edge: singular headers and a nonce CSP', async (
 
   // The page still works: the nonce policy must not have broken hydration.
   await expect(page.getByRole('heading', { level: 1 })).toContainText(
-    'Learning comes next',
+    'Aegis LMS',
   );
-  await page.getByRole('button', { name: 'Run local check' }).click();
+  await page.getByRole('button', { name: 'Check the service' }).click();
   await expect(page.getByRole('status')).toContainText('check passed');
 });
 

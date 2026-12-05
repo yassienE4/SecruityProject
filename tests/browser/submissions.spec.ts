@@ -124,7 +124,7 @@ test('a student submits a PDF through the real Next to Nest path while an instru
     });
     await expect(article).toBeVisible();
     await expect(article).toContainText(
-      /Clean — usable when it is the latest timely clean attempt|Rejected by the scanner|Scan error/,
+      /Clean, counts if it is your latest clean on-time attempt|Rejected by the scanner|Scan error/,
       { timeout: 180000 },
     );
     return article;
@@ -264,12 +264,14 @@ test('a student submits a PDF through the real Next to Nest path while an instru
       page.getByText(/Attempt 1 received by the server and quarantined/),
     ).toBeVisible();
     await expect(
-      page.getByText(/not usable for assessment before a clean verdict/),
+      page.getByText(
+        /nobody can mark or download it until the scan finds it clean/,
+      ),
     ).toBeVisible();
 
     const settledArticle = await settled(page, 'Synthetic assessed report');
     await expect(settledArticle).toContainText(
-      'Clean — usable when it is the latest timely clean attempt',
+      'Clean, counts if it is your latest clean on-time attempt',
     );
     await expect(settledArticle).toContainText(
       'Selected for assessment: attempt 1.',

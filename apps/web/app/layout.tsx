@@ -1,6 +1,9 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { AccountBar } from './account-bar';
+import { ArabicToggle, LanguageProvider } from './language';
+import { SiteNav } from './site-nav';
 import './styles.css';
 
 export const metadata: Metadata = {
@@ -18,8 +21,31 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en">
       <body>
-        <AccountBar />
-        {children}
+        <LanguageProvider>
+          <div className="site-header">
+            <Link href="/" className="brand">
+              <span className="mark" aria-hidden="true">
+                A
+              </span>
+              <span>
+                Aegis <strong>LMS</strong>
+              </span>
+            </Link>
+            <aside
+              aria-label="Local demonstration notice"
+              className="demo-notice"
+            >
+              Demonstration with synthetic data. Every person and record here is
+              made up.
+            </aside>
+            <ArabicToggle />
+            <AccountBar />
+          </div>
+          <div className="site-body">
+            <SiteNav />
+            <div className="site-content">{children}</div>
+          </div>
+        </LanguageProvider>
       </body>
     </html>
   );

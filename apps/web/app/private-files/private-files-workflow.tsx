@@ -34,10 +34,10 @@ type Intake = {
  * clean, rejected is not a resubmission, and error is not a pass.
  */
 const statusLabels: Record<PrivateFile['status'], string> = {
-  PENDING: 'Pending scan — not downloadable',
-  CLEAN: 'Clean — downloadable',
-  REJECTED: 'Rejected by the scanner — never downloadable',
-  ERROR: 'Scan error — failed closed, not downloadable',
+  PENDING: 'Waiting for the virus scan, not downloadable',
+  CLEAN: 'Clean, downloadable',
+  REJECTED: 'Rejected by the scanner, never downloadable',
+  ERROR: 'Scan error, not downloadable',
 };
 
 function mebibytes(bytes: number) {
@@ -89,8 +89,7 @@ export function PrivateFilesWorkflow() {
         if (!controller.signal.aborted)
           setFeedback({
             kind: 'error',
-            message:
-              'Private files unavailable. Sign in with MFA, then refresh. Nothing is shown or assumed until the backend answers.',
+            message: 'Private files unavailable. Sign in, then refresh.',
           });
       })
       .finally(() => {
@@ -156,7 +155,7 @@ export function PrivateFilesWorkflow() {
               : 'the new receipt';
           setFeedback({
             kind: 'success',
-            message: `Receipt ${id} accepted and quarantined. It stays pending until the scanner decides, and it is not downloadable before then.`,
+            message: `Receipt ${id} accepted and quarantined. It waits for the virus scan and is not downloadable until the scan finds it clean.`,
           });
           return;
         }
@@ -164,8 +163,8 @@ export function PrivateFilesWorkflow() {
           kind: 'error',
           message:
             status === 413
-              ? 'Refused: the upload exceeds the documented 20 MiB file bound or the multipart envelope.'
-              : 'Upload refused. Authority, enrolment or format may not permit this file, and no success is assumed.',
+              ? 'Refused. The file is larger than 20 MiB.'
+              : 'Upload refused. You are not enrolled, or the file is not a PDF.',
         });
       })
       .catch(() => {
@@ -173,7 +172,7 @@ export function PrivateFilesWorkflow() {
         setFeedback({
           kind: 'error',
           message:
-            'Upload failed before a receipt was confirmed. Refresh before retrying; the file is not assumed stored.',
+            'Upload failed before the server confirmed it. Refresh the page to see whether it arrived before you try again.',
         });
       })
       .finally(() => {
@@ -185,7 +184,7 @@ export function PrivateFilesWorkflow() {
   return (
     <div aria-busy={busy || loading}>
       <AccountFeedback feedback={feedback} />
-      {loading && <p role="status">Loading current private-file state…</p>}
+      {loading && <p role="status">Loading your files…</p>}
       <button
         type="button"
         disabled={busy || loading}
@@ -196,17 +195,17 @@ export function PrivateFilesWorkflow() {
             .catch(() =>
               setFeedback({
                 kind: 'error',
-                message: 'Refresh failed. Sign in with MFA and try again.',
+                message: 'Refresh failed. Sign in, then try again.',
               }),
             )
             .finally(() => setLoading(false));
         }}
       >
-        Refresh scan states
+        Refresh scan results
       </button>
       {!intake && !loading && (
         <p>
-          <Link href="/sign-in">Sign in with MFA</Link>
+          <Link href="/sign-in">Sign in</Link>
         </p>
       )}
       {intake && (
@@ -219,14 +218,14 @@ export function PrivateFilesWorkflow() {
           </p>
           {!intake.offerings.length ? (
             <p>
-              No offering currently allows your upload. A current enrolment and
-              the upload grant are both required; contact the offering team
-              rather than uploading elsewhere.
+              You cannot upload to any course right now. You need to be enrolled
+              and allowed to upload. Ask the course team for help, and do not
+              upload the file anywhere else.
             </p>
           ) : (
             <form onSubmit={submit}>
               <fieldset disabled={busy}>
-                <legend>Upload for an offering you are enrolled in</legend>
+                <legend>Upload for a course you take</legend>
                 <label htmlFor="private-file-offering">Offering</label>
                 <select
                   id="private-file-offering"
@@ -250,10 +249,9 @@ export function PrivateFilesWorkflow() {
                   aria-describedby="private-file-file-help"
                 />
                 <p id="private-file-file-help">
-                  Exactly one PDF, at most 20&nbsp;MiB. The declared name is
-                  display metadata; the stored name is random and exclusive.
-                  Path separators and non-PDF names are refused rather than
-                  repaired.
+                  One PDF, at most 20&nbsp;MiB. Aegis shows your file name but
+                  stores the file under a random name. Names with slashes or
+                  without .pdf are refused.
                 </p>
                 <button type="submit">Upload and queue a scan</button>
               </fieldset>
@@ -285,8 +283,8 @@ export function PrivateFilesWorkflow() {
                     </a>
                   ) : (
                     <p>
-                      No download is offered for this state. Bytes are served
-                      only for a clean receipt you may currently read.
+                      You can download a file only after its scan finds it
+                      clean.
                     </p>
                   )}
                   {file.failureReason && (

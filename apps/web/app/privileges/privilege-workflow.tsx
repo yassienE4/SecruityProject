@@ -61,7 +61,7 @@ export function PrivilegeWorkflow() {
           setFeedback({
             kind: 'error',
             message:
-              'Access unavailable. Sign in with MFA and current delegated authority, then refresh.',
+              'Access unavailable. You need a role that covers this page. Sign in, then refresh.',
           });
       })
       .finally(() => {
@@ -87,7 +87,7 @@ export function PrivilegeWorkflow() {
       setFeedback({
         kind: 'error',
         message:
-          'Request unavailable or rejected. Authority, independence, scope, expiry or version may have changed. Refresh before trying again; no success is assumed.',
+          'Request unavailable or rejected. Your permission, the scope or the request changed, it expired, or you are not independent of it. Refresh the page, then try again.',
       });
     } finally {
       submitting.current = false;
@@ -113,41 +113,37 @@ export function PrivilegeWorkflow() {
           expiresAt: expiry.toISOString(),
           policyVersion: String(catalog.policyVersion),
         }),
-      'Immutable request recorded. An independent eligible person must review it.',
+      'Request recorded. A different eligible person must review it. Nobody can edit it.',
     );
   }
 
   return (
     <div aria-busy={busy || loading}>
       <AccountFeedback feedback={feedback} />
-      {loading && <p role="status">Loading current delegated authority…</p>}
+      {loading && <p role="status">Loading privilege requests…</p>}
       <button
         type="button"
         disabled={busy || loading}
-        onClick={() =>
-          void act(
-            () => Promise.resolve(),
-            'Current policy and request status refreshed.',
-          )
-        }
+        onClick={() => void act(() => Promise.resolve(), 'Requests refreshed.')}
       >
-        Refresh current authority and requests
+        Refresh requests
       </button>
       {!catalog && !loading && (
         <p>
-          <Link href="/sign-in">Sign in with MFA</Link>
+          <Link href="/sign-in">Sign in</Link>
         </p>
       )}
       {catalog && (
         <>
           <h2>Request a privilege</h2>
           <p>
-            Policy version {catalog.policyVersion}. The server rechecks all
-            authority at commit. Payloads cannot be edited after submission.
+            Policy version {catalog.policyVersion}. The server checks every
+            permission again when it saves. You cannot edit a request after you
+            submit it.
           </p>
           <form onSubmit={submit}>
             <fieldset disabled={busy}>
-              <legend>Immutable role and scope payload</legend>
+              <legend>Role and scope</legend>
               <label htmlFor="privilege-target">Target account</label>
               <input
                 id="privilege-target"
@@ -157,14 +153,13 @@ export function PrivilegeWorkflow() {
                 aria-describedby="privilege-target-help"
               />
               <p id="privilege-target-help">
-                Enter the exact known account ID from the approved synthetic
-                setup. Scoped authority does not expose a university-wide
-                account directory.
+                Choose the account from the test setup. This list shows only
+                accounts in your scope, not a directory of the whole university.
               </p>
               <datalist id="privilege-known-accounts">
                 {catalog.accounts.map((account) => (
                   <option key={account.id} value={account.id}>
-                    {account.displayName} — {account.id}
+                    {account.displayName} · {account.id}
                   </option>
                 ))}
               </datalist>
@@ -200,17 +195,16 @@ export function PrivilegeWorkflow() {
                 aria-describedby="privilege-expiry-help"
               />
               <p id="privilege-expiry-help">
-                Choose a future review deadline within the server policy limit.
-                Expired requests cannot be approved.
+                Choose a review deadline in the future, within the policy limit.
+                Nobody can approve an expired request.
               </p>
-              <button type="submit">Submit immutable request</button>
+              <button type="submit">Submit request</button>
             </fieldset>
           </form>
           <h2>Requests and review</h2>
           <p>
-            Review the exact target, role, scope, expiry and policy version. An
-            available button is not proof of eligibility; Nest authorizes every
-            decision.
+            Check the account, role, scope, deadline and policy version before
+            you decide. The server checks your permission again when you click.
           </p>
           {!items.length && <p>No visible requests.</p>}
           {items.map((item) => (
@@ -220,7 +214,7 @@ export function PrivilegeWorkflow() {
               aria-label={`Request ${item.id}`}
             >
               <h3>
-                {item.roleCode} — {item.status}
+                {item.roleCode} · {item.status}
               </h3>
               <dl>
                 <dt>Request</dt>
@@ -244,7 +238,7 @@ export function PrivilegeWorkflow() {
               </dl>
               {item.status === 'PENDING' && (
                 <fieldset disabled={busy}>
-                  <legend>Decide this exact request</legend>
+                  <legend>Decide this request</legend>
                   {(['APPROVE', 'DENY'] as const).map((decision) => (
                     <button
                       key={decision}
@@ -260,13 +254,13 @@ export function PrivilegeWorkflow() {
                                 policyVersion: String(item.policyVersion),
                               },
                             ),
-                          `${decision === 'APPROVE' ? 'Approval' : 'Denial'} recorded for the exact request.`,
+                          `${decision === 'APPROVE' ? 'Approval' : 'Denial'} recorded for this request.`,
                         )
                       }
                     >
                       {decision === 'APPROVE'
-                        ? 'Approve exact request'
-                        : 'Deny exact request'}
+                        ? 'Approve request'
+                        : 'Deny request'}
                     </button>
                   ))}
                 </fieldset>

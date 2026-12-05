@@ -170,7 +170,7 @@ test('staff publish a real clean PDF that an enrolled student downloads, and ret
 
     await page.goto('/materials');
     await expect(
-      page.getByRole('heading', { name: 'Teaching materials', exact: true }),
+      page.getByRole('heading', { name: 'Materials', level: 1 }),
     ).toBeVisible();
 
     // The offering picker is computed server-side from the live teaching duty,
@@ -203,10 +203,10 @@ test('staff publish a real clean PDF that an enrolled student downloads, and ret
       name: 'Upload browser-material.pdf',
     });
     await expect(uploads).toContainText(
-      /Clean — may be published|Rejected by the scanner|Scan error/,
+      /Clean, may be published|Rejected by the scanner|Scan error/,
       { timeout: 180000 },
     );
-    await expect(uploads).toContainText('Clean — may be published');
+    await expect(uploads).toContainText('Clean, may be published');
     await page
       .getByRole('button', {
         name: 'Publish “Browser material week 1”',
@@ -300,7 +300,7 @@ test('staff publish a real clean PDF that an enrolled student downloads, and ret
       name: 'Upload browser-infected.pdf',
     });
     await expect(infectedUpload).toContainText(
-      /Rejected by the scanner|Scan error|Clean — may be published/,
+      /Rejected by the scanner|Scan error|Clean, may be published/,
       { timeout: 180000 },
     );
     await expect(infectedUpload).toContainText('Rejected by the scanner');

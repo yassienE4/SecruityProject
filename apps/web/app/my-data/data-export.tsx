@@ -26,7 +26,7 @@ export function DataExport() {
         setFeedback({
           kind: 'error',
           message:
-            'Export refused. Your sign-in is more than five minutes old, or your session ended. Sign out, sign in again with MFA, then retry.',
+            'Export refused. You signed in more than 5 minutes ago, or your session ended. Sign out, sign in again, then try again.',
         });
         return;
       }

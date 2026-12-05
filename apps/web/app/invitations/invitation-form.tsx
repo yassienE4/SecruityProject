@@ -30,7 +30,7 @@ export function InvitationForm() {
         setOperatorReady(true);
         setFeedback({
           kind: 'success',
-          message: 'Local operator ready. You can now invite a synthetic user.',
+          message: 'Local operator ready. You can now invite a test user.',
         });
       } else {
         const response = await accountRequest('/api/invitations', {
@@ -43,14 +43,14 @@ export function InvitationForm() {
         setFeedback({
           kind: 'success',
           message:
-            'Invitation processed. If eligible, an activation link will arrive in local mail.',
+            'Invitation processed. If the address can receive one, an activation link arrives in the local mailbox.',
         });
       }
     } catch {
       setFeedback({
         kind: 'error',
         message:
-          'Request rejected. Check your details and local operator authority, then try again.',
+          'Request rejected. Check the details and your operator capability, then try again.',
       });
     } finally {
       if (!operatorReady) form.reset();
@@ -62,12 +62,12 @@ export function InvitationForm() {
   return (
     <>
       <h2>
-        {operatorReady ? 'Invite a synthetic user' : 'Authorize local operator'}
+        {operatorReady ? 'Invite a test user' : 'Authorize local operator'}
       </h2>
       <p id="invitation-help">
         {operatorReady
-          ? 'Use synthetic @example.invalid details only. Invitations are delivered to local mail; existing accounts receive the same response.'
-          : 'Enter the seed-generated local operator capability. This grants invitation authority only, not learning access.'}
+          ? 'Use made-up @example.invalid details only. Invitations go to the local mailbox. An address that already has an account gets the same response, so this form does not reveal who has an account.'
+          : 'Enter the local operator capability that the seed script generated. It lets you send invitations and nothing else.'}
       </p>
       <form
         method="post"

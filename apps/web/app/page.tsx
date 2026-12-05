@@ -1,95 +1,65 @@
-import { FoundationCheck } from './status';
 import Link from 'next/link';
+import { Arabic } from './language';
+import { navigation } from './navigation';
+import { FoundationCheck } from './status';
 
 export default function HomePage() {
   return (
-    <main>
-      <header>
-        <span className="mark" aria-hidden="true">
-          A
-        </span>
-        <span>
-          Aegis <strong>LMS</strong>
-        </span>
-        <span className="badge">LOCAL DEVELOPMENT</span>
-        <Link href="/sign-in">Sign in</Link>
-        <Link href="/privileges">Privilege requests</Link>
-        <Link href="/recovery">Account recovery</Link>
-        <Link href="/notifications">Delivery status</Link>
-        <Link href="/announcements">Announcements</Link>
-        <Link href="/materials">Materials</Link>
-        <Link href="/enrollment">Enrollment</Link>
-        <Link href="/assignments">Assignments</Link>
-        <Link href="/submissions">Submissions</Link>
-        <Link href="/grades">Grade drafts</Link>
-        <Link href="/approvals">Grade approvals</Link>
-        <Link href="/results">Published results</Link>
-        <Link href="/my-data">My personal data</Link>
-        <Link href="/passkeys">Passkeys</Link>
-        <Link href="/verify">Verify a transcript</Link>
-        <Link href="/security">Security dashboard</Link>
-        <Link href="/reports">Reports and oversight</Link>
-        <Link href="/privacy">Privacy and retention</Link>
-      </header>
-      <section className="intro" aria-labelledby="title">
-        <p className="eyebrow">KH6000CMD · SECURITY COURSEWORK</p>
-        <h1 id="title">
-          A secure foundation.
-          <br />
-          <span>Learning comes next.</span>
-        </h1>
+    <main className="home">
+      <section className="hero" aria-labelledby="title">
+        <p className="eyebrow">Simpsons University</p>
+        <h1 id="title">Aegis LMS</h1>
         <p className="lead">
-          A synthetic-data workspace for building Aegis LMS for Simpsons
-          University, a fictional university. The application is not ready for
-          real students, staff, or public access.
+          Students read course materials, hand in work and see their marks.
+          Staff set assignments, mark work and publish results. Simpsons
+          University is fictional, and every account here is a test account.
+        </p>
+        <Arabic>
+          يقرأ الطلاب المواد الدراسية ويسلّمون أعمالهم ويطّلعون على درجاتهم.
+          ويضع الموظفون المهام ويصحّحون الأعمال وينشرون النتائج. جامعة سيمبسون
+          جامعة خيالية، وكل حساب هنا حساب تجريبي.
+        </Arabic>
+        <p className="hero-actions">
+          <Link className="button-link" href="/sign-in">
+            Sign in
+          </Link>
+          <Link className="button-link secondary" href="/verify">
+            Verify a transcript
+          </Link>
         </p>
       </section>
-      <section className="panel" aria-labelledby="boundary-title">
+
+      <section className="section-grid" aria-label="What you can do">
+        {navigation.map((group) => (
+          <article key={group.title} className="section-card">
+            <h2>{group.title}</h2>
+            <ul>
+              {group.links.map((link) => (
+                <li key={link.href}>
+                  <Link href={link.href}>{link.label}</Link>
+                  <span>{link.summary}</span>
+                </li>
+              ))}
+            </ul>
+          </article>
+        ))}
+      </section>
+
+      <section className="panel" aria-labelledby="check-title">
         <div>
-          <p className="eyebrow">FIRST VERTICAL SLICE</p>
-          <h2 id="boundary-title">Verify the request boundary</h2>
+          <h2 id="check-title">Service check</h2>
           <p>
-            This check reaches the NestJS backend through the same-origin
-            Next.js route and verifies an anonymous, session-bound CSRF
-            exchange.
+            This button asks the server whether it and its database are up, and
+            sends one request protected against cross-site request forgery. It
+            does not sign you in.
           </p>
         </div>
         <FoundationCheck />
       </section>
-      <section className="grid" aria-label="Architecture and delivery status">
-        <article>
-          <span className="number">01 / PRESENTATION</span>
-          <h2>Next.js</h2>
-          <p>
-            Pages and API requests only. No database credentials or independent
-            academic authorization.
-          </p>
-        </article>
-        <article>
-          <span className="number">02 / AUTHORITY</span>
-          <h2>NestJS</h2>
-          <p>
-            Backend authority for managed activation and mandatory MFA. Academic
-            workflows are not implemented yet.
-          </p>
-        </article>
-        <article>
-          <span className="number">03 / PERSISTENCE</span>
-          <h2>PostgreSQL</h2>
-          <p>
-            Private local storage, constrained migrations, separate runtime
-            identities and transactional audit/outbox checks.
-          </p>
-        </article>
-      </section>
-      <aside>
-        <strong>Synthetic data only.</strong> No public registration, real-user
-        invitations, cloud provisioning, or deployment is enabled by this
-        foundation.
-      </aside>
+
       <footer>
-        <span>Aegis LMS / Simpsons University · synthetic data only</span>
-        <span>English-first · Arabic-and-English notices</span>
+        <span>Aegis LMS · Simpsons University · synthetic data only</span>
+        <span>English, with Arabic notices from the header button</span>
       </footer>
     </main>
   );

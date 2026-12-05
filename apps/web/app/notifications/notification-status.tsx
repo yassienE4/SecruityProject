@@ -69,7 +69,7 @@ export function NotificationStatus() {
         setFeedback({
           kind: 'error',
           message:
-            'Delivery status unavailable. Sign in with MFA and current security-event read authority, then refresh. Nothing is shown when authorization cannot be established.',
+            'Email delivery unavailable. You need permission to read security events. Sign in, then refresh.',
         });
       })
       .finally(() => {
@@ -91,7 +91,7 @@ export function NotificationStatus() {
       setFeedback({
         kind: 'error',
         message:
-          'Next page unavailable. Authority or the pagination window may have changed; refresh before trying again.',
+          'Next page unavailable. Your permissions or the list changed. Refresh the page, then try again.',
       });
     } finally {
       busy.current = false;
@@ -119,16 +119,16 @@ export function NotificationStatus() {
             ))}
           </dl>
           <p>
-            Retrying a notification is not offered here. A failed or expired
-            notification is a closed record; the responsible workflow must make
-            a fresh decision if the person still needs an action.
+            You cannot retry a notification here. A failed or expired
+            notification stays closed. If the person still needs a link, start a
+            new invitation or recovery.
           </p>
           {!page.items.length && <p>No notifications are recorded yet.</p>}
           {page.items.length > 0 && (
             <table>
               <caption>
-                Sanitized notification lifecycle. No recipient, address, body or
-                action token is available on this surface.
+                Notification history. This list never shows the recipient, their
+                address, the message or the link in it.
               </caption>
               <thead>
                 <tr>

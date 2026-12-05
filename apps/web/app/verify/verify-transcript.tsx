@@ -78,7 +78,7 @@ export function VerifyTranscript() {
         kind: 'error',
         message:
           error instanceof AccountRequestError && error.status === 429
-            ? 'Too many checks from this address. Wait a minute and retry.'
+            ? 'Too many checks from your network. Wait a minute, then try again.'
             : 'Verification unavailable. Try again later.',
       });
     } finally {

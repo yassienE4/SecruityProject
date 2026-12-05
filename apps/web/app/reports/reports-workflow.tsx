@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AccountFeedback, type Feedback } from '../account-feedback';
 import { accountRequest } from '../account-request';
 import { useHydrated } from '../use-hydrated';
+import { Arabic } from '../language';
 
 type CoarseCell = { suppressed: boolean; value: number | null };
 
@@ -139,7 +140,7 @@ export function ReportsWorkflow() {
           setFeedback({
             kind: 'error',
             message:
-              'Reports unavailable. Sign in with MFA and current reporting authority, then refresh. Nothing is assumed until the backend answers.',
+              'Reports unavailable. You need a reporting role. Sign in, then refresh.',
           });
       })
       .finally(() => {
@@ -156,7 +157,7 @@ export function ReportsWorkflow() {
     } catch {
       setFeedback({
         kind: 'error',
-        message: 'Refresh failed. Sign in with MFA and try again.',
+        message: 'Refresh failed. Sign in, then try again.',
       });
     } finally {
       setLoading(false);
@@ -186,7 +187,7 @@ export function ReportsWorkflow() {
         setFeedback({
           kind: 'error',
           message:
-            'Counted oversight refused. That view has its own reviewed action, which this session does not hold for this delivery.',
+            'Counted report refused. You do not have permission to read counts for this course.',
         });
         return;
       }
@@ -195,7 +196,7 @@ export function ReportsWorkflow() {
     } catch {
       setFeedback({
         kind: 'error',
-        message: 'Counted report unavailable. Nothing is assumed.',
+        message: 'Counted report unavailable.',
       });
     } finally {
       submitting.current = false;
@@ -220,7 +221,7 @@ export function ReportsWorkflow() {
         setFeedback({
           kind: 'error',
           message:
-            'Named results refused. Individual marks need the separate identifiable-report action, which this session does not hold for this delivery.',
+            'Named results refused. You do not have permission to read individual marks for this course.',
         });
         return;
       }
@@ -229,7 +230,7 @@ export function ReportsWorkflow() {
     } catch {
       setFeedback({
         kind: 'error',
-        message: 'Named report unavailable. Nothing is assumed.',
+        message: 'Named report unavailable.',
       });
     } finally {
       submitting.current = false;
@@ -252,13 +253,13 @@ export function ReportsWorkflow() {
         kind: 'success',
         message: `Export generated: ${result.export.rowCount} rows. It is downloadable until ${new Date(
           result.export.expiresAt,
-        ).toLocaleString()}, and each download is authorized again on its own, so losing the authority closes it immediately.`,
+        ).toLocaleString()}. The server checks your permission again on every download.`,
       });
     } catch {
       setFeedback({
         kind: 'error',
         message:
-          'Export refused. The export action is separate from reading results, and it is re-checked on generation. Nothing was generated.',
+          'Export refused. Exporting needs its own permission, separate from reading results. Nothing was generated.',
       });
     } finally {
       submitting.current = false;
@@ -269,45 +270,39 @@ export function ReportsWorkflow() {
   return (
     <div aria-busy={busy || loading}>
       <AccountFeedback feedback={feedback} />
-      {loading && <p role="status">Loading your report catalogue…</p>}
+      {loading && <p role="status">Loading reports…</p>}
       <button
         type="button"
         disabled={busy || loading}
         onClick={() => void refresh()}
       >
-        Refresh report catalogue
+        Refresh reports
       </button>
 
       {!catalogue && !loading && (
         <>
           <p>
-            No report is readable from your current authority. Counted
-            oversight, named results and export are three separate reviewed
-            actions; holding none of them is a refusal, not an empty report.
+            You have no reports to read. Counts, named results and exports each
+            need their own permission.
           </p>
           <p>
-            <Link href="/sign-in">Sign in with MFA</Link>
+            <Link href="/sign-in">Sign in</Link>
           </p>
         </>
       )}
 
       {catalogue && (
         <>
-          <h2>Deliveries you may report on</h2>
+          <h2>Courses you can report on</h2>
           <p>{catalogue.requirement}</p>
           <p role="status">
-            Threshold: a group smaller than {catalogue.threshold} is withheld
-            entirely. Counted oversight:{' '}
-            {catalogue.canAggregate ? 'held' : 'not held'} · named results:{' '}
-            {catalogue.canIdentify ? 'held' : 'not held'} · export:{' '}
-            {catalogue.canExport ? 'held' : 'not held'}.
+            Threshold: a group smaller than {catalogue.threshold} is hidden.
+            Counted oversight: {catalogue.canAggregate ? 'held' : 'not held'} ·
+            named results: {catalogue.canIdentify ? 'held' : 'not held'} ·
+            export: {catalogue.canExport ? 'held' : 'not held'}.
           </p>
           {!catalogue.assignments.length && (
-            <p>
-              No assignment in a delivery you may report on. An empty catalogue
-              after a successful read means exactly that; it is not a statement
-              that nobody is enrolled anywhere.
-            </p>
+            <p>Your courses have no assignments to report on.</p>
           )}
           <ul aria-label="Reportable assignments">
             {catalogue.assignments.map((item) => (
@@ -315,12 +310,12 @@ export function ReportsWorkflow() {
                 <article aria-label={`Report options for ${item.title}`}>
                   <h3>{item.title}</h3>
                   <p>
-                    {item.courseCode} {item.sectionCode} — {item.termCode}
+                    {item.courseCode} {item.sectionCode} · {item.termCode}
                   </p>
                   <p>
                     {item.resultsPublished
                       ? 'Results have been released for this assignment.'
-                      : 'No result has been released yet, so the named report is header-only.'}
+                      : 'No result has been released yet, so the named report has no rows.'}
                   </p>
                   <button
                     type="button"
@@ -356,10 +351,7 @@ export function ReportsWorkflow() {
             ))}
           </ul>
           {catalogue.next && (
-            <p>
-              The catalogue is bounded; more deliveries may exist than are
-              listed here. It is a page, not a count of everything.
-            </p>
+            <p>This list has a size limit, so it may not show every course.</p>
           )}
         </>
       )}
@@ -391,14 +383,14 @@ export function ReportsWorkflow() {
             </dd>
           </dl>
           <p>
-            A withheld value is not zero: it means the group is smaller than the
-            disclosure threshold. This is a disclosure threshold, not
-            anonymisation.
+            A withheld value is not zero. It means the group is smaller than the
+            disclosure threshold. The threshold limits what you see. It does not
+            make the data anonymous.
           </p>
-          <p lang="ar" dir="rtl">
-            القيمة المحجوبة ليست صفراً: تعني أن المجموعة أصغر من حد الإفصاح. هذا
-            حد إفصاح وليس إخفاء هوية.
-          </p>
+          <Arabic>
+            القيمة المحجوبة ليست صفرًا، بل تعني أن المجموعة أصغر من حد الإفصاح.
+            هذا الحد يقيّد ما تراه ولا يجعل البيانات مجهولة الهوية.
+          </Arabic>
         </section>
       )}
 
@@ -408,14 +400,14 @@ export function ReportsWorkflow() {
           <p>{roster.notice}</p>
           {!roster.items.length && (
             <p>
-              No live enrollment in this delivery, so there is no named row.
+              Nobody is enrolled in this course, so there are no named rows.
             </p>
           )}
           {roster.items.length > 0 && (
             <table>
               <caption>
-                Published revisions within this one assignment. A draft and an
-                unreleased mark are structurally absent.
+                Published revisions for this assignment. Drafts and unpublished
+                marks never appear here.
               </caption>
               <thead>
                 <tr>
@@ -462,9 +454,8 @@ export function ReportsWorkflow() {
         <section aria-label="Export">
           <h2>Export this assignment</h2>
           <p>
-            One reviewed view, one assignment, one format. There is no field for
-            a column list, a filter or a format, because the backend has no such
-            surface; sending one is refused rather than ignored.
+            An export covers one assignment in one fixed CSV format. You cannot
+            choose columns, filters or formats.
           </p>
           <form
             method="post"
@@ -487,9 +478,9 @@ export function ReportsWorkflow() {
           {created && (
             <p role="status">
               Export {created.id} · {created.rowCount} rows ·{' '}
-              <a href={created.downloadPath}>Download the CSV</a>. The link is
-              not authority: the download route re-checks the export action when
-              it is followed.
+              <a href={created.downloadPath}>Download the CSV</a>. The link
+              alone does not give access. The server checks your permission
+              again when you follow it.
             </p>
           )}
         </section>

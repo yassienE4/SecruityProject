@@ -90,7 +90,7 @@ export function ResultsWorkflow() {
           setFeedback({
             kind: 'error',
             message:
-              'Results unavailable. Sign in with MFA and a live enrollment, then refresh. Nothing is assumed until the backend answers.',
+              'Results unavailable. You need to be enrolled in a course. Sign in, then refresh.',
           });
       })
       .finally(() => {
@@ -114,7 +114,7 @@ export function ResultsWorkflow() {
             .catch(() =>
               setFeedback({
                 kind: 'error',
-                message: 'Refresh failed. Sign in with MFA and try again.',
+                message: 'Refresh failed. Sign in, then try again.',
               }),
             )
             .finally(() => setLoading(false));
@@ -124,17 +124,16 @@ export function ResultsWorkflow() {
       </button>
       {!results && !loading && (
         <p>
-          No released result is readable from your current authority.{' '}
-          <Link href="/sign-in">Sign in with MFA</Link> with a live enrollment
-          in the delivery you are taking.
+          You have no published results to read.{' '}
+          <Link href="/sign-in">Sign in</Link>, then refresh. You need to be
+          enrolled in the course.
         </p>
       )}
 
       {results && !results.manageable && (
         <p>
-          You are not enrolled in any delivery with a released result. A result
-          becomes visible only to the enrolled student it belongs to, after an
-          instructor releases it.
+          None of your courses has a published result yet. You see a result once
+          an instructor publishes it.
         </p>
       )}
 
@@ -143,7 +142,7 @@ export function ResultsWorkflow() {
           <h2>Your enrollments and results</h2>
           <p>{results.requirement}</p>
           {!results.items.length && (
-            <p>No assignment in a delivery you are enrolled in.</p>
+            <p>Your courses have no assignments yet.</p>
           )}
           <ul aria-label="Your results">
             {results.items.map((item) => (
@@ -151,7 +150,7 @@ export function ResultsWorkflow() {
                 <article aria-label={`Result for ${item.title}`}>
                   <h3>{item.title}</h3>
                   <p>
-                    {item.courseCode} {item.sectionCode} — {item.termCode}
+                    {item.courseCode} {item.sectionCode} · {item.termCode}
                   </p>
                   <p>
                     <strong>Deadline:</strong>{' '}
@@ -171,8 +170,8 @@ export function ResultsWorkflow() {
                       {item.result.amended && (
                         <p role="status">
                           <strong>Corrected result.</strong> This is revision{' '}
-                          {item.result.revision}; every earlier revision stays
-                          readable below, so you can see exactly what changed.
+                          {item.result.revision}. Every earlier revision is
+                          listed below, so you can see what changed.
                         </p>
                       )}
                       {item.result.correctionReason && (
@@ -203,8 +202,8 @@ export function ResultsWorkflow() {
                   ) : (
                     <p role="status">
                       {item.resultsPublished
-                        ? 'A result has been published for this assignment, but this is not your own released value: only your own result is ever shown here.'
-                        : 'No result has been released for you yet. A draft is never shown, and an unreleased mark is not a result.'}
+                        ? 'Results for this assignment are published, but not yours. This page shows only your own result.'
+                        : 'No result has been released for you yet. You do not see a mark until it is published.'}
                     </p>
                   )}
                 </article>
@@ -212,10 +211,7 @@ export function ResultsWorkflow() {
             ))}
           </ul>
           {results.truncated && (
-            <p>
-              The list is bounded, so it may not show every delivery. Narrow it
-              by asking the backend directly with a specific assignment.
-            </p>
+            <p>This list has a size limit, so it may not show every course.</p>
           )}
         </>
       )}

@@ -1,40 +1,55 @@
+import type { Metadata } from 'next';
 import { AccountShell } from '../account-shell';
+import { Arabic } from '../language';
 import { PrivacyWorkflow } from './privacy-workflow';
+
+export const metadata: Metadata = { title: 'Privacy requests · Aegis LMS' };
 
 export default function PrivacyPage() {
   return (
-    <AccountShell title="Privacy requests and retention">
-      <p>
-        Synthetic fixtures only. A privacy duty holder records that a verified
-        person asked for access, erasure or restriction, and a reviewer records
-        which closed outcome applies. This workflow never deletes an account, a
-        published grade revision, an amendment or an audit row: an approved
-        erasure closes <em>access</em> and leaves the retained record in place.
-      </p>
-      <p lang="ar" dir="rtl">
-        بيانات اصطناعية فقط. يسجّل مسؤول الخصوصية أن شخصاً تم التحقق من هويته
-        طلب الوصول أو المحو أو تقييد المعالجة، ثم يسجّل المراجع النتيجة المغلقة
-        المنطبقة. لا يحذف هذا المسار حساباً ولا نسخة علامة منشورة ولا تعديلاً
-        ولا سجل تدقيق: الموافقة على المحو تُغلق <em>الوصول</em> وتُبقي السجل
-        المحتفظ به في مكانه.
-      </p>
-      <p>
-        Retention periods are named configuration with approved ceilings —
-        access log 14 days, audit 90 days, evaluator profile 30 days after the
-        recorded final discussion — and a period may be shortened but never
-        lengthened by editing data. Retained history never authorises a read.
-        Nothing on this page asserts legal compliance; a real deployment still
-        needs an appointed operator and privacy contact, applicable legal review
-        and reviewed notices in both languages.
-      </p>
-      <p lang="ar" dir="rtl">
-        مدد الاحتفاظ إعدادات مُسمّاة بحدود عليا معتمدة: سجل الوصول ١٤ يوماً،
-        والتدقيق ٩٠ يوماً، وملف المُقيِّم ٣٠ يوماً بعد المناقشة النهائية
-        المسجّلة. يمكن تقصير المدة ولا يمكن إطالتها بتعديل البيانات. ولا يُجيز
-        السجل المحتفظ به أي قراءة. لا يؤكد أي شيء في هذه الصفحة الامتثال
-        القانوني؛ فالنشر الحقيقي يحتاج مسؤولاً وجهة اتصال للخصوصية، ومراجعة
-        قانونية منطبقة، وإشعارات مراجَعة باللغتين.
-      </p>
+    <AccountShell
+      title="Privacy requests"
+      intro={
+        <>
+          <p>
+            Record a request from a verified person for access to, erasure of or
+            restriction of their data. A reviewer then records the outcome. This
+            page also shows how long each kind of record is kept.
+          </p>
+          <Arabic>
+            سجّل طلب شخص تم التحقق منه للوصول إلى بياناته أو محوها أو تقييدها،
+            ثم يسجّل المراجع النتيجة. تعرض الصفحة أيضًا مدة الاحتفاظ بكل نوع من
+            السجلات.
+          </Arabic>
+        </>
+      }
+      about={
+        <>
+          <p>
+            This page never deletes an account, a published grade, a correction
+            or an audit entry. An approved erasure closes the person's access,
+            removes their free-text feedback and correction reasons by
+            destroying their encryption key, and keeps the academic record.
+          </p>
+          <p>
+            Each retention period has an approved upper limit. You can shorten a
+            period but not lengthen it. A kept record never gives anyone access
+            to it.
+          </p>
+          <p>
+            This page does not claim legal compliance. A real deployment still
+            needs a named operator and privacy contact, a legal review and
+            reviewed notices in English and Arabic.
+          </p>
+          <Arabic>
+            لا تحذف هذه الصفحة حسابًا أو درجة منشورة أو تصحيحًا أو سجل تدقيق.
+            المحو المعتمد يغلق الوصول ويتلف مفتاح تشفير الملاحظات النصية ويبقي
+            السجل الأكاديمي. يمكن تقصير مدة الاحتفاظ ولا يمكن إطالتها، ولا تدّعي
+            هذه الصفحة الامتثال القانوني.
+          </Arabic>
+        </>
+      }
+    >
       <PrivacyWorkflow />
     </AccountShell>
   );

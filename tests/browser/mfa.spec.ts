@@ -290,7 +290,7 @@ test('synthetic activation enrolls MFA, restricts pending sessions, and signs in
     await page.getByLabel('New password').fill(password);
     await page.getByRole('button', { name: 'Set password' }).click();
     await page
-      .getByRole('link', { name: 'Continue to MFA enrollment' })
+      .getByRole('link', { name: 'Continue to set up your authenticator' })
       .click();
     await expect(
       page.getByRole('button', { name: 'Set up authenticator' }),
@@ -385,7 +385,7 @@ test('synthetic activation enrolls MFA, restricts pending sessions, and signs in
     ).toHaveCount(0);
     await page.reload();
     await expect(
-      page.getByText('MFA is complete. Your session is authenticated.'),
+      page.getByText('You are signed in and can use Aegis.'),
     ).toBeVisible();
     await expect(
       page.getByRole('list', { name: 'Recovery codes' }),
@@ -399,7 +399,7 @@ test('synthetic activation enrolls MFA, restricts pending sessions, and signs in
     await page.getByLabel('Authenticator code').fill(authenticatorCode(secret));
     await page.getByRole('button', { name: 'Verify MFA' }).click();
     await expect(page.getByRole('status')).toHaveText(
-      'MFA verified. You are signed in.',
+      'Code accepted. You are signed in.',
     );
     await learning(context, true);
     await expect(
@@ -412,7 +412,7 @@ test('synthetic activation enrolls MFA, restricts pending sessions, and signs in
     await page.getByLabel('Recovery code', { exact: true }).fill(codes[0]!);
     await page.getByRole('button', { name: 'Verify MFA' }).click();
     await expect(page.getByRole('status')).toHaveText(
-      'MFA verified. You are signed in.',
+      'Code accepted. You are signed in.',
     );
     await learning(context, true);
     await expect(
@@ -490,7 +490,7 @@ test('isolated authenticated browsers enforce session timing, CSRF, cache isolat
     await target.getByLabel('New password').fill(password);
     await target.getByRole('button', { name: 'Set password' }).click();
     await target
-      .getByRole('link', { name: 'Continue to MFA enrollment' })
+      .getByRole('link', { name: 'Continue to set up your authenticator' })
       .click();
     const pending = (await actor.cookies()).find(
       (cookie) => cookie.name === 'aegis.local-session',
@@ -589,10 +589,10 @@ test('isolated authenticated browsers enforce session timing, CSRF, cache isolat
     await page
       .getByRole('button', { name: 'Check sensitive-action freshness' })
       .click();
+    await expect(page.getByText(/too old for sensitive actions/)).toBeVisible();
     await expect(
-      page.getByText(/Sensitive-action freshness has expired/),
+      otherPage.getByText(/recent enough at the last server check/),
     ).toBeVisible();
-    await expect(otherPage.getByText(/Freshness was current/)).toBeVisible();
     expect(
       (await (await other.request.get('/api/auth/session-policy')).json())
         .fresh,

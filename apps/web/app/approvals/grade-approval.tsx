@@ -64,7 +64,7 @@ export function GradeApprovalWorkflow() {
           setFeedback({
             kind: 'error',
             message:
-              'Approvals unavailable. Sign in with MFA and current approval authority, then refresh.',
+              'Approvals unavailable. You need an approver role. Sign in, then refresh.',
           });
       })
       .finally(() => {
@@ -86,13 +86,13 @@ export function GradeApprovalWorkflow() {
       setFeedback({
         kind: 'success',
         message:
-          'Approved. The instructor may now publish exactly this mark; any change to it withdraws your approval.',
+          'Approved. The instructor can now publish this exact mark. Any change to it withdraws your approval.',
       });
     } catch {
       setFeedback({
         kind: 'error',
         message:
-          'Approval refused. The draft may have changed, been published, or you may not be independent of it. Refresh before retrying.',
+          'Approval refused. The draft changed or was published, or you marked, signed off or own this result. Refresh the page before you try again.',
       });
       await load().catch(() => undefined);
     } finally {
@@ -108,12 +108,11 @@ export function GradeApprovalWorkflow() {
       {!listing && !loading && (
         <>
           <p>
-            No approval queue is readable from your current authority. Only an
-            academic manager or course coordinator whose delegation covers the
-            offering can approve marks.
+            You have no marks to approve. Only an academic manager or a course
+            coordinator for the course can approve marks.
           </p>
           <p>
-            <Link href="/sign-in">Sign in with MFA</Link>
+            <Link href="/sign-in">Sign in</Link>
           </p>
         </>
       )}

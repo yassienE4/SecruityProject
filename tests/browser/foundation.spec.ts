@@ -5,11 +5,11 @@ test('foundation page clearly distinguishes verification from authentication', a
 }) => {
   await page.goto('/');
   await expect(page.getByRole('heading', { level: 1 })).toContainText(
-    'Learning comes next',
+    'Aegis LMS',
   );
-  await page.getByRole('button', { name: 'Run local check' }).click();
+  await page.getByRole('button', { name: 'Check the service' }).click();
   await expect(page.getByRole('status')).toContainText('check passed');
-  await expect(page.getByRole('status')).toContainText('not authentication');
+  await expect(page.getByRole('status')).toContainText('not signed in');
 });
 
 test('home page presents Simpsons University with synthetic data and no planned-notice claim', async ({

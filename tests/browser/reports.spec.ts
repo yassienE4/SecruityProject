@@ -298,15 +298,15 @@ test('an authorized teacher reports and exports through the real edge, a counted
       .click();
     await row.getByLabel('Score (0 to 100)').fill('72');
     await row
-      .getByLabel('Feedback (plain text, shown as written)')
+      .getByLabel('Feedback, shown as written')
       .fill('Clear method; the discussion of limitations is thin.');
     await row.getByRole('button', { name: 'Save draft' }).click();
     await expect(
-      instructorPage.getByText(/Draft saved against the current eligibility/),
+      instructorPage.getByText(/Draft saved for the selected attempt/),
     ).toBeVisible();
     await row.getByRole('button', { name: 'Sign off this draft' }).click();
     await expect(
-      instructorPage.getByText(/Draft signed off over this exact content/),
+      instructorPage.getByText(/Draft signed off as shown/),
     ).toBeVisible();
     // SRS M03-03: the independent approval is recorded at the database seam
     // here; the approver journey itself is proven in publications.spec.ts.
@@ -385,7 +385,7 @@ test('an authorized teacher reports and exports through the real edge, a counted
       /^\/api\/reports\/exports\/[0-9a-f-]{36}\/download$/,
     );
     await expect(
-      reportPage.getByText(/The link is not authority/),
+      reportPage.getByText(/The link alone does not give access/),
     ).toBeVisible();
     // The oversight record says who, which view, how many rows and when, and
     // stores the digest of the bytes — never a name or a mark.

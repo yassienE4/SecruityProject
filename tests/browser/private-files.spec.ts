@@ -121,7 +121,7 @@ test('a student sees a real PDF move from pending to clean and can download only
     });
     await expect(article).toBeVisible();
     await expect(article).toContainText(
-      /Clean — downloadable|Rejected by the scanner|Scan error/,
+      /Clean, downloadable|Rejected by the scanner|Scan error/,
       { timeout: 180000 },
     );
     return article;
@@ -181,7 +181,7 @@ test('a student sees a real PDF move from pending to clean and can download only
       page.getByText(/accepted and quarantined.*not downloadable/s),
     ).toBeVisible();
     const cleanArticle = await terminal(page, cleanName);
-    await expect(cleanArticle).toContainText('Clean — downloadable');
+    await expect(cleanArticle).toContainText('Clean, downloadable');
     const link = cleanArticle.getByRole('link', {
       name: `Download ${cleanName}`,
     });
@@ -222,7 +222,7 @@ test('a student sees a real PDF move from pending to clean and can download only
     ).toBeVisible();
     const infectedArticle = await terminal(page, infectedName);
     await expect(infectedArticle).toContainText(
-      'Rejected by the scanner — never downloadable',
+      'Rejected by the scanner, never downloadable',
     );
     await expect(infectedArticle.getByRole('link')).toHaveCount(0);
 

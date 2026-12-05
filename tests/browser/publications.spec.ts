@@ -259,7 +259,7 @@ test('an instructor releases one confirmed result and only that student reads it
     const studentPage = await studentContext.newPage();
     await studentPage.goto('/results');
     await expect(
-      studentPage.getByRole('heading', { name: 'Your published results' }),
+      studentPage.getByRole('heading', { name: 'Results', level: 1 }),
     ).toBeVisible();
     await expect(
       studentPage.getByRole('list', { name: 'Your results' }),
@@ -290,17 +290,17 @@ test('an instructor releases one confirmed result and only that student reads it
       .click();
     await publishedRow.getByLabel('Score (0 to 100)').fill('72');
     await publishedRow
-      .getByLabel('Feedback (plain text, shown as written)')
+      .getByLabel('Feedback, shown as written')
       .fill('Clear method; the discussion of limitations is thin.');
     await publishedRow.getByRole('button', { name: 'Save draft' }).click();
     await expect(
-      instructorPage.getByText(/Draft saved against the current eligibility/),
+      instructorPage.getByText(/Draft saved for the selected attempt/),
     ).toBeVisible();
     await publishedRow
       .getByRole('button', { name: 'Sign off this draft' })
       .click();
     await expect(
-      instructorPage.getByText(/Draft signed off over this exact content/),
+      instructorPage.getByText(/Draft signed off as shown/),
     ).toBeVisible();
 
     // SRS M03-03: a signed-off mark still cannot be released until a different
@@ -320,7 +320,7 @@ test('an instructor releases one confirmed result and only that student reads it
       .getByRole('button', { name: /Approve this exact mark/ })
       .click();
     await expect(
-      approverPage.getByText(/Approved\. The instructor may now publish/),
+      approverPage.getByText(/Approved\. The instructor can now publish/),
     ).toBeVisible();
     await instructorPage.reload();
 
@@ -381,7 +381,7 @@ test('an instructor releases one confirmed result and only that student reads it
       .getByRole('list', { name: 'Your results' })
       .getByRole('article', { name: `Result for ${title}`, exact: true });
     await expect(otherArticle).toContainText(
-      'A result has been published for this assignment, but this is not your own released value',
+      'Results for this assignment are published, but not yours',
     );
     await expect(otherPage.getByText(/Published result:/)).toHaveCount(0);
 

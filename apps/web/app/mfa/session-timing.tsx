@@ -117,31 +117,30 @@ export function SessionTiming({
 
   return (
     <section aria-labelledby="session-timing-title">
-      <h3 id="session-timing-title">Session timing and freshness</h3>
+      <h3 id="session-timing-title">Session times</h3>
       <p>
-        These are the server’s last reported deadlines, in your local time.
-        Background checks do not count as activity or extend your session. Only
-        the server decides expiry and sensitive-action freshness.
+        These are the latest deadlines from the server, in your local time.
+        Checking them does not count as activity and does not extend your
+        session. The server decides when your session ends.
       </p>
       {!policy && !unavailable && <p>Checking session timing…</p>}
       {unavailable && (
         <p role="alert">
-          Session timing is unavailable. Any displayed deadlines may be out of
-          date; access and freshness cannot be confirmed. Retrying
-          automatically.
+          Session times are unavailable, so the deadlines shown may be out of
+          date. Retrying automatically.
         </p>
       )}
       {policy && (
         <dl>
-          <dt>Idle expiry</dt>
+          <dt>Ends if idle at</dt>
           <dd>
             <SessionTime timestamp={policy.idleExpiresAt} />
           </dd>
-          <dt>Absolute expiry</dt>
+          <dt>Ends at the latest</dt>
           <dd>
             <SessionTime timestamp={policy.absoluteExpiresAt} />
           </dd>
-          <dt>Sensitive-action freshness deadline</dt>
+          <dt>Sensitive actions allowed until</dt>
           <dd>
             <SessionTime timestamp={policy.freshUntil} />
           </dd>
@@ -150,26 +149,26 @@ export function SessionTiming({
       <div aria-live="polite">
         {stale ? (
           <p>
-            Sensitive-action freshness has expired. Sign out and complete a full
-            password and MFA sign-in again. This check cannot reauthenticate
-            you.
+            Your sign-in is too old for sensitive actions. Sign out, then sign
+            in again with your password and authenticator. This button cannot
+            sign you in again.
           </p>
         ) : policy ? (
           <p>
-            Freshness was current at the last server check, not a guarantee of
-            access.
+            Your sign-in was recent enough at the last server check. That can
+            change before your next action.
           </p>
         ) : null}
         {freshness === 'fresh' && (
           <p>
-            The server accepted this freshness check. No business privilege was
-            granted.
+            The server confirmed your sign-in is recent. This check gives you no
+            extra permission.
           </p>
         )}
         {freshness === 'error' && (
           <p>
-            Freshness could not be verified. Try again or sign in with your
-            password and MFA.
+            The server could not confirm your sign-in time. Try again, or sign
+            in again.
           </p>
         )}
       </div>
@@ -182,7 +181,7 @@ export function SessionTiming({
       </button>
       {stale && (
         <p>
-          <a href="/sign-in">Sign in again with password and MFA</a>
+          <a href="/sign-in">Sign in again</a>
         </p>
       )}
     </section>

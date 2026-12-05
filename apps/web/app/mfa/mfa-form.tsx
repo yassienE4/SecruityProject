@@ -21,7 +21,7 @@ type SessionStatus =
   | 'expired';
 type Enrollment = { secret: string; uri: string };
 const rejected =
-  'Request rejected. Check your code or sign in again. Contact your operator if you need help.';
+  'Request rejected. Check the code, or sign in again. Ask your support officer if you need help.';
 
 function enrollmentDetails(value: unknown): value is Enrollment {
   return (
@@ -54,8 +54,8 @@ export function MfaForm() {
       kind: 'error',
       message:
         current === 'expired'
-          ? 'Your session has expired. Sign in again with your password and MFA.'
-          : 'Your session is no longer authenticated. Sign in again with your password and MFA.',
+          ? 'Your session expired. Sign in again with your password and authenticator.'
+          : 'You are no longer signed in. Sign in again with your password and authenticator.',
     });
   }, []);
 
@@ -112,7 +112,7 @@ export function MfaForm() {
       setFeedback({
         kind: 'success',
         message:
-          'Authenticator setup ready. Enter its current code to finish enrollment.',
+          'Authenticator ready. Enter the code it shows to finish setup.',
       });
     });
   }
@@ -146,10 +146,10 @@ export function MfaForm() {
         setFeedback({
           kind: 'success',
           message: codes?.length
-            ? 'MFA verified. Save your recovery codes now: they are shown only once.'
+            ? 'Code accepted. Save your recovery codes now. Aegis shows them only once.'
             : stepUp
               ? 'Identity confirmed. Your session continues on this network.'
-              : 'MFA verified. You are signed in.',
+              : 'Code accepted. You are signed in.',
         });
       } finally {
         form.reset();
@@ -199,31 +199,29 @@ export function MfaForm() {
       {status === null && !feedback && (
         <p role="status">Checking your session…</p>
       )}
-      {status === 'anonymous' && (
-        <p>Sign in with your password before verifying MFA.</p>
-      )}
+      {status === 'anonymous' && <p>Sign in with your password first.</p>}
       {(status === 'anonymous' ||
         status === 'expired' ||
         (status === null && feedback)) && <a href="/sign-in">Go to sign in</a>}
       {status === 'step-up-required' && (
         <p role="alert">
           Your network changed during this session. Confirm it is you with your
-          authenticator before you continue. If this was not you, sign out.
+          authenticator or passkey before you continue. If this was not you,
+          sign out.
         </p>
       )}
       {pending && (
         <p id="mfa-help">
-          Learning access is unavailable until MFA is verified. Authenticator
-          codes have six digits; use the current code and keep your device clock
-          synchronized.
+          Enter the 6-digit code your authenticator app shows now. If codes keep
+          failing, check that your phone's clock is set automatically.
         </p>
       )}
       {status === 'mfa-enrollment' && !enrollment && (
         <>
           <p>
-            Only start setup on a private screen. The secret stays on this page
-            in memory; do not share it. If you reload, choose setup again to
-            continue.
+            Start setup only where nobody can see your screen. The secret exists
+            only on this page. Do not share it. If you reload the page, start
+            setup again.
           </p>
           <button disabled={busy} onClick={() => void beginEnrollment()}>
             {busy ? 'Preparing…' : 'Set up authenticator'}
@@ -233,9 +231,8 @@ export function MfaForm() {
       {enrollment && (
         <section aria-label="Authenticator setup">
           <p>
-            Enter this secret manually in your authenticator, or open the setup
-            link on your authenticator device. Neither is a learning-access
-            link.
+            Type this secret into your authenticator app, or open the setup link
+            on the device that runs the app.
           </p>
           <p>
             Manual setup secret:{' '}
@@ -326,9 +323,9 @@ export function MfaForm() {
         <section aria-labelledby="recovery-title">
           <h3 id="recovery-title">Save your recovery codes</h3>
           <p>
-            Store these in a secure password manager. Each code works once after
-            password verification. Leaving or reloading this page loses this
-            display; the codes cannot be shown again.
+            Store these in your password manager. Each code works once, after
+            your password. If you leave or reload this page, the codes are gone,
+            and Aegis cannot show them again.
           </p>
           <ul aria-label="Recovery codes">
             {recoveryCodes.map((code) => (
@@ -343,7 +340,7 @@ export function MfaForm() {
               setRecoveryCodes([]);
               setFeedback({
                 kind: 'success',
-                message: 'Recovery codes dismissed. You are signed in.',
+                message: 'Recovery codes hidden. You are signed in.',
               });
             }}
           >
@@ -352,7 +349,7 @@ export function MfaForm() {
         </section>
       )}
       {status === 'authenticated' && recoveryCodes.length === 0 && (
-        <p>MFA is complete. Your session is authenticated.</p>
+        <p>You are signed in and can use Aegis.</p>
       )}
       {status === 'authenticated' && (
         <SessionTiming onSessionEnd={endSession} />

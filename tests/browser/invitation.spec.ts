@@ -9,7 +9,7 @@ import {
 
 const mailpit = 'http://127.0.0.1:58025';
 const invitationSuccess =
-  'Invitation processed. If eligible, an activation link will arrive in local mail.';
+  'Invitation processed. If the address can receive one, an activation link arrives in the local mailbox.';
 const activationRejected =
   'Request rejected. Check your password or contact your operator for help.';
 
@@ -107,9 +107,20 @@ test('managed invitation reaches local mail, activates once, and never grants op
 
     await page.goto('/invitations');
     await expect(page.getByLabel('Local demonstration notice')).toContainText(
-      'synthetic-data',
+      'synthetic data',
     );
-    await expect(page.locator('[lang="ar"][dir="rtl"]')).toBeVisible();
+    // Arabic notices are off by default and follow the header toggle.
+    const arabic = page.locator('[lang="ar"][dir="rtl"]');
+    await expect(arabic).toBeHidden();
+    const toggle = page.getByRole('button', { name: /Arabic notices/ });
+    await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    await expect(arabic).toBeVisible();
+    await page.reload();
+    await expect(arabic).toBeVisible();
+    await page.getByRole('button', { name: /Arabic notices/ }).click();
+    await expect(arabic).toBeHidden();
     await expect(page.getByLabel('Local operator capability')).toHaveAttribute(
       'type',
       'password',

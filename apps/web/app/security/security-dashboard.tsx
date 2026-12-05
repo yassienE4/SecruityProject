@@ -108,8 +108,8 @@ export function SecurityDashboard() {
   if (state === 'denied')
     return (
       <p>
-        Not available to your account. The dashboard needs a university-wide
-        security officer or platform administrator delegation.
+        Not available to your account. You need the security officer or platform
+        administrator role for the whole university.
       </p>
     );
   if (state === 'error' || !data)
@@ -135,8 +135,8 @@ export function SecurityDashboard() {
       {data.detections.recent.length ? (
         <table>
           <caption>
-            Raised by the detection rules over the audit trail (most recent
-            first). Also forwarded to the SIEM console.
+            Alerts from the detection rules, newest first. Aegis also sends them
+            to the Grafana log console.
           </caption>
           <thead>
             <tr>

@@ -5,7 +5,7 @@ import { AccountFeedback, type Feedback } from '../account-feedback';
 import { accountRequest, hasStatus } from '../account-request';
 
 const rejected =
-  'Request rejected. Check your password or contact your operator for help.';
+  'Request rejected. Check your password, or ask your support officer for help.';
 
 export function ActivationForm() {
   const token = useRef('');
@@ -54,7 +54,7 @@ export function ActivationForm() {
       setFeedback({
         kind: 'success',
         message:
-          'Password set. MFA enrollment and verification are required next. You are not signed in and learning access remains unavailable.',
+          'Password set. Next, set up your authenticator app. You are not signed in yet, and you cannot use courses until you finish.',
       });
     } catch {
       setFeedback({ kind: 'error', message: rejected });
@@ -69,11 +69,12 @@ export function ActivationForm() {
     <>
       <h2>Choose your password</h2>
       <p id="password-help">
-        Use a unique password from your password manager: 15–128 Unicode
-        characters, up to 512 UTF-8 bytes. Spaces and pasting are supported. The
-        server checks context words and the local compromised-password list.
-        Your activation link expires and can be used only once. Keep this page
-        open until you finish; reloading removes the link from this page.
+        Use a unique password from your password manager. It must be 15 to 128
+        characters long. You can use spaces and paste it in. The server refuses
+        passwords that contain your name or email, and passwords found in known
+        breaches. Your activation link works once and then expires. Keep this
+        page open until you finish, because reloading removes the link from the
+        page.
       </p>
       {!complete && (
         <form
@@ -103,7 +104,7 @@ export function ActivationForm() {
         </form>
       )}
       <AccountFeedback feedback={feedback} />
-      {complete && <a href="/mfa">Continue to MFA enrollment</a>}
+      {complete && <a href="/mfa">Continue to set up your authenticator</a>}
     </>
   );
 }

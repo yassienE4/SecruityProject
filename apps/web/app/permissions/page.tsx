@@ -1,5 +1,6 @@
 import { cookies, headers } from 'next/headers';
 import Link from 'next/link';
+import { AccountShell } from '../account-shell';
 import { upstreamContext } from '../upstream-context';
 
 export const dynamic = 'force-dynamic';
@@ -30,12 +31,18 @@ export default async function PermissionsPage() {
     if (response.ok) items = (await response.json()).items;
   } catch {}
   return (
-    <main>
-      <h1>Scoped permission check</h1>
-      <p>Synthetic authorization fixtures only. This is not a gradebook.</p>
+    <AccountShell
+      title="Permission check"
+      intro={
+        <p>
+          A test page that lists the sample grade resources your account can
+          open. It is not a gradebook.
+        </p>
+      }
+    >
       {items ? (
         <>
-          <h2>Currently authorized resources</h2>
+          <h2>Resources you can open</h2>
           {items.length ? (
             <ul>
               {items.map((item) => (
@@ -44,7 +51,7 @@ export default async function PermissionsPage() {
                   <a
                     href={`/api/permission-probe/resources/${item.id}/download`}
                   >
-                    Download synthetic resource
+                    Download sample resource
                   </a>
                 </li>
               ))}
@@ -55,11 +62,10 @@ export default async function PermissionsPage() {
         </>
       ) : (
         <p role="status">
-          Access unavailable. Sign in with MFA and refresh to check current
-          access.
+          Access unavailable. <Link href="/sign-in">Sign in</Link>, then refresh
+          this page.
         </p>
       )}
-      <Link href="/sign-in">Sign in</Link>
-    </main>
+    </AccountShell>
   );
 }
