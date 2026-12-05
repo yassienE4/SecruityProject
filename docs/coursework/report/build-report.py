@@ -369,7 +369,8 @@ table(["Use", "Chosen", "Alternative", "Reason"],
        ["Fields at rest", "AES-256-GCM with bound associated data", "ChaCha20-Poly1305", "Equal strength; the server has AES hardware support, so ChaCha20 gives no speed gain"],
        ["Disk at rest", "LUKS2 volume", "Database TDE", "PostgreSQL has no built-in TDE; LUKS2 covers stolen disks, field encryption covers leaked dumps"],
        ["In transit", "TLS 1.2 and 1.3, AEAD suites, HSTS", "TLS 1.3 only", "1.3 only would lock out older clients for little gain"],
-       ["Backups", "restic, encrypted before upload", "Provider-side encryption", "The provider never holds the key"]],
+       ["Backups", "restic, encrypted before upload", "Provider-side encryption", "The provider never holds the key"],
+       ["Session tokens", "Opaque server-side session in a `__Host-` cookie, bound to the device", "Short-lived RS256 or EdDSA JWT with refresh rotation", "Revoking a session is one database row, checked on every request; a JWT stays valid until it expires unless a deny list is added, which makes it stateful anyway. Device binding gives the stolen-token protection that DPoP would"]],
       [14, 26, 18, 42])
 caption("Table 6. Cryptographic choices")
 text("Keys live in a host keyring file readable only by the service account, one key per purpose (sessions, TOTP, mail, records, signing, backup, audit). Each ciphertext names its key version, so a key can rotate without re-encrypting everything at once. A passphrase-protected recovery bundle holds a copy off the server.")
@@ -442,12 +443,24 @@ tests = [
     ["T-10", "DAST (ZAP)", "CSP header", "`style-src 'unsafe-inline'` allowed (F31-08)", "Warning", "Accepted: scripts stay nonce-bound", "Open (Low)"],
     ["T-11", "Code review", "Account settings", "No self-service password change (F31-15)", "Failed", "Planned", "Open (Medium)"],
     ["T-12", "Load test (k6)", "Ordinary pages", "95th percentile response under 1 s", "Failed: 5.54 s", "Planned: profile the database pool", "Open (Medium)"],
+    ["T-13", "Session hijack replay, live", "`GET /api/auth/session`", "Student's session cookie replayed from a different browser", "Refused: anonymous", "Device binding revokes the session, so the real browser is signed out too", "Passed"],
+    ["T-14", "IDOR replay, live", "`GET /api/assignments/:id`", "Student requests another department's assignment by ID", "Own: 200; other: 403", "None needed: scope checked in the query", "Passed"],
+    ["T-15", "Integrity, live", "Transcript verification", "One byte of a signed transcript PDF changed", "Original verified; changed copy refused", "None needed: Ed25519 signature", "Passed"],
 ]
 tfills = {(i, 6): STATUS[r[6]] for i, r in enumerate(tests)}
 table(["Test ID", "Test Type", "Target Endpoint / Module", "Vulnerability / Check", "Initial Result", "Remediation Applied", "Status"], tests, [7, 13, 15, 22, 12, 21, 10], size=8, fills=tfills)
 caption("Table 7. Test results")
 text("The results support using several methods. The scanners found configuration and dependency problems. The two logic flaws in authentication came only from the exploit-driven pentest, and the lifecycle flaws came from manual review. No single method found more than a third of the findings.")
-figure("security-dashboard.png", "Figure 4. Security dashboard on the live demo: detection alerts, sign-in failures and denied requests", width=5.6)
+text("Code 5 is the output of the live replay tests T-13 and T-14, run against the demo on 5 December 2026 with the synthetic student account. Figure 4 shows T-15 before and after the change.")
+code("""# title truncated to 50 characters by the test script
+sign-in factor 201
+before: session in the signed-in browser (Chrome): 200 authenticated
+IDOR: own course assignment: 200 Networks and Privacy: current individual PDF assig
+IDOR: another department's assignment by ID: 403
+replay: same cookie from Firefox: 200 anonymous
+after: the original Chrome session: 200 anonymous""", "Code 5. Live replay test output")
+figure("transcript-verify.png", "Figure 4. Transcript verification before (left) and after (right) changing one byte of the signed PDF", width=6.7)
+figure("security-dashboard.png", "Figure 5. Security dashboard on the live demo: detection alerts, sign-in failures and denied requests", width=5.6)
 h2("5.3 Residual Risk Analysis")
 bullet("Post-Mitigation Risk Posture", "Table 8 lists the risks that stay High after treatment.")
 table(["Risk", "Residual", "Why it stays", "Decision"],
@@ -518,7 +531,8 @@ pnpm db:migrate
 pnpm db:seed
 pnpm edge:build
 pnpm dev          # then open http://127.0.0.1:3000
-pnpm test:integration && pnpm test:e2e""", "Code 5. Local setup")
+pnpm test:integration && pnpm test:e2e""", "Code 6. Local setup")
+text("`pnpm db:seed` creates the bootstrap accounts, and `AEGIS_SYNTHETIC_DEMO=1 pnpm db:seed:demo` creates the full synthetic dataset: 500 accounts in every role, two faculties, four departments and eight courses with materials, submissions and grades. The API is described in `docs/api/openapi.json`, which CI regenerates from the controllers and checks on every change.")
 text("**Test credentials.** These synthetic accounts work on the live demo at https://aegis.194-163-179-150.sslip.io. Add the authenticator secret to an authenticator app as a time-based key, then sign in with the email and password and enter the six-digit code. Every account and record is made up. The spare students are for showing suspension and recovery, which cannot be undone.")
 rows = []
 for line in pathlib.Path(accounts_md).read_text().splitlines()[2:]:
@@ -526,6 +540,23 @@ for line in pathlib.Path(accounts_md).read_text().splitlines()[2:]:
     rows.append([cells[0], cells[1], cells[2], cells[3]])
 table(["Role", "Email", "Password", "Authenticator secret"], rows, [20, 36, 24, 26], size=7.5)
 caption("Table 9. Demo accounts")
+
+h2("Appendix D – Requirements Traceability Matrix")
+text("Table 10 traces every feature of the course SRS to its risk, learning outcome, control and verification. Status is Done when the feature is built and covered by an automated test, Partial when a stated gap remains, Design when it is part of the architecture but not built on the single demo host, and Not applicable when another control replaces it. The full matrix with file references is `docs/security/srs-v3-traceability.md`.")
+text("Where Aegis differs from the SRS: uploads are PDF only with a 20 MiB cap, because DOCX macros and ZIP bombs were excluded at the risk assessment; sessions are opaque server-side records instead of JWTs, so M06-03, M06-04 and M06-07 are replaced by session revocation and device binding; breached passwords are checked against a local list rather than an online API, so no password prefix leaves the server; and there is no mTLS between tiers, because the demo runs on one host.")
+MLO = {"M01": "1, 3", "M02": "3, 4", "M03": "3", "M04": "1, 3", "M05": "3, 4", "M06": "1, 3, 4", "M07": "1, 2", "M08": "3", "M09": "2, 3", "M10": "2, 4"}
+rtm_rows = []
+srs = (here.resolve().parents[2] / "docs/security/srs-v3-traceability.md").read_text()
+for line in srs.replace("pdf|csv", "pdf or csv").splitlines():
+    m = re.match(r"^\| (M\d\d-\d\d)([^|]*)\| (P\d) \| ([^|]+)\| ([^|]+)\| ([^|]*)\| ([^|]*)\|$", line)
+    if not m:
+        continue
+    fid, name, tier, status, control, verify, risks = (x.strip() for x in m.groups())
+    control = re.split(r"(?<=[a-z0-9)`])[.;] ", control)[0]
+    verify = verify or "None"
+    rtm_rows.append([f"{fid} {name}", tier, status, risks or "None", MLO[fid[:3]], control, verify])
+table(["Feature", "Priority", "Status", "Risk ID", "MLO", "Implemented control", "Verification"], rtm_rows, [20, 7, 9, 8, 6, 28, 22], size=7)
+caption(f"Table 10. Requirements traceability matrix ({len(rtm_rows)} features)")
 
 d.save(output)
 print("saved", output)
