@@ -187,7 +187,8 @@ test('a department-scoped registrar administers its catalog while an unrelated a
     await page.goto('/catalog');
     await expect(
       page.getByRole('heading', {
-        name: 'Organization, catalog and offering administration',
+        name: 'Catalog',
+        level: 1,
         exact: true,
       }),
     ).toBeVisible();

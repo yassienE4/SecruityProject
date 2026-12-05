@@ -257,9 +257,7 @@ test('staff publish a real clean PDF that an enrolled student downloads, and ret
     const outsiderPage = await outsiderContext.newPage();
     await outsiderPage.goto('/materials');
     await expect(
-      outsiderPage.getByText(
-        'No material is currently published for your offerings.',
-      ),
+      outsiderPage.getByText('Your courses have no published materials yet.'),
     ).toBeVisible();
     await expect(outsiderPage.getByText('Browser material week 1')).toHaveCount(
       0,

@@ -11,7 +11,7 @@ const mailpit = 'http://127.0.0.1:58025';
 const invitationSuccess =
   'Invitation processed. If the address can receive one, an activation link arrives in the local mailbox.';
 const activationRejected =
-  'Request rejected. Check your password or contact your operator for help.';
+  'Request rejected. Check your password, or ask your support officer for help.';
 
 async function activationLink(request: APIRequestContext, email: string) {
   let messageId = '';
@@ -167,7 +167,7 @@ test('managed invitation reaches local mail, activates once, and never grants op
     await openActivation(invited, link);
     const password = invited.getByLabel('New password');
     await expect(password).toHaveAccessibleDescription(
-      /15–128 Unicode characters/,
+      /15 to 128 characters long/,
     );
     await expect(password).toHaveAttribute('type', 'password');
     await expect(password).toHaveAttribute('autocomplete', 'new-password');

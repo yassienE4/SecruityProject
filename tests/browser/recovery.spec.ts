@@ -268,7 +268,7 @@ test('assisted recovery stays restricted until fresh MFA and privileged recovery
     );
     await page
       .getByRole('button', {
-        name: 'Refresh current authority and recovery queue',
+        name: 'Refresh recovery requests',
       })
       .click();
     await recordRecovery(page, privileged.email, 'IN_PERSON', 'IN_PERSON_DESK');
@@ -301,7 +301,7 @@ test('assisted recovery stays restricted until fresh MFA and privileged recovery
     );
     await page
       .getByRole('button', {
-        name: 'Refresh current authority and recovery queue',
+        name: 'Refresh recovery requests',
       })
       .click();
     const ownCard = page.getByRole('article', {

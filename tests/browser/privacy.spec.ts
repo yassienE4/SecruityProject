@@ -125,7 +125,8 @@ test('privacy requests close access without deleting history, and retention ends
     await actor.goto('/privacy');
     await expect(
       actor.getByRole('heading', {
-        name: 'Privacy requests and retention',
+        name: 'Privacy requests',
+        level: 1,
         exact: true,
       }),
     ).toBeVisible();
@@ -191,7 +192,8 @@ test('privacy requests close access without deleting history, and retention ends
       await bare.goto('/privacy');
       await expect(
         bare.getByRole('heading', {
-          name: 'Privacy requests and retention',
+          name: 'Privacy requests',
+          level: 1,
           exact: true,
         }),
       ).toBeVisible();
@@ -311,9 +313,7 @@ test('privacy requests close access without deleting history, and retention ends
     );
 
     await openPrivacy(page);
-    await page
-      .getByRole('button', { name: 'Refresh requests and retention status' })
-      .click();
+    await page.getByRole('button', { name: 'Refresh requests' }).click();
     await page.getByRole('button', { name: 'Run retention sweep' }).click();
     await expect(
       page.getByText('Retention sweep completed', { exact: false }),
@@ -349,7 +349,7 @@ test('privacy requests close access without deleting history, and retention ends
     ).toBeVisible();
     // And the recorded periods are shown as configuration.
     const periods = page.getByRole('heading', {
-      name: 'Retention configuration and evidence',
+      name: 'Retention',
       exact: true,
     });
     await expect(periods).toBeVisible();

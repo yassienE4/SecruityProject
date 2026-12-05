@@ -183,7 +183,8 @@ test('an instructor sets a deadline and one student-specific extension through t
     await page.goto('/assignments');
     await expect(
       page.getByRole('heading', {
-        name: 'Assignments and individual extensions',
+        name: 'Assignments',
+        level: 1,
         exact: true,
       }),
     ).toBeVisible();
@@ -422,7 +423,7 @@ test('an instructor sets a deadline and one student-specific extension through t
 
     await page.reload();
     await expect(
-      page.getByText('A result has been published: the maximum score'),
+      page.getByText('A result has been published, so the maximum score'),
     ).toBeVisible();
     await expect(
       page.getByRole('button', {

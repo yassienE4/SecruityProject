@@ -338,7 +338,7 @@ test('one person proposes an exact correction, a different person approves it, a
     });
     await expect(panel).toBeVisible();
     await expect(panel).toContainText(
-      'Published revision 1 stands at 72 of 100 and cannot be edited.',
+      'Published revision 1 stands at 72 of 100 and nobody can edit it.',
     );
     // The proposal form carries `method="post"`: a native submit before React
     // attaches can never put the payload in the URL, browser history or a
@@ -359,7 +359,7 @@ test('one person proposes an exact correction, a different person approves it, a
     await panel.getByRole('button', { name: 'Propose correction' }).click();
     await expect(
       instructorPage.getByText(
-        /Correction proposed against exactly the published revision you read/,
+        /Correction proposed for the published revision shown/,
       ),
     ).toBeVisible();
 

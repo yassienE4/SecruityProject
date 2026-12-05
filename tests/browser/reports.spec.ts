@@ -374,7 +374,7 @@ test('an authorized teacher reports and exports through the real edge, a counted
     const feedback = reportPage.locator('#account-feedback');
     await expect(feedback).toContainText('Export generated: 1 rows');
     await expect(feedback).toContainText(
-      'each download is authorized again on its own',
+      'checks your permission again on every download',
     );
     const downloadLink = reportPage.getByRole('link', {
       name: 'Download the CSV',
@@ -522,9 +522,7 @@ test('an authorized teacher reports and exports through the real edge, a counted
     const supportPage = await supportContext.newPage();
     await supportPage.goto('/reports');
     await expect(
-      supportPage.getByText(
-        /No report is readable from your current authority\./,
-      ),
+      supportPage.getByText(/You have no reports to read\./),
     ).toBeVisible();
     await expect(
       supportPage.getByRole('heading', {

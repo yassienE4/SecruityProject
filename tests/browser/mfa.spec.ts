@@ -605,7 +605,7 @@ test('isolated authenticated browsers enforce session timing, CSRF, cache isolat
     );
     await expect(
       page.getByText(
-        'Your session has expired. Sign in again with your password and MFA.',
+        'Your session expired. Sign in again with your password and authenticator.',
       ),
     ).toBeVisible({ timeout: 25000 });
     await expect(

@@ -207,7 +207,8 @@ test('a delegated registrar enrolls and withdraws a student through the real Nex
     await page.goto('/enrollment');
     await expect(
       page.getByRole('heading', {
-        name: 'Enrollment and teaching assignments',
+        name: 'Enrollment',
+        level: 1,
         exact: true,
       }),
     ).toBeVisible();
@@ -337,9 +338,7 @@ test('a delegated registrar enrolls and withdraws a student through the real Nex
     ).toBe(403);
     await page.reload();
     await expect(
-      page.getByText(
-        'No offering is administrable from your current delegated scope.',
-      ),
+      page.getByText('You cannot manage enrollment in any course.'),
     ).toBeVisible();
   } finally {
     await pool.end();
@@ -526,11 +525,7 @@ test('a delegated registrar cannot grant a teaching title but can staff a review
 
     await page.getByLabel('Staff account email').fill(instructor.email);
     await page.getByRole('button', { name: 'Assign teaching duty' }).click();
-    await expect(
-      page.getByText(
-        'Teaching duty assigned. The person must already hold the reviewed staff role',
-      ),
-    ).toBeVisible();
+    await expect(page.getByText('Teaching duty assigned.')).toBeVisible();
     await expect(
       page.getByRole('list', { name: 'Teaching roster' }),
     ).toContainText('INSTRUCTOR');

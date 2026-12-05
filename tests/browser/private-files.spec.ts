@@ -152,7 +152,8 @@ test('a student sees a real PDF move from pending to clean and can download only
     await page.goto('/private-files');
     await expect(
       page.getByRole('heading', {
-        name: 'Private PDF submission and scanning',
+        name: 'Private files',
+        level: 1,
         exact: true,
       }),
     ).toBeVisible();

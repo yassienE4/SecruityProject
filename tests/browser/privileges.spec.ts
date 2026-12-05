@@ -164,7 +164,7 @@ test('distinct synthetic browser actors request, independently approve, deny and
       page.getByText('Request unavailable or rejected.', { exact: false }),
     ).toBeVisible();
     await reviewerPage
-      .getByRole('button', { name: 'Refresh current authority and requests' })
+      .getByRole('button', { name: 'Refresh requests' })
       .click();
     const reviewCard = reviewerPage.getByRole('article', {
       name: `Request ${first.id}`,
@@ -193,12 +193,10 @@ test('distinct synthetic browser actors request, independently approve, deny and
       (await observer.request.get('/api/privileges/requests')).status(),
     ).toBe(403);
 
-    await page
-      .getByRole('button', { name: 'Refresh current authority and requests' })
-      .click();
+    await page.getByRole('button', { name: 'Refresh requests' }).click();
     const second = await submitRequest('teaching_assistant');
     await reviewerPage
-      .getByRole('button', { name: 'Refresh current authority and requests' })
+      .getByRole('button', { name: 'Refresh requests' })
       .click();
     await reviewerPage
       .getByRole('article', { name: `Request ${second.id}`, exact: true })
@@ -215,7 +213,7 @@ test('distinct synthetic browser actors request, independently approve, deny and
       [reviewerDelegation.id],
     );
     await reviewerPage
-      .getByRole('button', { name: 'Refresh current authority and requests' })
+      .getByRole('button', { name: 'Refresh requests' })
       .click();
     await expect(
       reviewerPage.getByText('Request unavailable or rejected.', {

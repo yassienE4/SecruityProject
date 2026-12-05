@@ -314,7 +314,7 @@ test('a publisher and a reader see scoped announcements in isolated contexts and
     await outsiderPage.goto('/announcements');
     await expect(
       outsiderPage.getByText(
-        'No announcement is currently published for your offerings.',
+        'Your courses have no published announcements yet.',
       ),
     ).toBeVisible();
     await expect(

@@ -229,7 +229,8 @@ test('a student submits a PDF through the real Next to Nest path while an instru
     await page.goto('/submissions');
     await expect(
       page.getByRole('heading', {
-        name: 'Submission attempts and eligibility',
+        name: 'Submissions',
+        level: 1,
         exact: true,
       }),
     ).toBeVisible();
@@ -248,12 +249,10 @@ test('a student submits a PDF through the real Next to Nest path while an instru
     await expect(article).toContainText('Effective deadline:');
     await expect(article).toContainText('Europe/Berlin');
     await expect(article).toContainText(
-      "Only the server's receipt time of a completed upload decides timeliness.",
+      'An upload is on time if the server receives all of it before then.',
     );
     await expect(article).toContainText('No attempt received yet.');
-    await expect(article).toContainText(
-      'No timely clean attempt is selected yet.',
-    );
+    await expect(article).toContainText('No clean on-time attempt yet.');
 
     // A clean upload is accepted as a *pending* attempt: the UI must not imply it
     // is usable or downloadable before the real scan decides.
