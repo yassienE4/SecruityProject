@@ -79,6 +79,12 @@ async function signIn(account) {
 // answer 200 with an empty list rather than 403; those are checked by content.
 const allow = (path, check) => ({ path, expected: 200, check });
 const deny = (path) => ({ path, expected: 403 });
+// The side navigation's page list: a display hint that must agree with the
+// role's real access (the catalog and dashboard rows next to it).
+const menu = (check) =>
+  allow('/api/account/navigation', (body) =>
+    Array.isArray(body.pages) ? check(body.pages) : false,
+  );
 const nonEmpty = (key) => (body) =>
   Array.isArray(body[key]) && body[key].length > 0;
 
@@ -90,6 +96,12 @@ const plan = {
     allow('/api/account/data-export'),
     allow('/api/account/passkeys', (body) => Array.isArray(body.items)),
     allow('/api/memberships', nonEmpty('enrollments')),
+    menu(
+      (pages) =>
+        pages.includes('/results') &&
+        !pages.includes('/catalog') &&
+        !pages.includes('/security'),
+    ),
     deny('/api/security/dashboard'),
     deny('/api/catalog'),
   ],
@@ -102,6 +114,7 @@ const plan = {
   ],
   teaching_assistant: [
     allow('/api/grades/assignments', (body) => body.manageable === true),
+    menu((pages) => pages.includes('/grades') && !pages.includes('/catalog')),
     deny('/api/security/dashboard'),
     deny('/api/catalog'),
   ],
@@ -119,12 +132,14 @@ const plan = {
   ],
   registrar: [
     allow('/api/catalog'),
+    menu((pages) => pages.includes('/catalog') && !pages.includes('/security')),
     allow('/api/memberships'),
     deny('/api/security/dashboard'),
   ],
   content_officer: [allow('/api/materials'), deny('/api/security/dashboard')],
   security_officer: [
     allow('/api/security/notifications'),
+    menu((pages) => !pages.includes('/catalog') && !pages.includes('/grades')),
     deny('/api/catalog'),
   ],
   platform_administrator: [deny('/api/catalog')],
